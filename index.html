@@ -3,6 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#060a14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="하이클리어" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f6b63'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='38'%3E%F0%9F%8F%B8%3C/text%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f6b63'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='38'%3E%F0%9F%8F%B8%3C/text%3E%3C/svg%3E" />
   <title>하이클리어 · 1:1 3D 배드민턴</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -16,14 +23,27 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Inter:wght@700;900&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
     html, body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', '맑은 고딕', sans-serif;
+      font-family: 'Do Hyeon', 'Inter', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
       background-color: #060a14;
       color: #f8fafc;
+      letter-spacing: 0.015em;
       margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden; touch-action: none;
+    }
+    .brawl-title {
+      font-family: 'Black Han Sans', 'Do Hyeon', sans-serif;
+      letter-spacing: 0.03em;
+    }
+    .brawl-card {
+      border: 3px solid #020617 !important;
+      box-shadow: 0 6px 0 #020617, inset 0 2px 0 rgba(255,255,255,0.22);
+    }
+    .brawl-pill {
+      border: 2.5px solid #020617;
+      box-shadow: 0 3px 0 #020617, inset 0 1.5px 0 rgba(255,255,255,0.35);
     }
     #glWrap { position: absolute; inset: 0; width: 100%; height: 100%; }
     #glWrap canvas, #fxCanvas {
@@ -31,37 +51,37 @@
     }
     #fxCanvas { pointer-events: none; z-index: 2; }
     .stroke-text {
-      text-shadow: -1.5px -1.5px 0 #020617, 1.5px -1.5px 0 #020617, -1.5px 1.5px 0 #020617, 1.5px 1.5px 0 #020617, 0 3px 0 #020617;
+      text-shadow: -2px -2px 0 #020617, 2px -2px 0 #020617, -2px 2px 0 #020617, 2px 2px 0 #020617, 0 4px 0 #020617;
     }
     .arcade-btn {
-      border: 2.5px solid #020617;
-      box-shadow: 0 4px 0 #020617, inset 0 2px 0 rgba(255,255,255,0.42);
+      border: 3px solid #020617;
+      box-shadow: 0 5px 0 #020617, inset 0 3px 0 rgba(255,255,255,0.48);
       transition: transform 0.05s ease, box-shadow 0.05s ease;
       touch-action: none; -webkit-tap-highlight-color: transparent;
     }
     .arcade-btn:active, .arcade-btn.pressed {
-      transform: translateY(3px);
-      box-shadow: 0 1px 0 #020617, inset 0 2px 0 rgba(255,255,255,0.22);
+      transform: translateY(4px);
+      box-shadow: 0 1px 0 #020617, inset 0 2px 0 rgba(255,255,255,0.25);
     }
     .glass {
-      background: rgba(8, 13, 26, 0.92);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(11, 18, 36, 0.95);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 3px solid #020617;
+      box-shadow: 0 7px 0 #020617, inset 0 2px 0 rgba(255,255,255,0.18);
     }
     #joyPad, #joyZone { touch-action: none; -webkit-tap-highlight-color: transparent; }
     .pad-btn {
-      border: 2.5px solid rgba(255, 255, 255, 0.85);
-      box-shadow: 0 5px 0 rgba(2, 6, 23, 0.55), 0 8px 20px rgba(2, 6, 23, 0.42), inset 0 2px 0 rgba(255, 255, 255, 0.55);
-      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      border: 3px solid #020617;
+      box-shadow: 0 5px 0 #020617, 0 8px 18px rgba(2, 6, 23, 0.55), inset 0 3px 0 rgba(255, 255, 255, 0.52);
       transition: transform 0.05s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.05s ease, opacity 0.15s ease, border-color 0.12s ease;
       touch-action: none; -webkit-tap-highlight-color: transparent;
       overflow: visible;
     }
     .pad-btn:active, .pad-btn.pressed {
-      transform: translateY(3px) scale(0.92);
-      box-shadow: 0 1px 0 rgba(2, 6, 23, 0.65), 0 0 18px rgba(255, 255, 255, 0.65), inset 0 2px 6px rgba(2, 6, 23, 0.25);
-      border-color: #ffffff;
+      transform: translateY(4px) scale(0.93);
+      box-shadow: 0 1px 0 #020617, 0 0 18px rgba(250, 204, 21, 0.75), inset 0 2px 6px rgba(2, 6, 23, 0.28);
+      border-color: #fde047;
     }
     .pad-btn.sweet-ready {
       border-color: #fde047;
@@ -86,56 +106,56 @@
 
     <!-- Slim Translucent Broadcast Scoreboard HUD (Maximizes Open Court View!) -->
     <div class="pointer-events-none absolute top-1.5 inset-x-2 sm:top-2.5 sm:inset-x-4 z-10 flex items-start justify-center">
-      <!-- Center Unified Glass Scoreboard -->
-      <div class="bg-slate-950/88 border border-white/25 rounded-2xl px-2 py-1 sm:px-3 sm:py-1.5 shadow-[0_6px_20px_rgba(0,0,0,0.38)] backdrop-blur-md flex flex-col items-center min-w-[235px] sm:min-w-[330px]">
-        <div class="flex items-center gap-1.5 text-[8px] sm:text-[10px] font-black tracking-wider text-amber-200/90 mb-0.5">
-          <span class="px-1 rounded bg-red-500/90 text-white text-[7px] sm:text-[8px]">LIVE</span>
+      <!-- Brawl Stars Arcade Scoreboard -->
+      <div class="brawl-card bg-slate-900/95 rounded-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 flex flex-col items-center min-w-[248px] sm:min-w-[355px] -skew-x-3">
+        <div class="flex items-center gap-1.5 text-[9px] sm:text-[11px] tracking-wider text-amber-300 mb-0.5 skew-x-3">
+          <span class="px-1.5 py-0.2 rounded bg-rose-500 border border-slate-950 text-white text-[8px] sm:text-[9px]">LIVE</span>
           <span id="matchMetaHud">1세트 · 11점제</span>
-          <span class="text-slate-300/80">· 최장 <span id="bestRallyHud" class="text-emerald-300">0</span>회</span>
-          <span id="tensionBadge" class="hidden px-1.5 py-0.2 rounded bg-gradient-to-r from-rose-500 to-amber-400 text-slate-950 text-[8px] font-black animate-pulse">MATCH POINT</span>
+          <span class="text-slate-300">· 최장 <span id="bestRallyHud" class="text-emerald-300">0</span>회</span>
+          <span id="tensionBadge" class="hidden px-2 py-0.2 rounded bg-amber-400 border border-slate-950 text-slate-950 text-[9px] animate-pulse">MATCH POINT</span>
         </div>
 
-        <div class="w-full grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:gap-2.5">
+        <div class="w-full grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:gap-2.5 skew-x-3">
           <!-- 1P Side -->
-          <div id="p1BoardSide" class="flex items-center justify-between gap-1.5 bg-slate-900/65 border border-sky-400/45 rounded-xl px-1.5 py-0.5 sm:px-2 sm:py-1 transition-all">
+          <div id="p1BoardSide" class="flex items-center justify-between gap-1.5 bg-gradient-to-b from-sky-500/35 to-blue-900/75 border-2 border-sky-400 rounded-xl px-2 py-0.5 sm:px-2.5 sm:py-1 transition-all">
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1">
-                <span id="p1NameHud" class="text-[9px] sm:text-[11px] font-black text-white truncate">1P (나)</span>
-                <span id="p1ServeDot" class="hidden px-1 py-0.5 rounded bg-amber-400 text-slate-950 text-[7px] sm:text-[8px] font-black leading-none">🏸</span>
+                <span id="p1NameHud" class="stroke-text text-[10px] sm:text-xs text-white truncate">1P (나)</span>
+                <span id="p1ServeDot" class="hidden px-1 py-0.5 rounded bg-amber-400 border border-slate-950 text-slate-950 text-[8px] leading-none">🏸</span>
               </div>
-              <div class="w-full h-1 bg-slate-800/80 rounded-full overflow-hidden mt-0.5">
+              <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mt-0.5 border border-slate-950">
                 <div id="p1StaminaBar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-[width] duration-75" style="width:100%"></div>
               </div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
-              <span id="p1SetsHud" class="text-[9px] sm:text-[11px] font-black text-sky-300 bg-slate-950/80 px-1 py-0.5 rounded border border-sky-500/30 leading-none">0</span>
-              <span id="p1ScoreHud" class="stroke-text text-lg sm:text-2xl font-black text-sky-300 tabular-nums leading-none">0</span>
+              <span id="p1SetsHud" class="text-[10px] sm:text-xs text-amber-300 bg-slate-950 px-1.5 py-0.5 rounded border border-sky-400/50 leading-none">0</span>
+              <span id="p1ScoreHud" class="brawl-title stroke-text text-xl sm:text-2xl text-sky-300 tabular-nums leading-none">0</span>
             </div>
           </div>
 
-          <div class="text-[11px] sm:text-sm font-black text-amber-300/80">:</div>
+          <div class="brawl-pill bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded-lg text-[10px] sm:text-xs leading-none">VS</div>
 
           <!-- 2P Side -->
-          <div id="p2BoardSide" class="flex items-center justify-between gap-1.5 flex-row-reverse bg-slate-900/65 border border-rose-500/45 rounded-xl px-1.5 py-0.5 sm:px-2 sm:py-1 transition-all text-right">
+          <div id="p2BoardSide" class="flex items-center justify-between gap-1.5 flex-row-reverse bg-gradient-to-b from-rose-500/35 to-rose-950/75 border-2 border-rose-400 rounded-xl px-2 py-0.5 sm:px-2.5 sm:py-1 transition-all text-right">
             <div class="min-w-0 flex-1">
               <div class="flex items-center justify-end gap-1">
-                <span id="p2ServeDot" class="hidden px-1 py-0.5 rounded bg-amber-400 text-slate-950 text-[7px] sm:text-[8px] font-black leading-none">🏸</span>
-                <span id="p2NameHud" class="text-[9px] sm:text-[11px] font-black text-white truncate">AI (보통)</span>
+                <span id="p2ServeDot" class="hidden px-1 py-0.5 rounded bg-amber-400 border border-slate-950 text-slate-950 text-[8px] leading-none">🏸</span>
+                <span id="p2NameHud" class="stroke-text text-[10px] sm:text-xs text-white truncate">AI (보통)</span>
               </div>
-              <div class="w-full h-1 bg-slate-800/80 rounded-full overflow-hidden mt-0.5">
+              <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mt-0.5 border border-slate-950">
                 <div id="p2StaminaBar" class="h-full bg-gradient-to-r from-rose-400 to-amber-400 ml-auto transition-[width] duration-75" style="width:100%"></div>
               </div>
             </div>
             <div class="flex items-center gap-1 flex-row-reverse shrink-0">
-              <span id="p2SetsHud" class="text-[9px] sm:text-[11px] font-black text-rose-300 bg-slate-950/80 px-1 py-0.5 rounded border border-rose-500/30 leading-none">0</span>
-              <span id="p2ScoreHud" class="stroke-text text-lg sm:text-2xl font-black text-rose-300 tabular-nums leading-none">0</span>
+              <span id="p2SetsHud" class="text-[10px] sm:text-xs text-amber-300 bg-slate-950 px-1.5 py-0.5 rounded border border-rose-400/50 leading-none">0</span>
+              <span id="p2ScoreHud" class="brawl-title stroke-text text-xl sm:text-2xl text-rose-300 tabular-nums leading-none">0</span>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Clear, Labeled Top-Right Utility Bar -->
-      <div class="pointer-events-auto absolute right-0 top-0 flex flex-col sm:flex-row items-center gap-1 bg-slate-950/80 border border-white/25 backdrop-blur-md rounded-2xl p-1 shadow-lg">
+      <!-- Brawl Stars Labeled Top-Right Utility Bar -->
+      <div class="pointer-events-auto absolute right-0 top-0 flex flex-col sm:flex-row items-center gap-1 brawl-card bg-slate-900/92 rounded-2xl p-1">
         <button id="btnMute" type="button" class="min-w-[36px] px-1.5 py-1 rounded-xl hover:bg-white/15 text-slate-100 flex flex-col items-center justify-center leading-none">
           <span id="icoMute" class="text-xs">🔊</span><span class="text-[8px] font-extrabold text-slate-300 mt-0.5">소리</span>
         </button>
@@ -154,12 +174,30 @@
       </div>
     </div>
 
-    <!-- BWF Broadcast Shot Speed Radar Gun (top-left, unobstructed!) -->
-    <div id="speedRadarPill" class="pointer-events-none opacity-0 transition-all duration-150 absolute top-2 left-2 sm:top-3 sm:left-4 z-10 px-2.5 py-1 rounded-xl bg-slate-950/78 border border-amber-400/55 backdrop-blur-md shadow-lg flex items-center gap-1.5">
-      <span class="text-xs">⚡</span>
-      <div class="leading-none">
-        <div id="speedRadarVal" class="text-xs sm:text-sm font-black text-amber-300 tabular-nums">342 km/h</div>
-        <div id="speedRadarSub" class="text-[8px] font-bold text-slate-300 mt-0.5">SMASH SPEED</div>
+    <!-- Brawl Stars Shot Speed Radar Gun (top-left, unobstructed!) -->
+    <div id="speedRadarPill" class="pointer-events-none opacity-0 transition-all duration-150 absolute top-2 left-2 sm:top-3 sm:left-4 z-10 px-3 py-1.5 rounded-xl bg-amber-400 brawl-pill -skew-x-6 flex items-center gap-1.5">
+      <span class="text-sm skew-x-6">⚡</span>
+      <div class="leading-none skew-x-6">
+        <div id="speedRadarVal" class="brawl-title text-sm sm:text-base text-slate-950 tabular-nums">342 km/h</div>
+        <div id="speedRadarSub" class="text-[9px] text-slate-900 mt-0.5">SMASH SPEED</div>
+      </div>
+    </div>
+
+    <!-- P2P Live Ping / Connection Pill (Visible only during online 1:1 match) -->
+    <div id="p2pPingPill" class="hidden pointer-events-auto absolute top-14 left-2 sm:top-16 sm:left-4 z-10 px-2.5 py-1 rounded-full bg-slate-950/82 border border-emerald-400/45 backdrop-blur-md shadow-lg flex items-center gap-1.5 text-[10px] font-black text-emerald-300">
+      <span id="p2pPingDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      <span id="p2pPingText">P2P --ms</span>
+    </div>
+
+    <!-- 15-Second Interactive 3-Step Tutorial Overlay -->
+    <div id="tutorialOverlay" class="hidden pointer-events-none fixed inset-x-0 top-[76px] sm:top-[86px] z-20 flex justify-center px-3">
+      <div class="pointer-events-auto glass max-w-sm w-full rounded-2xl border border-amber-400/60 px-4 py-3 shadow-2xl">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <span id="tutStepBadge" class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">STEP 1 / 3</span>
+          <button id="btnSkipTutorial" type="button" class="text-[10px] font-bold text-slate-300 hover:text-white underline">튜토리얼 건너뛰기</button>
+        </div>
+        <div id="tutTitle" class="text-sm font-black text-white">1. 조이스틱 조준 후 서브하기</div>
+        <div id="tutDesc" class="text-[11px] text-sky-100/90 mt-0.5 leading-snug">왼쪽 조이스틱을 움직여 코트 안 노란 원(◎)을 조준한 채 오른쪽 🏸 서브 버튼을 눌러보세요!</div>
       </div>
     </div>
 
@@ -168,8 +206,8 @@
       🔥 3 RALLY
     </div>
 
-    <!-- Floating Action Callout Banner (compact, tucked right under scoreboard) -->
-    <div id="calloutBanner" class="pointer-events-none absolute top-[68px] sm:top-[76px] left-1/2 -translate-x-1/2 z-10 px-3 py-0.5 rounded-full border text-[10px] sm:text-xs font-black tracking-wide shadow-lg opacity-0 scale-90 transition-all duration-150 whitespace-nowrap">
+    <!-- Floating Action Callout Banner (Brawl Stars Skewed Banner) -->
+    <div id="calloutBanner" class="pointer-events-none absolute top-[72px] sm:top-[80px] left-1/2 -translate-x-1/2 z-10 px-3.5 py-1 rounded-xl border-2 border-slate-950 shadow-[0_4px_0_#020617] text-xs sm:text-sm tracking-wide opacity-0 scale-90 transition-all duration-150 whitespace-nowrap">
       PERFECT!
     </div>
 
@@ -249,68 +287,85 @@
 
     <!-- Main Game Title / Home Screen (Live 3D Stadium Visible Behind!) -->
     <div id="menuModal" class="fixed inset-0 z-30 bg-gradient-to-b from-slate-950/60 via-slate-950/15 to-slate-950/80 flex flex-col items-center justify-between p-4 sm:p-6 overflow-y-auto">
-      <!-- HOME VIEW (Clean At-a-Glance Game Title Screen) -->
+      <!-- HOME VIEW (Brawl Stars Street-Arcade Style — Clean Layout!) -->
       <div id="homeView" class="w-full max-w-md flex-1 flex flex-col justify-between py-2">
         <!-- Top Utility Strip -->
         <div class="flex items-center justify-between gap-2">
-          <button id="btnQuickSummary" type="button" class="px-3 py-1.5 rounded-full bg-slate-950/75 border border-white/20 backdrop-blur-md text-[11px] font-extrabold text-amber-200 flex items-center gap-1.5 shadow-lg hover:bg-slate-900/90 transition">
-            <span>🏸</span>
-            <span id="homeSummaryText">브소12 · 오른손 · 11점제 · AI 보통</span>
+          <button id="btnQuickSummary" type="button" class="brawl-pill -skew-x-6 px-3.5 py-1.5 rounded-xl bg-slate-900/95 text-xs text-amber-300 flex items-center gap-1.5 hover:bg-slate-800 transition">
+            <span class="skew-x-6">🏸</span>
+            <span id="homeSummaryText" class="skew-x-6">브소12 · 오른손 · 11점제 · AI 보통</span>
           </button>
-          <button id="btnOpenSettings" type="button" class="arcade-btn px-3.5 py-1.5 rounded-full bg-slate-900/95 text-white text-xs font-black flex items-center gap-1.5">
-            <span>⚙</span><span>장비·설정</span>
+          <button id="btnOpenSettings" type="button" class="arcade-btn -skew-x-6 px-4 py-1.5 rounded-xl bg-sky-400 text-slate-950 text-xs flex items-center gap-1.5">
+            <span class="skew-x-6">⚙</span><span class="skew-x-6">장비·설정</span>
           </button>
         </div>
 
-        <!-- Center Game Title Logo (Lets the sunlit 3D court & players shine!) -->
+        <!-- Center Game Title Logo (Brawl Stars Impact Wordmark!) -->
         <div class="text-center my-auto py-4">
-          <div id="modelBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] sm:text-xs font-black tracking-wider shadow-lg mb-2.5">
-            🏆 BWF 공식 단식 룰 · 1:1 실시간 대전
+          <div id="modelBadge" class="inline-flex items-center gap-1.5 -skew-x-6 brawl-pill px-3.5 py-1 rounded-xl bg-amber-300 text-slate-950 text-xs tracking-wider mb-3">
+            <span class="skew-x-6">🏆 BWF 공식 단식 룰 · 1:1 실시간 대전</span>
           </div>
-          <h1 class="stroke-text text-4xl sm:text-5xl font-black tracking-tight text-white leading-none">
-            하이<span class="text-amber-300">클리어</span>
+          <h1 class="brawl-title stroke-text text-5xl sm:text-6xl text-white leading-none -skew-x-3">
+            하이<span class="text-amber-300">클리어!</span>
           </h1>
-          <p class="stroke-text text-xs sm:text-sm font-extrabold text-sky-100 mt-2.5">
+          <p class="stroke-text text-sm sm:text-base text-sky-100 mt-3">
             친구와 혹은 AI와 함께 즐기는 1:1 배드민턴
           </p>
+          <div class="mt-3.5 flex items-center justify-center gap-2 flex-wrap">
+            <button id="btnOpenRecord" type="button" class="brawl-pill -skew-x-6 px-3.5 py-1.5 rounded-xl bg-slate-900/95 text-xs text-amber-300 hover:bg-slate-800 transition flex items-center gap-1.5">
+              <span id="homeRankBadge" class="skew-x-6">🥉 루키</span>
+              <span class="text-slate-500 skew-x-6">·</span>
+              <span id="homeRecordText" class="text-sky-300 skew-x-6">0승 0패 · 최고 0km/h</span>
+            </button>
+            <button id="btnStartTutorial" type="button" class="brawl-pill -skew-x-6 px-3.5 py-1.5 rounded-xl bg-emerald-400 text-slate-950 text-xs hover:bg-emerald-300 transition">
+              <span class="inline-block skew-x-6">📖 15초 조작법</span>
+            </button>
+          </div>
         </div>
 
         <!-- Bottom Game Mode Action Dock -->
         <div class="w-full space-y-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-          <!-- 1-Tap Character Selector (Live 3D Preview Behind!) -->
-          <div class="grid grid-cols-2 gap-2 bg-slate-950/75 border border-white/20 backdrop-blur-md rounded-2xl p-1.5 shadow-xl">
-            <button id="btnCharMale" type="button" class="py-2 px-3 rounded-xl bg-sky-500/30 border-2 border-sky-400 text-white font-black text-xs flex items-center justify-center gap-2 transition">
-              <span class="text-base leading-none">👦</span>
+          <!-- 1-Tap Character Selector (Chunky Brawl Cards) -->
+          <div class="brawl-card grid grid-cols-2 gap-2 bg-slate-900/90 rounded-2xl p-1.5">
+            <button id="btnCharMale" type="button" class="py-2 px-3 rounded-xl bg-sky-500/35 border-2 border-sky-400 text-white text-sm flex items-center justify-center gap-2 transition">
+              <span class="text-lg leading-none">👦</span>
               <div class="text-left leading-tight">
                 <div>민준 (남자)</div>
-                <div class="text-[9px] font-bold text-sky-200">KOR 01 · 헤어밴드</div>
+                <div class="text-[10px] text-sky-200">KOR 01 · 헤어밴드</div>
               </div>
             </button>
-            <button id="btnCharFemale" type="button" class="py-2 px-3 rounded-xl bg-slate-900/60 border-2 border-transparent hover:border-rose-400/50 text-slate-300 font-black text-xs flex items-center justify-center gap-2 transition">
-              <span class="text-base leading-none">👧</span>
+            <button id="btnCharFemale" type="button" class="py-2 px-3 rounded-xl bg-slate-950/60 border-2 border-transparent hover:border-rose-400/60 text-slate-300 text-sm flex items-center justify-center gap-2 transition">
+              <span class="text-lg leading-none">👧</span>
               <div class="text-left leading-tight">
                 <div>서연 (여자)</div>
-                <div class="text-[9px] font-bold text-rose-200/80">ACE 07 · 포니테일</div>
+                <div class="text-[10px] text-rose-200/80">ACE 07 · 포니테일</div>
               </div>
             </button>
           </div>
 
-          <!-- Primary Hero Play Button -->
-          <button id="btnPlayAi" type="button" class="arcade-btn w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-400 to-rose-500 text-slate-950 font-black text-lg sm:text-xl tracking-wide flex items-center justify-center gap-2 shadow-2xl">
-            <span>🏸</span>
-            <span>AI 빠른 대전 시작</span>
+          <!-- Primary Hero Play Button (Brawl Stars Signature Yellow-Orange Skew!) -->
+          <button id="btnPlayAi" type="button" class="arcade-btn -skew-x-3 w-full py-4 rounded-2xl bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-slate-950 text-xl sm:text-2xl tracking-wide flex items-center justify-center gap-2">
+            <span class="skew-x-3">🏸</span>
+            <span class="brawl-title skew-x-3">AI 빠른 대전 시작!</span>
           </button>
 
           <!-- Secondary Prominent Mode Buttons -->
           <div class="grid grid-cols-2 gap-2.5">
-            <button id="btnOpenP2p" type="button" class="arcade-btn py-3.5 px-3 rounded-2xl bg-gradient-to-b from-sky-400 to-blue-600 text-white font-black text-sm flex flex-col items-center justify-center gap-0.5 shadow-xl">
-              <span class="text-base leading-none">📡 방 만들기 / 참가</span>
-              <span class="text-[10px] font-bold text-sky-100/95">친구와 4자리 코드 1:1</span>
+            <button id="btnOpenP2p" type="button" class="arcade-btn -skew-x-3 py-3.5 px-3 rounded-2xl bg-gradient-to-b from-sky-300 to-sky-500 text-slate-950 text-base flex flex-col items-center justify-center gap-0.5">
+              <span class="skew-x-3 leading-none">📡 방 만들기 / 참가</span>
+              <span class="skew-x-3 text-[11px] text-slate-900/85">친구와 4자리 코드 1:1</span>
             </button>
-            <button id="btnPlayLocal" type="button" class="arcade-btn py-3.5 px-3 rounded-2xl bg-gradient-to-b from-emerald-400 to-teal-600 text-slate-950 font-black text-sm flex flex-col items-center justify-center gap-0.5 shadow-xl">
-              <span class="text-base leading-none">👥 PC 2인 대전</span>
-              <span class="text-[10px] font-bold text-slate-900/85">한 화면 키보드 대결</span>
+            <button id="btnPlayLocal" type="button" class="arcade-btn -skew-x-3 py-3.5 px-3 rounded-2xl bg-gradient-to-b from-emerald-300 to-emerald-500 text-slate-950 text-base flex flex-col items-center justify-center gap-0.5">
+              <span class="skew-x-3 leading-none">👥 PC 2인 대전</span>
+              <span class="skew-x-3 text-[11px] text-slate-900/85">한 화면 키보드 대결</span>
             </button>
+          </div>
+
+          <!-- Creator Credit & Feedback Footer -->
+          <div class="pt-1 text-center text-[11px] text-slate-300/90 flex items-center justify-center gap-2 flex-wrap">
+            <span class="stroke-text text-amber-300">게임 제작자 -김체육-</span>
+            <span class="text-slate-500">·</span>
+            <a href="mailto:kbg120725@gmail.com" class="stroke-text text-sky-300 hover:text-amber-300 underline decoration-sky-400/50 underline-offset-2 transition">kbg120725@gmail.com</a>
           </div>
         </div>
       </div>
@@ -330,9 +385,12 @@
           <button id="btnCreateRoom" type="button" class="arcade-btn w-full py-3 rounded-xl bg-gradient-to-r from-sky-400 to-blue-500 text-slate-950 font-black text-sm">
             🏠 방 만들기 (4자리 코드 생성)
           </button>
-          <div id="roomCodeBox" class="hidden bg-slate-950 border border-amber-400/60 rounded-xl p-3 text-center">
-            <div class="text-[11px] text-slate-400">친구에게 아래 4자리 코드를 알려주세요</div>
-            <div id="roomCodeDisplay" class="text-4xl font-black tracking-[0.28em] text-amber-300 mt-1">----</div>
+          <div id="roomCodeBox" class="hidden bg-slate-950 border border-amber-400/60 rounded-xl p-3 text-center space-y-2">
+            <div class="text-[11px] text-slate-400">친구에게 초대 링크를 보내거나 4자리 코드를 알려주세요</div>
+            <div id="roomCodeDisplay" class="text-4xl font-black tracking-[0.28em] text-amber-300">----</div>
+            <button id="btnCopyRoomLink" type="button" class="arcade-btn w-full py-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5">
+              <span>🔗</span><span id="copyRoomLinkLabel">카톡 원터치 초대 링크 복사</span>
+            </button>
           </div>
         </div>
 
@@ -414,10 +472,73 @@
           </div>
         </div>
 
-        <div class="bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 text-[10px] text-slate-400 space-y-1">
-          <div><span class="font-black text-sky-300">PC 1P:</span> WASD 이동 · Space 점프 · F 스매시 · G 클리어 · H 드롭</div>
-          <div><span class="font-black text-rose-300">PC 2P:</span> 방향키 이동 · K 점프 · J 스매시 · U 클리어 · L 드롭</div>
+        <!-- Graphics Quality Mode (High vs Battery-Saving 60fps) -->
+        <div class="bg-slate-900/75 border border-slate-800 rounded-2xl p-2.5 flex items-center justify-between gap-2">
+          <div class="text-[11px] font-black text-emerald-300 leading-tight">
+            ✨ 그래픽 모드
+            <div class="text-[9px] text-slate-400 font-normal">보급형 폰은 절전 60fps 추천</div>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 w-44">
+            <button id="btnGfxHigh" type="button" class="py-1.5 rounded-lg text-[11px] font-black border bg-emerald-500/25 border-emerald-400 text-emerald-200">고화질</button>
+            <button id="btnGfxEco" type="button" class="py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300">절전 60fps</button>
+          </div>
         </div>
+
+        <!-- Career Stats & Nickname Card (Saved Automatically in Browser) -->
+        <div class="bg-slate-900/75 border border-amber-400/25 rounded-2xl p-2.5 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-black text-amber-300 shrink-0">🏅 내 프로필</span>
+            <div class="flex items-center gap-1.5 flex-1 justify-end">
+              <input id="settingsNickInput" type="text" maxlength="10" placeholder="닉네임" class="w-28 bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-lg px-2 py-1 text-[11px] font-black text-white focus:outline-none" />
+              <button id="btnSaveNick" type="button" class="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black shrink-0">저장</button>
+              <span id="settingsRankTier" class="text-[10px] font-black text-sky-300 shrink-0">🥉 루키</span>
+            </div>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5 text-center">
+            <div class="bg-slate-950/80 rounded-lg py-1.5 px-1">
+              <div class="text-[8px] text-slate-400">전적</div>
+              <div id="recWinLoss" class="text-[11px] font-black text-white tabular-nums">0승 0패</div>
+            </div>
+            <div class="bg-slate-950/80 rounded-lg py-1.5 px-1">
+              <div class="text-[8px] text-slate-400">최다 연승</div>
+              <div id="recBestStreak" class="text-[11px] font-black text-emerald-300 tabular-nums">0연승</div>
+            </div>
+            <div class="bg-slate-950/80 rounded-lg py-1.5 px-1">
+              <div class="text-[8px] text-slate-400">최고 구속</div>
+              <div id="recMaxSpeed" class="text-[11px] font-black text-amber-300 tabular-nums">0 km/h</div>
+            </div>
+            <div class="bg-slate-950/80 rounded-lg py-1.5 px-1">
+              <div class="text-[8px] text-slate-400">정타 누적</div>
+              <div id="recPerfects" class="text-[11px] font-black text-sky-300 tabular-nums">0회</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 text-[10px] text-slate-400 space-y-1">
+          <div><span class="font-black text-sky-300">PC 1P:</span> WASD 이동 · Space 점프 · F 스매시 · G 클리어 · H 드롭 · <span class="text-purple-300 font-bold">E 페인트</span></div>
+          <div><span class="font-black text-rose-300">PC 2P:</span> 방향키 이동 · K 점프 · J 스매시 · U 클리어 · L 드롭 · <span class="text-purple-300 font-bold">O 페인트</span></div>
+          <div class="text-[9px] text-purple-200/80">💡 모바일 페인트: 점프 중 🍃드롭 또는 🍃드롭 살짝 길게 누르기!</div>
+        </div>
+
+        <div class="bg-slate-900/80 border border-amber-400/30 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
+          <span class="text-amber-300">🎮 게임 제작자 -김체육-</span>
+          <a href="mailto:kbg120725@gmail.com" class="text-sky-300 hover:text-amber-200 underline underline-offset-2">kbg120725@gmail.com</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- First-Time Nickname Setup Modal (No server needed, saved locally & synced via P2P!) -->
+    <div id="nicknameModal" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+      <div class="glass w-full max-w-xs rounded-3xl p-6 text-center shadow-2xl border border-amber-400/50 space-y-4">
+        <div class="text-4xl leading-none">🏸</div>
+        <div>
+          <h2 class="text-xl font-black text-white">선수 닉네임 설정</h2>
+          <p class="text-[11px] text-slate-300 mt-1">스코어보드와 친구 1:1 대전 시 표시될 이름입니다</p>
+        </div>
+        <input id="nickModalInput" type="text" maxlength="10" placeholder="닉네임 입력 (최대 10자)" class="w-full bg-slate-950 border-2 border-slate-700 focus:border-amber-400 rounded-xl px-3.5 py-2.5 text-center text-base font-black text-white focus:outline-none" />
+        <button id="btnConfirmNick" type="button" class="arcade-btn w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-sm">
+          이 이름으로 시작하기
+        </button>
       </div>
     </div>
 
@@ -427,9 +548,26 @@
         <div id="resultEmoji" class="text-5xl mb-2">🏆</div>
         <h2 id="resultTitle" class="text-2xl font-black text-white">경기 종료</h2>
         <p id="resultSub" class="text-xs text-slate-300 mt-1 mb-4">세트 2 : 0 · 최장 랠리 12회</p>
+        <!-- Brawl Stars Trophy & Rank Progress Bar -->
+        <div id="trophyRewardCard" class="brawl-card bg-slate-900/95 rounded-2xl p-3 mb-4 space-y-2 text-left">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-1.5">
+              <span id="resRankTier" class="text-sm text-amber-300">🥉 루키</span>
+              <span id="resRankUpBadge" class="hidden px-2 py-0.5 rounded-lg bg-amber-400 border border-slate-950 text-[10px] text-slate-950 animate-bounce">🎉 RANK UP!</span>
+            </div>
+            <span id="resTrophyDelta" class="brawl-pill -skew-x-6 px-2.5 py-0.5 rounded-lg bg-amber-400 text-slate-950 text-xs">+25 🏆</span>
+          </div>
+          <div class="w-full h-3 bg-slate-950 rounded-full overflow-hidden border-2 border-slate-950">
+            <div id="resTrophyBar" class="h-full bg-gradient-to-r from-amber-300 via-amber-400 to-orange-500 transition-all duration-700" style="width: 20%"></div>
+          </div>
+          <div class="flex items-center justify-between text-[10px] text-slate-300">
+            <span id="resTrophyNow">🏆 0</span>
+            <span id="resTrophyNext" class="text-amber-200">다음 랭크까지 75 🏆</span>
+          </div>
+        </div>
         <div class="grid grid-cols-3 gap-2 mb-5 text-center">
           <div class="bg-slate-900/80 border border-amber-400/30 rounded-xl p-2">
-            <div class="text-[9px] font-bold text-slate-400">최고 구속</div>
+            <div class="text-[9px] font-bold text-slate-400">최고 구속 <span id="statNewRecordBadge" class="hidden text-rose-400 font-black">NEW!</span></div>
             <div id="statMaxSpeed" class="text-sm font-black text-amber-300 tabular-nums mt-0.5">0 km/h</div>
           </div>
           <div class="bg-slate-900/80 border border-sky-400/30 rounded-xl p-2">
@@ -584,7 +722,7 @@
           wh.connect(wf).connect(wg); this.route(wg, 0.45); wh.start(t); wh.stop(t + 0.12);
         }
         // Cut Drop & Hairpin realistic string-slice brush ('쉭-틱!' feather/string friction)
-        if ((shotType === 'drop' || shotType === 'hairpin') && grade !== 'bad') {
+        if ((shotType === 'drop' || shotType === 'hairpin' || shotType === 'feint') && grade !== 'bad') {
           const sl = ctx.createBufferSource(); sl.buffer = this.noiseBuf;
           const sf = ctx.createBiquadFilter(); sf.type = 'highpass'; sf.frequency.value = 4600;
           const sg = ctx.createGain();
@@ -712,6 +850,55 @@
           const g = ctx.createGain(); g.gain.setValueAtTime(0.16, t + i * 0.095); g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.095 + 0.34);
           osc.connect(g); this.route(g, 0.9); osc.start(t + i * 0.095); osc.stop(t + i * 0.095 + 0.36);
         });
+      }
+      playChanceChime() {
+        const ctx = this.ensure(); if (!ctx) return;
+        const t = ctx.currentTime;
+        [880, 1318.5].forEach((f, i) => {
+          const osc = ctx.createOscillator(); osc.type = 'sine'; osc.frequency.value = f;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.001, t + i * 0.055);
+          g.gain.linearRampToValueAtTime(0.075, t + i * 0.055 + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.055 + 0.16);
+          osc.connect(g); this.route(g, 0.45); osc.start(t + i * 0.055); osc.stop(t + i * 0.055 + 0.18);
+        });
+      }
+      updateAmbience(phase, isTension, dt) {
+        if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+        const t = this.ctx.currentTime;
+        // 2) Upbeat Brawl Stars-inspired procedural arcade groove in Menu Lobby (gentle & bouncy!)
+        this._bgmAccum = (this._bgmAccum || 0) + dt;
+        const stepDur = phase === 'menu' ? 0.255 : (isTension && phase === 'rally' ? 0.42 : 999);
+        if (this._bgmAccum >= stepDur) {
+          this._bgmAccum = 0;
+          this._bgmStep = ((this._bgmStep || 0) + 1) % 16;
+          if (phase === 'menu') {
+            const mel = [523.25, 0, 659.25, 783.99, 0, 659.25, 880, 783.99, 587.33, 0, 659.25, 783.99, 1046.5, 0, 783.99, 659.25];
+            const bass = [130.81, 0, 0, 130.81, 164.81, 0, 196.0, 0, 146.83, 0, 0, 146.83, 196.0, 0, 164.81, 0];
+            const fM = mel[this._bgmStep], fB = bass[this._bgmStep];
+            if (fM > 0) {
+              const o = this.ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = fM;
+              const g = this.ctx.createGain();
+              g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.042, t + 0.012);
+              g.gain.exponentialRampToValueAtTime(0.0008, t + 0.20);
+              o.connect(g); this.route(g, 0.35); o.start(t); o.stop(t + 0.22);
+            }
+            if (fB > 0) {
+              const o = this.ctx.createOscillator(); o.type = 'sine'; o.frequency.value = fB;
+              const g = this.ctx.createGain();
+              g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.055, t + 0.015);
+              g.gain.exponentialRampToValueAtTime(0.0008, t + 0.22);
+              o.connect(g); this.dryBus && g.connect(this.dryBus); o.start(t); o.stop(t + 0.24);
+            }
+          } else if (isTension && phase === 'rally' && (this._bgmStep % 2 === 0)) {
+            // Subtle heartbeat tension pulse on DEUCE / SET POINT / MATCH POINT!
+            const o = this.ctx.createOscillator(); o.type = 'sine';
+            o.frequency.setValueAtTime(92, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.09);
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.036, t); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.11);
+            o.connect(g); this.dryBus && g.connect(this.dryBus); o.start(t); o.stop(t + 0.12);
+          }
+        }
       }
     }
     const audio = new BadmintonAudio();
@@ -874,11 +1061,13 @@
       new THREE.PlaneGeometry(7.4, 15.0),
       new THREE.MeshStandardMaterial({
         map: courtTex.mapTex, roughnessMap: courtTex.roughTex, bumpMap: courtTex.roughTex,
-        bumpScale: 0.006, roughness: 0.68, metalness: 0.02, envMapIntensity: 0.25,
+        bumpScale: 0.005, roughness: 0.48, metalness: 0.04, envMapIntensity: 0.44,
       })
     );
     courtMat.rotation.x = -Math.PI / 2; courtMat.receiveShadow = true;
     scene.add(courtMat);
+
+
 
     const aBoardTex = makeABoardTexture();
     const aBoardMat = new THREE.MeshStandardMaterial({
@@ -1234,6 +1423,25 @@
     landingRing.rotation.x = -Math.PI / 2; landingRing.position.y = 0.02; landingRing.visible = false;
     scene.add(landingRing);
 
+    // Court Smash Impact Scorch Marks (glowing starburst ring on Taraflex floor when a smash lands!)
+    const courtScorchMarks = [];
+    function spawnCourtScorch(wx, wz, isChanceKill = false) {
+      const geo = new THREE.RingGeometry(0.08, isChanceKill ? 0.56 : 0.38, 24);
+      const mat = new THREE.MeshBasicMaterial({
+        color: isChanceKill ? 0xfde047 : 0xfb7185,
+        transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false,
+      });
+      const m = new THREE.Mesh(geo, mat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(wx, 0.022, wz);
+      scene.add(m);
+      courtScorchMarks.push({ mesh: m, life: 3.2, maxLife: 3.2 });
+      if (courtScorchMarks.length > 6) {
+        const old = courtScorchMarks.shift();
+        scene.remove(old.mesh); old.mesh.geometry.dispose(); old.mesh.material.dispose();
+      }
+    }
+
     // Real-time shuttlecock floor shadow directly below (x, z) for instant 3D height/depth reading!
     const shuttleFloorShadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.22, 20),
@@ -1300,8 +1508,10 @@
         hdrBoost = shuttle.hitGrade === 'perfect' ? 1.55 : 1.25;
       } else if (st === 'drive') {
         _tColHead.setHex(0xffedd5); _tColTail.setHex(0xf97316); maxHalfWidth = 0.115; hdrBoost = 1.15;
+      } else if (st === 'feint') {
+        _tColHead.setHex(0xf3e8ff); _tColTail.setHex(0xa855f7); maxHalfWidth = 0.105; hdrBoost = 1.28;
       } else if (st === 'drop' || st === 'hairpin') {
-        _tColHead.setHex(0xd1fae5); _tColTail.setHex(0x10b981); maxHalfWidth = 0.085;
+        _tColHead.setHex(0xd1fae5); _tColTail.setHex(0x10b981); maxHalfWidth = 0.088; hdrBoost = 1.08;
       } else if (shuttle.hitGrade === 'bad') {
         _tColHead.setHex(0x94a3b8); _tColTail.setHex(0x334155); maxHalfWidth = 0.055; hdrBoost = 0.65;
       } else {
@@ -1338,25 +1548,64 @@
 
     function createShuttle3D() {
       const group = new THREE.Group();
-      group.add(new THREE.Mesh(
-        new THREE.SphereGeometry(0.058, 16, 12),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.22, roughness: 0.35 })
-      ));
+      // Natural tournament cork dome (warm ivory-white with crisp specular catch)
+      const cork = new THREE.Mesh(
+        new THREE.SphereGeometry(0.058, 18, 14),
+        new THREE.MeshStandardMaterial({ color: 0xfffdf7, emissive: 0xffffff, emissiveIntensity: 0.24, roughness: 0.32 })
+      );
+      group.add(cork);
+      // BWF Tournament red-gold collar tape
       const collar = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.056, 0.054, 0.030, 14),
-        new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xdc2626, emissiveIntensity: 0.25, roughness: 0.35 })
+        new THREE.CylinderGeometry(0.056, 0.054, 0.028, 16),
+        new THREE.MeshStandardMaterial({ color: 0xe11d48, emissive: 0xbe123c, emissiveIntensity: 0.28, roughness: 0.34 })
       );
-      collar.position.y = 0.038; group.add(collar);
-      const fc = document.createElement('canvas'); fc.width = 256; fc.height = 128;
-      const fg = fc.getContext('2d'); fg.fillStyle = '#ffffff'; fg.fillRect(0, 0, 256, 128);
-      fg.strokeStyle = 'rgba(100,116,139,0.55)'; fg.lineWidth = 3;
-      for (let i = 0; i < 16; i++) { fg.beginPath(); fg.moveTo(i * 16, 0); fg.lineTo(i * 16, 128); fg.stroke(); }
+      collar.position.y = 0.036; group.add(collar);
+      const goldBand = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.057, 0.056, 0.008, 16),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.35, roughness: 0.25, metalness: 0.5 })
+      );
+      goldBand.position.y = 0.051; group.add(goldBand);
+
+      // Authentic 16-Goose-Feather Skirt Texture with scalloped feather tips & twin silk thread rings!
+      const fc = document.createElement('canvas'); fc.width = 512; fc.height = 256;
+      const fg = fc.getContext('2d');
+      fg.clearRect(0, 0, 512, 256);
+      const nFeathers = 16, fw = 512 / nFeathers;
+      for (let i = 0; i < nFeathers; i++) {
+        const cx = i * fw + fw * 0.5;
+        // Scalloped feather vane (top = 0 is skirt rim, bottom = 256 is cork collar)
+        fg.fillStyle = '#ffffff';
+        fg.beginPath();
+        fg.moveTo(cx - fw * 0.44, 256);
+        fg.lineTo(cx - fw * 0.48, 34);
+        fg.quadraticCurveTo(cx, 2, cx + fw * 0.48, 34);
+        fg.lineTo(cx + fw * 0.44, 256);
+        fg.closePath();
+        fg.fill();
+        // Central feather quill shaft (rachis)
+        fg.strokeStyle = 'rgba(148,163,184,0.65)';
+        fg.lineWidth = 3;
+        fg.beginPath(); fg.moveTo(cx, 16); fg.lineTo(cx, 256); fg.stroke();
+        // Subtle feather gap shading
+        fg.strokeStyle = 'rgba(100,116,139,0.45)';
+        fg.lineWidth = 2;
+        fg.beginPath(); fg.moveTo(i * fw, 26); fg.lineTo(i * fw, 256); fg.stroke();
+      }
+      // Twin horizontal silk thread binding bands
+      fg.fillStyle = 'rgba(226,232,240,0.95)';
+      fg.fillRect(0, 152, 512, 8);
+      fg.fillRect(0, 206, 512, 9);
+      const featherTex = new THREE.CanvasTexture(fc);
+      featherTex.colorSpace = THREE.SRGBColorSpace;
       const skirt = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.122, 0.052, 0.175, 16, 1, true),
-        new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(fc), side: THREE.DoubleSide, roughness: 0.42, emissive: 0xffffff, emissiveIntensity: 0.36 })
+        new THREE.CylinderGeometry(0.126, 0.052, 0.185, 24, 1, true),
+        new THREE.MeshStandardMaterial({
+          map: featherTex, alphaTest: 0.45, side: THREE.DoubleSide,
+          roughness: 0.38, emissive: 0xffffff, emissiveIntensity: 0.34,
+        })
       );
-      skirt.position.y = 0.132; group.add(skirt);
-      group.scale.setScalar(1.38); // Larger, high-visibility shuttlecock for effortless rally tracking!
+      skirt.position.y = 0.140; group.add(skirt);
+      group.scale.setScalar(1.38);
       scene.add(group);
       return group;
     }
@@ -1634,7 +1883,7 @@
       const headBand = new THREE.Mesh(new THREE.TorusGeometry(0.194, 0.022, 10, 28), bandMat);
       headBand.rotation.x = Math.PI / 2 - 0.18; headBand.position.set(0, 0.055, 0.005); headBand.scale.set(0.97, 1.0, 1.0); head.add(headBand);
 
-      let ponytail1 = null, ponytail2 = null;
+      let ponytail1 = null, ponytail2 = null, headbandTails = [];
       if (!isFemale) {
         // 1P Swept-back Layered Hair Locks + Athletic Headband Tails (dynamic back-view silhouette!)
         const locks = [
@@ -1649,10 +1898,16 @@
           tuft.scale.set(lk.s[0], lk.s[1], lk.s[2]);
           tuft.position.set(lk.x, lk.y, lk.z); tuft.rotation.set(lk.rx, lk.ry, lk.rz); tuft.castShadow = true; head.add(tuft);
         });
-        // Iconic trailing headband ribbons at back of head (visible to player!)
-        [-0.03, 0.03].forEach((bx, bi) => {
-          const tail = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.13, 0.008), trimMat);
-          tail.position.set(bx, -0.02, -0.195); tail.rotation.set(0.32, 0, bi === 0 ? 0.18 : -0.18); head.add(tail);
+        // Iconic trailing headband ribbons pivoted at knot for live flutter physics!
+        [-0.026, 0.026].forEach((bx, bi) => {
+          const pivot = new THREE.Group();
+          pivot.position.set(bx, 0.045, -0.195);
+          const tail = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.16, 0.008), trimMat);
+          tail.position.set(0, -0.08, -0.01);
+          tail.rotation.set(0.28, 0, bi === 0 ? 0.16 : -0.16);
+          pivot.add(tail);
+          head.add(pivot);
+          headbandTails.push(pivot);
         });
       } else {
         // 2P Swept Bangs + Sporty Visor Peak + LIVE PHYSICS BOUNCING PONYTAIL (ponytail1 -> ponytail2)!
@@ -1686,14 +1941,13 @@
         const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.013, 8, 16), trimMat);
         cuff.rotation.x = Math.PI / 2; cuff.position.y = -0.11; shoulder.add(cuff);
 
-        const upperArm = new THREE.Mesh(createTaperedLimbGeo(0.054, 0.050, 0.043, 0.24, 16), skinMat);
-        upperArm.castShadow = true; shoulder.add(upperArm);
+        const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.047, 0.16, 8, 16), skinMat);
+        upperArm.position.y = -0.12; upperArm.castShadow = true; shoulder.add(upperArm);
 
-        const elbow = new THREE.Group(); elbow.position.y = -0.24; shoulder.add(elbow);
-        elbow.add(new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), skinMat));
+        const elbow = new THREE.Group(); elbow.position.y = -0.235; shoulder.add(elbow);
 
-        const forearm = new THREE.Mesh(createTaperedLimbGeo(0.044, 0.040, 0.032, 0.22, 16), skinMat);
-        forearm.castShadow = true; elbow.add(forearm);
+        const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.039, 0.15, 8, 16), skinMat);
+        forearm.position.y = -0.105; forearm.scale.set(0.95, 1.0, 0.95); forearm.castShadow = true; elbow.add(forearm);
 
         const wb = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.037, 0.056, 14), bandMat);
         wb.position.y = -0.178; wb.visible = isRacketArm; elbow.add(wb);
@@ -1716,14 +1970,13 @@
         const shortLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.082, 0.21, 18), shortsMat);
         shortLeg.position.y = -0.085; shortLeg.castShadow = true; hip.add(shortLeg);
 
-        const thigh = new THREE.Mesh(createTaperedLimbGeo(0.070, 0.064, 0.050, 0.35, 18), skinMat);
-        thigh.castShadow = true; hip.add(thigh);
+        const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.24, 8, 18), skinMat);
+        thigh.position.y = -0.175; thigh.castShadow = true; hip.add(thigh);
 
-        const knee = new THREE.Group(); knee.position.y = -0.35; hip.add(knee);
-        knee.add(new THREE.Mesh(new THREE.SphereGeometry(0.049, 12, 10), skinMat));
+        const knee = new THREE.Group(); knee.position.y = -0.345; hip.add(knee);
 
-        const shin = new THREE.Mesh(createTaperedLimbGeo(0.049, 0.054, 0.036, 0.34, 18), skinMat);
-        shin.castShadow = true; knee.add(shin);
+        const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.047, 0.24, 8, 18), skinMat);
+        shin.position.y = -0.165; shin.castShadow = true; knee.add(shin);
 
         // Athletic Crew Socks with Twin Sport Stripes!
         const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.038, 0.13, 14), whiteMat);
@@ -1754,7 +2007,7 @@
       const rLeg = makeLeg(-1);
       const lLeg = makeLeg(1);
 
-      return { group: root, pelvis, waist, spine, neck, head, skirtMesh, ponytail1, ponytail2, rArm, lArm, rLeg, lLeg };
+      return { group: root, pelvis, waist, spine, neck, head, skirtMesh, ponytail1, ponytail2, headbandTails, rArm, lArm, rLeg, lLeg };
     }
 
     function createPlayer(id, z) {
@@ -1782,7 +2035,7 @@
         splitStepTimer: 0, stridePhase: 0,
         swingTimer: 0, swingDuration: 0.34, swingMotion: 'fhOverhead',
         ponytailLag1: 0, ponytailLag2: 0, racketSpec: isFemale ? RACKETS.arc11pro : RACKETS.bs12, handedness: 'right', activeRacket: rig.rArm.racket, brakeSqueakCd: 0, emote: null, emotePhase: 0, jumpStretch: 0, swingArc: [], swingArcColor: '#38bdf8',
-        moveX: 0, moveZ: 0, lastAimX: 0, lastAimZ: 0, lastAimTimer: 0, lastShotAimX: 0, serveAimX: null, serveAimZ: null, serveIsLong: false, serveJoyActive: false, jumpBuffer: 0, hitTargetPos: null,
+        moveX: 0, moveZ: 0, lastAimX: 0, lastAimZ: 0, lastAimTimer: 0, lastShotAimX: 0, serveAimX: null, serveAimZ: null, serveIsLong: false, serveJoyActive: false, jumpBuffer: 0, swingBufferTimer: 0, swingBufferAct: null, hitTargetPos: null,
         springs: {
           pelvY: { x: 0.78, v: 0 }, pelvRotY: { x: -0.22, v: 0 },
           spnX: { x: 0.18, v: 0 }, spnY: { x: -0.14, v: 0 }, spnZ: { x: 0, v: 0 },
@@ -1996,12 +2249,16 @@
       camX: 0, camZFollow: 0, camZoom: 0, camMode: 'hero', calloutTimer: 0,
       fxParticles: [], fxRings: [], fxPopups: [], fxDust: [], fxConfetti: [], fxEmotes: [], shuttleTrail: [],
       p2pRole: null, peer: null, conn: null, p2pSendTimer: 0,
+      p2pRoomCode: '', p2pPingMs: null, p2pPingTimer: 0, p2pRemoteName: '', p2pRemoteTier: '',
+      gfxQuality: 'high', tutorialActive: false, tutorialStep: 0,
+      maxSpeedKmh: 0, perfectCount: 0, smashWinners: 0, speedRadarTimer: 0,
     };
 
     const shuttle = {
       x: 1.0, y: 1.10, z: 2.4, vx: 0, vy: 0, vz: 0,
       inPlay: false, lastHitter: 0, hitLockTimer: 0,
       isSmash: false, shotStyle: 'clear', hitGrade: 'good',
+      impactSquash: 0, isChanceBall: false, chanceNotified: false,
     };
 
     function damp(current, target, lambda, dt) {
@@ -2053,8 +2310,8 @@
 
       const accLat = ((p.vx - p.prevVx) / Math.max(0.008, dt)) * (-p.attackDir);
       const accFwd = ((p.vz - p.prevVz) / Math.max(0.008, dt)) * p.attackDir;
-      p.leanX = damp(p.leanX, Math.max(-0.22, Math.min(0.22, latVel * 0.024 + accLat * 0.006)), 8, dt);
-      p.leanZ = damp(p.leanZ, Math.max(-0.18, Math.min(0.24, fwdVel * 0.028 + accFwd * 0.005)), 8, dt);
+      p.leanX = damp(p.leanX, Math.max(-0.36, Math.min(0.36, latVel * 0.045 + accLat * 0.011)), 10, dt);
+      p.leanZ = damp(p.leanZ, Math.max(-0.28, Math.min(0.38, fwdVel * 0.048 + accFwd * 0.010)), 10, dt);
       p.prevVx = p.vx; p.prevVz = p.vz;
 
       if (p.landSquash > 0) p.landSquash = Math.max(0, p.landSquash - dt * 4.2);
@@ -2297,9 +2554,10 @@
           pelvisRotZ += s * 0.06 * amp;
           rkHipX = s * 0.86 * amp - 0.20; rkKneeX = 0.28 + rkSwing * 0.92 * amp + Math.max(0, -c) * 0.25 * amp;
           frHipX = -s * 0.86 * amp - 0.12; frKneeX = 0.26 + frSwing * 0.88 * amp + Math.max(0, c) * 0.25 * amp;
-          // Racket leads forward smoothly toward net; non-racket arm pumps & counterbalances behind!
-          rkShX = -1.08 - amp * 0.24; rkShZ = relLatVel < -0.45 ? -0.34 : 0.20; rkElX = -0.62;
-          frShX = 0.36 * amp + s * 0.32 * amp - 0.10; frShZ = -0.48; frElX = -0.48;
+          // Rhythmic athletic arm pumping synchronized with stride phase!
+          rkShX = -1.02 - amp * 0.26 - s * 0.34 * amp; rkShZ = (relLatVel < -0.45 ? -0.38 : 0.26) + c * 0.10 * amp;
+          rkElX = -0.78 - Math.max(0, s) * 0.36 * amp; rkWrX = -0.15 + s * 0.18 * amp;
+          frShX = 0.28 * amp + s * 0.62 * amp - 0.14; frShZ = -0.46 - Math.abs(s) * 0.12 * amp; frElX = -0.65 - Math.max(0, -s) * 0.45 * amp;
         } else {
           // [좌우 사이드 샤세 스텝] 낮은 중심 유지하며 빠른 측면 풋워크
           const spread = Math.abs(s) * 0.42 * amp;
@@ -2310,23 +2568,27 @@
           rkHipX = -0.36; rkHipZ = 0.12 + spread; rkKneeX = 0.68 + rkSwing * 0.22 * amp;
           frHipX = -0.30; frHipZ = -0.12 - spread; frKneeX = 0.64 + frSwing * 0.22 * amp;
           if (relLatVel < -0.3) {
-            rkShX = -1.02; rkShZ = -0.46; rkElX = -1.12;
-            frShX = -0.22; frShZ = -0.58; frElX = -0.62;
+            rkShX = -1.04 - s * 0.22 * amp; rkShZ = -0.48 + c * 0.16 * amp; rkElX = -1.08;
+            frShX = -0.22 + s * 0.38 * amp; frShZ = -0.64 - Math.abs(s) * 0.18 * amp; frElX = -0.66;
           } else {
-            rkShX = -1.18; rkShZ = 0.58; rkElX = -0.96;
-            frShX = -0.44; frShZ = -0.45; frElX = -0.74;
+            rkShX = -1.18 - s * 0.24 * amp; rkShZ = 0.62 + c * 0.18 * amp; rkElX = -0.94;
+            frShX = -0.40 + s * 0.38 * amp; frShZ = -0.52 - Math.abs(s) * 0.16 * amp; frElX = -0.74;
           }
         }
       } else {
-        // [실제 배드민턴 랠리 대기 자세] 무릎 살짝 굽히고 발볼에 리듬감 있는 체중 이동 + 라켓 가슴 앞 유지!
-        const breath = Math.sin(p.stridePhase) * 0.020;
-        const sway = Math.sin(p.stridePhase * 0.5) * 0.048;
-        pelvisY = basePelvisY - 0.06 + breath - squashK * 0.10;
-        pelvisRotZ += sway * 0.55; spineRotZ -= sway * 0.32;
-        rkHipX = -0.34 + sway * 0.35; rkHipZ = 0.12 + sway * 0.22; rkKneeX = 0.64 - breath * 2.0 + squashK * 0.35;
-        frHipX = 0.14 - sway * 0.35;  frHipZ = -0.12 + sway * 0.22; frKneeX = 0.52 - breath * 2.0 + squashK * 0.35;
-        rkShX = -0.92 - breath * 1.4; rkShZ = 0.20 + sway * 0.35; rkElX = -1.04;
-        frShX = -0.56 - breath * 1.2; frShZ = -0.32 - sway * 0.28; frElX = -0.78;
+        // [프로 배드민턴 리듬 대기 자세] 발볼 리듬 바운스 + 손목 라켓 준비 탄성 + 피로 시 깊은 호흡!
+        const fatigueK = p.stamina < 30 ? (1 - p.stamina / 30) : 0;
+        const breathFreq = 1.0 + fatigueK * 0.75;
+        const breath = Math.sin(p.stridePhase * breathFreq) * (0.022 + fatigueK * 0.022);
+        const sway = Math.sin(p.stridePhase * 0.5) * 0.056;
+        const wristBounce = Math.sin(p.stridePhase * 1.5) * 0.11;
+        pelvisY = basePelvisY - 0.065 - fatigueK * 0.03 + breath - squashK * 0.10;
+        spineRotX += fatigueK * 0.12 + breath * 1.1;
+        pelvisRotZ += sway * 0.65; spineRotZ -= sway * 0.38;
+        rkHipX = -0.34 + sway * 0.38; rkHipZ = 0.13 + sway * 0.24; rkKneeX = 0.66 - breath * 2.2 + squashK * 0.35;
+        frHipX = 0.14 - sway * 0.38;  frHipZ = -0.13 + sway * 0.24; frKneeX = 0.54 - breath * 2.2 + squashK * 0.35;
+        rkShX = -0.96 - breath * 1.8; rkShZ = 0.22 + sway * 0.40; rkElX = -1.06 + wristBounce * 0.4; rkWrX = -0.18 + wristBounce;
+        frShX = -0.60 - breath * 1.4; frShZ = -0.34 - sway * 0.32; frElX = -0.82 - breath * 1.2;
       }
 
       // 2) Shuttle-Tracking Takeback Preparation ("팔 빼기" & 전위 런지 예비 동작!)
@@ -2385,8 +2647,9 @@
             rkWrX = -0.62 + armWhip * 1.42; // Whippy wrist release!
             frShX = -2.35 + armWhip * 2.55; frElX = -0.20 - armWhip * 1.15;
             if (!p.onGround) {
-              rkHipX = 0.42 - hipLead * 1.28; rkKneeX = 0.88 - hipLead * 0.52;
-              frHipX = -0.48 + hipLead * 1.18; frKneeX = 0.78;
+              // Authentic Pro Badminton Mid-Air Scissor Kick (가위차기): hips swap explosively in mid-air!
+              rkHipX = 0.58 - hipLead * 1.62; rkKneeX = 1.05 - hipLead * 0.72; rkAnkX = 0.48 - hipLead * 0.32;
+              frHipX = -0.52 + hipLead * 1.48; frKneeX = 0.68 + hipLead * 0.58; frAnkX = 0.42;
             }
           } else {
             const k = (prog - 0.56) / 0.44, ease = 1 - Math.pow(1 - k, 2.2);
@@ -2470,6 +2733,37 @@
           rkShX = -0.48 - lunge * (isHp ? 0.76 : 1.28); rkShZ = -0.78 * lunge + (prog > 0.24 ? 0.52 * lunge : 0);
           rkElX = -0.95 + lunge * 0.84; rkElY = -0.95 * lunge; rkWrX = isHp ? (-0.18 * lunge) : (0.48 - k * 1.15);
           frShX = 0.86 * lunge - 0.15; frShZ = -0.76; frElX = -0.22;
+        } else if (m === 'fhFeint' || m === 'bhFeint') {
+          // PRO DECEPTIVE FEINT SWING:
+          // Phase 1 (0..38%): Full power overhead smash wind-up to fool the opponent!
+          // Phase 2 (38..68%): Abrupt elbow brake + soft wrist check-slice right over the net!
+          const isBh = m === 'bhFeint';
+          if (prog < 0.38) {
+            const k = Math.sin((prog / 0.38) * Math.PI * 0.5);
+            pelvisY = basePelvisY - (p.onGround ? 0.09 * k : -0.04);
+            pelvisRotY = (isBh ? 1.55 : -1.02) * k;
+            spineRotY = (isBh ? 0.72 : -0.68) * k;
+            spineRotX = (isBh ? 0.14 : -0.26) * k;
+            rkShX = (isBh ? -1.85 : -2.62) - k * 0.25;
+            rkShZ = isBh ? -0.88 : 0.52;
+            rkElX = -1.72; rkWrX = isBh ? 0.45 : -0.52;
+            frShX = isBh ? -0.30 : -2.28; frElX = -0.24;
+          } else {
+            const k = (prog - 0.38) / 0.62, ease = 1 - Math.pow(1 - k, 2.0);
+            const slice = Math.sin(Math.min(1, k * 1.65) * Math.PI * 0.5);
+            pelvisY = basePelvisY - 0.04 * (1 - ease);
+            pelvisRotY = (isBh ? 1.55 : -1.02) * (1 - ease * 0.85) - 0.16 * ease;
+            spineRotY = (isBh ? 0.72 : -0.68) * (1 - ease * 0.82) - 0.10 * ease;
+            spineRotX = 0.14 * ease;
+            // Elbow brakes high instead of smashing down -> delicate wrist check!
+            rkShX = (isBh ? -1.95 : -2.15) + slice * 0.88;
+            rkShZ = (isBh ? -0.45 : 0.38) * (1 - ease) + (isBh ? 0.32 : -0.18) * ease;
+            rkElX = -1.55 + slice * 0.92;
+            rkElY = (isBh ? -0.42 : 0.48) * slice;
+            rkWrX = (isBh ? -0.35 : 0.58) * slice * (1 - ease * 0.4);
+            rkWrZ = (isBh ? -0.52 : 0.56) * slice;
+            frShX = -0.65 * ease - 1.2 * (1 - ease);
+          }
         } else if (m === 'serve') {
           const snap = prog < 0.38 ? Math.sin((prog / 0.38) * Math.PI * 0.5) : Math.cos(((prog - 0.38) / 0.62) * Math.PI * 0.5);
           pelvisY = basePelvisY - 0.03; pelvisRotY = -0.18 + snap * 0.14; spineRotX = 0.20 - snap * 0.04;
@@ -2502,28 +2796,29 @@
         rkWrZ += preSide * 0.26;
       }
 
-      // B) DYNAMIC WHOLE-BODY FACING YAW (Natural athletic turning into sprints & diagonal attacks!)
+      // B) DYNAMIC WHOLE-BODY FACING YAW (Natural 45° athletic turn into sprints, snaps back toward net when striking!)
       const baseFacing = p.id === 1 ? Math.PI : 0;
       let targetBodyYaw = 0;
-      if (p.onGround && speedAbs > 0.55) {
-        targetBodyYaw = Math.max(-0.34, Math.min(0.34, -latVel * 0.065 * (fwdVel < -0.35 ? -0.8 : 1.0)));
+      if (p.onGround && speedAbs > 0.45 && p.swingTimer <= 0) {
+        const turnSign = fwdVel < -0.45 ? -0.85 : 1.0;
+        targetBodyYaw = Math.max(-0.76, Math.min(0.76, -latVel * 0.125 * turnSign));
       }
-      const smoothYaw = springStep(p.springs.bodyYaw, targetBodyYaw, 11, 0.84, dt);
+      const smoothYaw = springStep(p.springs.bodyYaw, targetBodyYaw, 12, 0.72, dt);
       p.root.rotation.y = baseFacing + smoothYaw;
 
-      // C) 2ND-ORDER CRITICALLY-DAMPED SPRING-DAMPER ENGINE FOR PELVIS & SPINE (Real human mass & inertia!)
+      // C) ELASTIC UNDER-DAMPED 2ND-ORDER SPRING-DAMPER (Natural human weight, bounce & follow-through settle!)
       const isSw = p.swingTimer > 0;
-      const smPelvY    = springStep(p.springs.pelvY,    pelvisY,        isSw ? 15 : 11, 0.88, dt);
-      const smPelvRotY = springStep(p.springs.pelvRotY, pelvisRotY * h, isSw ? 16 : 10, 0.88, dt);
-      const smSpnX     = springStep(p.springs.spnX,     spineRotX,      isSw ? 14 : 10, 0.88, dt);
-      const smSpnY     = springStep(p.springs.spnY,     spineRotY * h,  isSw ? 15 : 10, 0.86, dt);
-      const smSpnZ     = springStep(p.springs.spnZ,     spineRotZ * h,  isSw ? 13 : 9.5, 0.88, dt);
+      const smPelvY    = springStep(p.springs.pelvY,    pelvisY,        isSw ? 17 : 12.5, 0.68, dt);
+      const smPelvRotY = springStep(p.springs.pelvRotY, pelvisRotY * h, isSw ? 18 : 11.5, 0.68, dt);
+      const smSpnX     = springStep(p.springs.spnX,     spineRotX,      isSw ? 16 : 11.5, 0.68, dt);
+      const smSpnY     = springStep(p.springs.spnY,     spineRotY * h,  isSw ? 17 : 11.5, 0.66, dt);
+      const smSpnZ     = springStep(p.springs.spnZ,     spineRotZ * h,  isSw ? 15 : 10.5, 0.70, dt);
 
       // D) ANALYTICAL 2-BONE FOOT-PLANTING LEG IK SOLVER (Zero foot-sliding, zero floor-clipping!)
       if (p.onGround) {
         const hipWorldY = smPelvY - 0.04;
         const soleY = 0.052;
-        const isLungeSwing = isSw && speedAbs < 0.65 && (p.swingMotion.endsWith('Under') || p.swingMotion.endsWith('Hairpin'));
+        const isLungeSwing = isSw && speedAbs < 3.8 && (p.swingMotion.endsWith('Under') || p.swingMotion.endsWith('Hairpin') || p.swingMotion.endsWith('Feint'));
 
         let rkFx = 0.125, rkFy = soleY, rkFz = 0.10, rkAnkAdd = 0;
         let frFx = -0.125, frFy = soleY, frFz = -0.09, frAnkAdd = 0;
@@ -2536,10 +2831,11 @@
           const swP = 1 - p.swingTimer / p.swingDuration;
           const lng = swP < 0.42 ? Math.sin((swP / 0.42) * Math.PI * 0.5) : Math.cos(((swP - 0.42) / 0.58) * Math.PI * 0.5);
           const isBh = p.swingMotion.startsWith('bh');
-          rkFx = isBh ? (0.04 - lng * 0.14) : (0.14 + lng * 0.14);
-          rkFz = 0.10 + lng * 0.34;
-          frFx = -0.14; frFz = -0.10 - lng * 0.24;
-          rkAnkAdd = -0.16 * lng; frAnkAdd = 0.32 * lng;
+          // Deep athletic badminton lunge: lead racket foot plants forward heel-first, rear foot drags behind!
+          rkFx = isBh ? (0.04 - lng * 0.18) : (0.14 + lng * 0.18);
+          rkFz = 0.12 + lng * 0.44;
+          frFx = -0.16; frFz = -0.12 - lng * 0.34;
+          rkAnkAdd = -0.24 * lng; frAnkAdd = 0.48 * lng;
         } else if (p.splitStepTimer > 0) {
           const k = Math.sin((p.splitStepTimer / 0.22) * Math.PI);
           rkFx = 0.20 + k * 0.07; rkFz = 0.08;
@@ -2549,8 +2845,8 @@
           const amp = Math.min(1, speedAbs / 5.8);
           const dirF = fwdVel / Math.max(0.01, speedAbs);
           const dirL = relLatVel / Math.max(0.01, speedAbs);
-          const strideLen = 0.46 * amp; // Long, athletic badminton strides!
-          const liftH = 0.17 * amp;
+          const strideLen = 0.56 * amp; // Expressive, athletic badminton strides!
+          const liftH = 0.22 * amp;
 
           const evalFoot = (phaseNorm, baseX, baseZ) => {
             const ph = ((phaseNorm % 1) + 1) % 1;
@@ -2591,6 +2887,7 @@
       if (p.brakeSqueakCd > 0) p.brakeSqueakCd = Math.max(0, p.brakeSqueakCd - dt);
       if (p.onGround && p.brakeSqueakCd <= 0 && speedAbs > 3.2 && (accLat * latVel < -14 || accFwd * fwdVel < -14)) {
         p.brakeSqueakCd = 0.55; audio.playShoeSqueak(0.48);
+        spawnDustPuff(p.x, p.z, 4);
       }
 
       const rkArm = h === 1 ? r.rArm : r.lArm;
@@ -2599,19 +2896,26 @@
       const frLeg = h === 1 ? r.lLeg : r.rLeg;
 
       // OVERLAPPING ACTION (Staggered Kinetic Chain):
-      const shSpd  = isSw ? 22 : 14;
-      const elSpd  = isSw ? 30 : 17;
-      const wrSpd  = isSw ? 38 : 20;
-      const legSpd = p.onGround ? 15 : 12;
+      const shSpd  = isSw ? 24 : 11.5;
+      const elSpd  = isSw ? 32 : 14.5;
+      const wrSpd  = isSw ? 42 : 16.5;
+      const legSpd = p.onGround ? 18 : 13.5;
 
-      // Expressive Win / Lose Celebration Reactions!
+      // Expressive Pro Win (Fist-Pump Uppercut!) & Lose (Slump + Head-Shake!) Reactions
       if (p.emote === 'win') {
-        const cheer = Math.sin(p.emotePhase) * 0.18;
-        rkShX = -2.65 + cheer; rkShZ = 0.42; rkElX = -0.35;
-        frShX = -2.65 - cheer; frShZ = -0.42; frElX = -0.35;
+        const pump = Math.sin(p.emotePhase * 1.25);
+        const pumpUp = Math.max(0, pump);
+        spineRotX = -0.18 - pumpUp * 0.14;
+        spineRotY = -0.32 * h + pump * 0.22 * h;
+        rkShX = -2.72 + pump * 0.26; rkShZ = 0.48; rkElX = -0.42; rkWrX = -0.25;
+        // Non-racket arm energetic fist-pump pull down to chest!
+        frShX = -0.85 - pumpUp * 0.55; frShZ = -0.45; frElX = -1.65 - pumpUp * 0.35;
       } else if (p.emote === 'lose') {
-        rkShX = -0.15; rkShZ = 0.10; rkElX = -0.30;
-        frShX = -0.15; frShZ = -0.10; frElX = -0.30;
+        const sigh = Math.sin(p.emotePhase * 1.4) * 0.04;
+        pelvisY = basePelvisY - 0.12 + sigh;
+        spineRotX = 0.34 + sigh;
+        rkShX = -0.05; rkShZ = 0.16; rkElX = -0.22;
+        frShX = -0.08; frShZ = -0.16; frElX = -0.28;
       }
 
       // Sample 3D racket tip for Swing Arc Slash trail during active strokes!
@@ -2669,21 +2973,44 @@
       frLeg.knee.rotation.x  = damp(frLeg.knee.rotation.x, frKneeX, legSpd + 4, dt);
       frLeg.ankle.rotation.x = damp(frLeg.ankle.rotation.x, frAnkX, legSpd + 6, dt);
 
-      const dz = (shuttle.z - p.z) * p.attackDir, dy = shuttle.y - (p.y + 1.62);
-      const lookPitch = Math.max(-0.72, Math.min(0.42, -Math.atan2(dy, Math.max(0.8, Math.abs(dz)))));
-      r.head.rotation.x = damp(r.head.rotation.x, lookPitch * 0.72, 10, dt);
-      r.head.rotation.y = damp(r.head.rotation.y, Math.max(-0.85, Math.min(0.85, -r.spine.rotation.y * 0.65)), 10, dt);
+      const dz = (shuttle.z - p.z) * p.attackDir, dxShut = (shuttle.x - p.x) * (-p.attackDir), dy = shuttle.y - (p.y + 1.62);
+      const horizDist = Math.max(0.65, Math.hypot(dxShut, Math.max(0.4, dz)));
+      const lookPitch = Math.max(-0.78, Math.min(0.42, -Math.atan2(dy, horizDist)));
+      const lookYawWorld = Math.atan2(-dxShut, Math.max(0.75, Math.abs(dz)));
+      const desiredHeadYaw = Math.max(-0.88, Math.min(0.88, lookYawWorld * 0.72 - r.spine.rotation.y * 0.55));
+      const loseShakeY = p.emote === 'lose' ? Math.sin(p.emotePhase * 3.8) * 0.28 : 0;
+      const losePitchX = p.emote === 'lose' ? 0.28 : 0;
+      r.head.rotation.x = damp(r.head.rotation.x, lookPitch * 0.78 + losePitchX, 12, dt);
+      r.head.rotation.y = damp(r.head.rotation.y, desiredHeadYaw + loseShakeY, 12, dt);
 
+      // 2D Whip Physics for Ponytail (forward/vertical bounce + lateral whip on side-steps & swings!)
+      const swingWhipLat = p.swingTimer > 0 ? Math.sin((1 - p.swingTimer / p.swingDuration) * Math.PI) * 0.45 * h : 0;
       if (r.ponytail1 && r.ponytail2) {
-        const t1 = Math.max(-0.55, Math.min(0.95, fwdVel * 0.085 - p.vy * 0.095 + 0.16));
-        p.ponytailLag1 = damp(p.ponytailLag1, t1, 9, dt);
-        p.ponytailLag2 = damp(p.ponytailLag2, p.ponytailLag1 * 0.85, 6, dt);
+        const t1 = Math.max(-0.55, Math.min(1.05, fwdVel * 0.095 - p.vy * 0.11 + 0.18 + (p.swingTimer > 0 ? 0.25 : 0)));
+        const tLat = Math.max(-0.75, Math.min(0.75, -latVel * 0.085 + swingWhipLat));
+        p.ponytailLag1 = damp(p.ponytailLag1, t1, 10, dt);
+        p.ponytailLag2 = damp(p.ponytailLag2, p.ponytailLag1 * 0.90, 6.5, dt);
+        p.ponytailLat = damp(p.ponytailLat || 0, tLat, 9, dt);
         r.ponytail1.rotation.x = p.ponytailLag1;
-        r.ponytail2.rotation.x = p.ponytailLag2 - p.ponytailLag1 * 0.35;
+        r.ponytail1.rotation.z = p.ponytailLat;
+        r.ponytail2.rotation.x = p.ponytailLag2 - p.ponytailLag1 * 0.30;
+        r.ponytail2.rotation.z = p.ponytailLat * 0.65;
+      }
+      // Live Flutter Physics for Minjun's Headband Ribbons!
+      if (r.headbandTails && r.headbandTails.length) {
+        const flutter = Math.sin(p.stridePhase * 2.8) * (0.08 + Math.min(0.28, speedAbs * 0.05));
+        const liftX = Math.max(-0.2, Math.min(1.15, speedAbs * 0.12 - p.vy * 0.10 + (p.swingTimer > 0 ? 0.38 : 0.08)));
+        const swayZ = Math.max(-0.65, Math.min(0.65, -latVel * 0.08 + swingWhipLat * 0.8));
+        r.headbandTails.forEach((piv, idx) => {
+          const phaseOff = idx === 0 ? flutter : -flutter * 0.85;
+          piv.rotation.x = damp(piv.rotation.x, liftX + Math.abs(phaseOff), 12, dt);
+          piv.rotation.z = damp(piv.rotation.z, swayZ + phaseOff * 0.7, 11, dt);
+        });
       }
       if (r.skirtMesh) {
-        r.skirtMesh.rotation.z = damp(r.skirtMesh.rotation.z, -latVel * 0.028, 10, dt);
-        r.skirtMesh.rotation.x = damp(r.skirtMesh.rotation.x, fwdVel * 0.022, 10, dt);
+        const skBounce = Math.abs(Math.sin(p.stridePhase)) * Math.min(0.06, speedAbs * 0.012);
+        r.skirtMesh.rotation.z = damp(r.skirtMesh.rotation.z, -latVel * 0.036 + swingWhipLat * 0.12, 11, dt);
+        r.skirtMesh.rotation.x = damp(r.skirtMesh.rotation.x, fwdVel * 0.028 - p.vy * 0.025 + skBounce, 11, dt);
       }
     }
 
@@ -2764,8 +3091,34 @@
       });
     }
 
-    function spawnHitFX() {
-      // Clean unobstructed contact: no firework sparks, burst rings, or flash obscuring the shuttlecock!
+    function spawnHitFX(wx, wy, wz, color = '#facc15', grade = 'good', isPower = false) {
+      // Trigger realistic cork-compression squash & rebound on the shuttlecock!
+      shuttle.impactSquash = isPower ? 1.0 : (grade === 'perfect' ? 0.72 : 0.45);
+      // Clean, unobstructed razor-thin expanding shockwave ring on PERFECT / power / feint strokes
+      if ((grade === 'perfect' && isPower) || color === '#c084fc') {
+        state.fxRings.push({
+          x: wx, y: wy, z: wz, r: 6, maxR: isPower ? 42 : 30,
+          alpha: 0.78, color: isPower ? '#fde047' : '#c084fc', thick: isPower ? 2.8 : 2.2,
+        });
+        if (isPower) {
+          impactLight.position.set(wx, Math.max(1.2, wy), wz);
+          impactLight.color.setHex(0xfef08a);
+          impactLight.intensity = 2.6;
+          state.impactLightTimer = 0.22;
+        }
+        // 5 delicate fast outward wind-streaks (stays crisp & never covers the shuttlecock!)
+        const cnt = isPower ? 6 : 4;
+        for (let i = 0; i < cnt; i++) {
+          const ang = (i / cnt) * Math.PI * 2 + Math.random() * 0.35;
+          const spd = (isPower ? 145 : 95) + Math.random() * 45;
+          state.fxParticles.push({
+            x: wx, y: wy, z: wz,
+            vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+            size: isPower ? 3.2 : 2.4, color: isPower ? '#fef08a' : '#e9d5ff',
+            life: 0.16, maxLife: 0.16, streak: true,
+          });
+        }
+      }
     }
 
     function spawnDustPuff(wx, wz, count = 2) {
@@ -2806,6 +3159,7 @@
       if (p.stamina < 5) return;
       p.vy = 6.85; p.onGround = false; p.jumpBuffer = 0; p.jumpStretch = 1.0; p.stamina = Math.max(0, p.stamina - 6);
       audio.playShoeSqueak(0.62);
+      spawnDustPuff(p.x, p.z, 4);
     }
 
     function aimVelocityToTarget(startX, startZ, targetX, targetZ, flightTime, dragMode = 'normal') {
@@ -2931,6 +3285,19 @@
       const reach = evaluateShuttleReach(p);
       const dist = reach.dist3D;
       if (!reach.hittable) {
+        const incomingToP = shuttle.lastHitter !== p.id && ((p.id === 1 && shuttle.vz > 0) || (p.id === 2 && shuttle.vz < 0));
+        // 0.15s Pro Input Buffer + Auto-Lunge Assist: pressing slightly early buffers the shot instead of punishing with a whiff!
+        if (aiAimX === null && incomingToP && dist < 3.45 && p.swingTimer <= 0) {
+          p.swingBufferTimer = 0.15;
+          p.swingBufferAct = buttonType;
+          // Gentle micro-lunge nudge toward shuttle if just half a step short!
+          const dxS = shuttle.x - p.x, dzS = shuttle.z - p.z, dH = Math.hypot(dxS, dzS);
+          if (dH > 0.35 && dH < 2.2 && p.onGround) {
+            p.vx += (dxS / dH) * 2.1;
+            p.vz += (dzS / dH) * 2.1;
+          }
+          return false;
+        }
         if (p.swingTimer <= 0) {
           const isShortBtn = buttonType === 'short' || buttonType === 'drop'; p.swingMotion = isBackhand ? (isShortBtn ? 'bhHairpin' : 'bhOverhead') : (isShortBtn ? 'fhHairpin' : 'fhOverhead');
           p.swingDuration = 0.24; p.swingTimer = 0.24;
@@ -2938,6 +3305,7 @@
         }
         return false;
       }
+      p.swingBufferTimer = 0; p.swingBufferAct = null;
 
       // 5-Tier Precision Timing Evaluation (Sweet-Spot Distance -> Speed, Sharpness & Depth!)
       const grade = dist <= 0.44 ? 'perfect'
@@ -3006,7 +3374,7 @@
         const velDef = aimVelocityToTarget(shuttle.x, shuttle.z, defTargetX, targetZ, flightT, defDragMode);
         shuttle.vx = velDef.vx; shuttle.vz = velDef.vz;
         shuttle.vy = defExactNetY !== null ? solveVyForNetHeight(shuttle.y, shuttle.z, velDef.vz, defExactNetY, isCounterDrive) : (vy * 0.86);
-        shuttle.lastHitter = p.id; shuttle.hitLockTimer = 0.22;
+        shuttle.lastHitter = p.id; shuttle.hitLockTimer = 0.22; shuttle.isChanceBall = false; shuttle.chanceNotified = false;
         shuttle.shotStyle = shotType; shuttle.hitGrade = grade;
         state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
         p.hitTargetPos = { x: shuttle.x, y: shuttle.y, z: shuttle.z }; p.lastShotAimX = aimInputX;
@@ -3039,24 +3407,31 @@
       }
 
       let useExactNetVy = false, desiredNetY = NET_H + 0.35;
-      if (isShortBtn) {
-        // DROP / JUMP DROP / HAIRPIN with exact net-clearance physics:
-        // Always clears the 1.55m net cleanly on well-timed hits from any court depth or jump height!
+      const isFeintShot = buttonType === 'feint' || (isShortBtn && !p.onGround && !isBackhand);
+      if (isFeintShot) {
+        // PRO FEINT SHOT (속임수 드롭/헤어핀): Smash wind-up posture -> last-millisecond soft wrist slice!
+        // Tricks opponent AI into stepping back briefly (feintStunTimer) while dropping tight behind the net!
+        shotType = 'feint';
+        swingMotion = isBackhand ? 'bhFeint' : 'fhFeint';
+        label = !p.onGround ? `🎭 ${aimDirWord}점프 페인트!` : `🎭 ${handLabel}${aimDirWord}페인트 드롭!`;
+        fxColor = '#c084fc';
+        targetZ = p.attackDir * (2.15 - timingQ * 1.15);
+        flightT = 0.94 - timingQ * 0.22;
+        desiredNetY = NET_H + (0.52 - timingQ * 0.32);
+        useExactNetVy = true;
+        shuttle.isSmash = false;
+        const oppP = p.id === 1 ? p2 : p1;
+        oppP.feintStunTimer = isPerfect ? 0.34 : (isGreat ? 0.26 : 0.18);
+        if (state.tutorialActive && state.tutorialStep === 2 && p.id === 1) advanceTutorial(3);
+      } else if (isShortBtn) {
+        // DROP / HAIRPIN with exact net-clearance physics:
+        // Always clears the 1.55m net cleanly on well-timed hits from any court depth!
         if (distToNet < 2.75 && shuttle.y < 1.88 && p.onGround) {
           shotType = 'hairpin'; swingMotion = isBackhand ? 'bhHairpin' : 'fhHairpin';
           label = `${handLabel}${aimDirWord}헤어핀`; fxColor = '#34d399';
           targetZ = p.attackDir * (2.25 - timingQ * 1.42);
           flightT = 0.88 - timingQ * 0.32;
           desiredNetY = NET_H + (0.68 - timingQ * 0.46); // PERFECT!! skims 22cm over white tape!
-          useExactNetVy = true;
-          shuttle.isSmash = false;
-        } else if (!p.onGround && !isBackhand) {
-          // Authentic Jump Cut Drop: fast steep slice from high airborne point, skimming just over the net!
-          shotType = 'drop'; swingMotion = 'fhJumpSmash';
-          label = `${aimDirWord}점프 드롭!`; fxColor = '#2dd4bf';
-          targetZ = p.attackDir * (2.55 - timingQ * 1.25);
-          flightT = 0.86 - timingQ * 0.24; // Faster & sharper than standing drop!
-          desiredNetY = NET_H + (0.58 - timingQ * 0.36); // Guaranteed clean net clearance on good/perfect!
           useExactNetVy = true;
           shuttle.isSmash = false;
         } else {
@@ -3162,7 +3537,7 @@
       } else {
         shuttle.vy = vy > 0 ? vy * 0.86 : vy * 0.72;
       }
-      shuttle.lastHitter = p.id; shuttle.hitLockTimer = 0.22;
+      shuttle.lastHitter = p.id; shuttle.hitLockTimer = 0.22; shuttle.isChanceBall = false; shuttle.chanceNotified = false;
       shuttle.shotStyle = shotType; shuttle.hitGrade = grade;
       state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
 
@@ -3178,11 +3553,19 @@
       if (p.id === getLocalControlledPlayer().id && grade === 'perfect') state.perfectCount++;
       if (shotType === 'jumpSmash' || shotType === 'smash' || shotType === 'drive') {
         const launchSpd = Math.hypot(shuttle.vx, shuttle.vy, shuttle.vz);
+        const wasChanceKill = Boolean(shuttle.isChanceBall && (shotType === 'jumpSmash' || shotType === 'smash'));
         const kmh = Math.round(
           (shotType === 'jumpSmash' ? 285 : (shotType === 'smash' ? 245 : 195))
           + timingQ * (shotType === 'jumpSmash' ? 128 : (shotType === 'smash' ? 105 : 75))
           + Math.min(24, launchSpd * 0.9)
+          + (wasChanceKill ? 18 : 0)
         );
+        if (wasChanceKill) {
+          shuttle.vx *= 1.07; shuttle.vz *= 1.07;
+          state.shakeTimer = 0.24; state.shakePower = 0.22; state.camZoom = 1.25;
+          audio.playCrowdCheer(1.35);
+          showCallout(`💥 CHANCE KILL!! ${kmh} km/h`, 'bg-amber-400 border-slate-950 text-slate-950');
+        }
         if (kmh > state.maxSpeedKmh) state.maxSpeedKmh = kmh;
         const radEl = document.getElementById('speedRadarPill');
         if (radEl) {
@@ -3197,9 +3580,15 @@
       const localP = getLocalControlledPlayer();
       if (p.id === localP.id || state.mode === 'local') spawnTimingPopup(shuttle.x, shuttle.y, shuttle.z, grade);
 
+      if (state.tutorialActive && state.tutorialStep === 1 && p.id === 1) advanceTutorial(2);
       if (isPerfect && isPowerShot) {
-        state.shakeTimer = 0.18; state.shakePower = 0.18; state.camZoom = 0.85;
+        state.shakeTimer = 0.20; state.shakePower = 0.20; state.camZoom = 1.15;
+        if (state.mode !== 'p2p') state.hitStopTimer = 0.048;
+        navigator.vibrate?.([18, 22, 30]);
         showCallout(`🔥 PERFECT!! ${label}`, 'bg-amber-950/95 border-amber-400 text-amber-300'); audio.playCrowdCheer(0.85);
+      } else if (isFeintShot && (isPerfect || isGreat)) {
+        state.shakeTimer = 0.08; state.shakePower = 0.06; state.camZoom = 0.42;
+        showCallout(label, 'bg-purple-950/95 border-purple-400 text-purple-200');
       } else if (isPerfect) {
         state.shakeTimer = 0.10; state.shakePower = 0.08; state.camZoom = 0.32;
         showCallout(`✨ PERFECT!! ${label}`, 'bg-amber-950/95 border-amber-400 text-amber-300');
@@ -3271,6 +3660,13 @@
         p2.moveX = 0; p2.moveZ = 0; return;
       }
       if (state.phase !== 'rally') { p2.moveX = 0; p2.moveZ = 0; return; }
+
+      // Feint deception effect: AI momentarily bites on the smash wind-up and hesitates back!
+      if (p2.feintStunTimer > 0) {
+        p2.feintStunTimer = Math.max(0, p2.feintStunTimer - dt);
+        p2.moveX = 0; p2.moveZ = -0.35;
+        return;
+      }
 
       // Real human split-step pause: AI cannot instantaneously teleport-sprint before reacting!
       if (p2.splitStepTimer > 0.04) {
@@ -3360,6 +3756,24 @@
       if (p.swingTimer > 0) p.swingTimer = Math.max(0, p.swingTimer - dt);
       if (p.splitStepTimer > 0) p.splitStepTimer = Math.max(0, p.splitStepTimer - dt);
       if (p.jumpBuffer > 0) p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
+      if (p.swingBufferTimer > 0) {
+        p.swingBufferTimer = Math.max(0, p.swingBufferTimer - dt);
+        if (state.phase === 'rally' && p.swingBufferAct && canPlayerHitShuttle(p)) {
+          const rBuf = evaluateShuttleReach(p);
+          if (rBuf.hittable) {
+            const actNow = p.swingBufferAct;
+            p.swingBufferTimer = 0; p.swingBufferAct = null;
+            attemptHit(p, actNow, null);
+          }
+        }
+        if (p.swingBufferTimer <= 0 && p.swingBufferAct) {
+          p.swingBufferAct = null;
+          if (p.swingTimer <= 0 && state.phase === 'rally') {
+            p.swingDuration = 0.20; p.swingTimer = 0.20;
+            audio.playWhiff();
+          }
+        }
+      }
       if (p.lastAimTimer > 0) p.lastAimTimer = Math.max(0, p.lastAimTimer - dt);
 
       // BWF Serve Lock: both server & receiver stay strictly planted during serve (joystick only aims direction!)
@@ -3422,6 +3836,7 @@
         btnCh.classList.add('hidden');
       }
       if (winnerId === 1) state.p1Score++; else state.p2Score++;
+      if (shuttle.isSmash) spawnCourtScorch(shuttle.x, shuttle.z, shuttle.hitGrade === 'perfect');
       if (winnerId === getLocalControlledPlayer().id && shuttle.isSmash) state.smashWinners++;
       p1.emote = winnerId === 1 ? 'win' : 'lose'; p1.emotePhase = 0;
       p2.emote = winnerId === 2 ? 'win' : 'lose'; p2.emotePhase = 0;
@@ -3443,10 +3858,11 @@
       const p1WonSet = (state.p1Score >= target && state.p1Score - state.p2Score >= 2) || state.p1Score >= cap;
       const p2WonSet = (state.p2Score >= target && state.p2Score - state.p1Score >= 2) || state.p2Score >= cap;
       if (p1WonSet || p2WonSet) {
+        if (state.mode !== 'p2p') { state.slowMoTimer = 0.45; state.camZoom = 1.25; }
         if (p1WonSet) state.p1Sets++; else state.p2Sets++;
         if (state.p1Sets >= 2 || state.p2Sets >= 2) {
           state.phase = 'matchOver'; audio.playWin(); audio.playCrowdCheer(1.3); spawnConfetti(60);
-          setTimeout(() => showResultModal(state.p1Sets >= 2 ? 1 : 2), 650);
+          setTimeout(() => showResultModal(state.p1Sets >= 2 ? 1 : 2), 750);
         } else { state.p1Score = 0; state.p2Score = 0; state.p1Challenges = 2; state.p2Challenges = 2; }
       }
       updateHud();
@@ -3567,7 +3983,25 @@
       const predIn = state.rallyCount === 1
         ? checkSinglesServeBox(pred.x, pred.z, state.server).isIn
         : (Math.abs(pred.x) <= COURT_HALF_X + LINE_TOL && Math.abs(pred.z) <= COURT_HALF_Z + LINE_TOL);
-      landingRing.material.color.setHex(predIn ? 0xfacc15 : 0xf43f5e);
+      // Detect high hanging CHANCE BALL for local player!
+      const localIdNow = getLocalControlledPlayer().id;
+      const comingToMe = shuttle.lastHitter !== localIdNow && ((localIdNow === 1 && shuttle.vz > 0) || (localIdNow === 2 && shuttle.vz < 0));
+      if (comingToMe && predIn && shuttle.y > 2.25 && shuttle.vy < 1.8 && Math.abs(pred.z) < 4.8 && !shuttle.isSmash) {
+        shuttle.isChanceBall = true;
+        if (!shuttle.chanceNotified) {
+          shuttle.chanceNotified = true;
+          audio.playChanceChime();
+          showCallout('🔥 CHANCE BALL! 점프 스매시 기회!', 'bg-amber-400 border-slate-950 text-slate-950');
+        }
+      }
+      if (shuttle.isChanceBall && predIn) {
+        const pulse = 1.15 + Math.sin(performance.now() * 0.016) * 0.22;
+        landingRing.scale.setScalar(pulse);
+        landingRing.material.color.setHex(0xf97316);
+      } else {
+        landingRing.scale.setScalar(1.0);
+        landingRing.material.color.setHex(predIn ? 0xfacc15 : 0xf43f5e);
+      }
 
       if ((prevZ > 0 && shuttle.z <= 0) || (prevZ < 0 && shuttle.z >= 0)) {
         if (shuttle.y < NET_H + 0.06) {
@@ -3835,22 +4269,30 @@
         const scale = prog < 0.16 ? (0.65 + (prog / 0.16) * 0.43) : (1.08 - Math.min(0.12, (prog - 0.16) * 0.3));
         const alpha = prog > 0.60 ? Math.max(0, (1 - prog) / 0.40) : 0.92;
         fxCtx.save(); fxCtx.translate(sp.x, sp.y); fxCtx.scale(scale, scale); fxCtx.globalAlpha = alpha;
-        fxCtx.font = `900 ${pop.size * dpr}px Inter, sans-serif`; fxCtx.textAlign = 'center'; fxCtx.textBaseline = 'middle';
+        fxCtx.font = `400 ${Math.round(pop.size * 1.12) * dpr}px 'Black Han Sans', 'Do Hyeon', sans-serif`; fxCtx.textAlign = 'center'; fxCtx.textBaseline = 'middle';
         fxCtx.lineWidth = 3 * dpr; fxCtx.strokeStyle = pop.stroke; fxCtx.strokeText(pop.text, 0, 0);
         fxCtx.fillStyle = pop.color; fxCtx.fillText(pop.text, 0, 0); fxCtx.restore();
       }
 
-      // 6) Racket Swing Arc Slash Trails (Game Juice!)
+      // 6) Sleek Dual-Layer Racket Swoosh Blade (Outer colored energy + crisp white inner core!)
       [p1, p2].forEach((pl) => {
-        if (pl.swingArc && pl.swingArc.length > 1) {
-          for (let i = 1; i < pl.swingArc.length; i++) {
-            const a = pl.swingArc[i - 1], b = pl.swingArc[i];
-            const pa = worldToScreen(a.x, a.y, a.z), pb = worldToScreen(b.x, b.y, b.z);
-            const t = i / pl.swingArc.length;
-            fxCtx.beginPath(); fxCtx.moveTo(pa.x, pa.y); fxCtx.lineTo(pb.x, pb.y);
+        if (pl.swingArc && pl.swingArc.length > 2) {
+          const pts = pl.swingArc.map((pt) => ({ ...worldToScreen(pt.x, pt.y, pt.z), life: pt.life }));
+          for (let i = 1; i < pts.length; i++) {
+            const a = pts[i - 1], b = pts[i];
+            const t = i / pts.length;
+            const alpha = Math.max(0, (b.life / 0.18) * t);
+            // Outer colored swoosh
+            fxCtx.beginPath(); fxCtx.moveTo(a.x, a.y); fxCtx.lineTo(b.x, b.y);
             fxCtx.strokeStyle = pl.swingArcColor || '#facc15';
-            fxCtx.globalAlpha = Math.max(0, (b.life / 0.18) * t * 0.72);
-            fxCtx.lineWidth = (10 * t + 2) * dpr; fxCtx.lineCap = 'round';
+            fxCtx.globalAlpha = alpha * 0.62;
+            fxCtx.lineWidth = (14 * t + 2) * dpr; fxCtx.lineCap = 'round';
+            fxCtx.stroke();
+            // Crisp white inner blade core
+            fxCtx.beginPath(); fxCtx.moveTo(a.x, a.y); fxCtx.lineTo(b.x, b.y);
+            fxCtx.strokeStyle = '#ffffff';
+            fxCtx.globalAlpha = alpha * 0.82;
+            fxCtx.lineWidth = (4.2 * t + 0.8) * dpr; fxCtx.lineCap = 'round';
             fxCtx.stroke();
           }
           fxCtx.globalAlpha = 1;
@@ -3928,35 +4370,120 @@
     // ============================================================
     // 9. P2P MULTIPLAYER, CONTROLS & HUD
     // ============================================================
+    const P2P_PEER_OPTS = {
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:stun2.l.google.com:19302' },
+          { urls: 'stun:stun.cloudflare.com:3478' }
+        ]
+      }
+    };
+
+    function updatePingUI(ms) {
+      const pill = document.getElementById('p2pPingPill');
+      const dot = document.getElementById('p2pPingDot');
+      const txt = document.getElementById('p2pPingText');
+      if (!pill || !dot || !txt) return;
+      if (state.mode !== 'p2p') { pill.classList.add('hidden'); return; }
+      pill.classList.remove('hidden');
+      if (ms === null || ms === undefined) {
+        txt.textContent = 'P2P 연결 중';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        pill.className = 'pointer-events-auto absolute top-14 left-2 sm:top-16 sm:left-4 z-10 px-2.5 py-1 rounded-full bg-slate-950/82 border border-amber-400/45 backdrop-blur-md shadow-lg flex items-center gap-1.5 text-[10px] font-black text-amber-300';
+      } else {
+        const r = Math.max(1, Math.round(ms));
+        txt.textContent = `${r}ms`;
+        const isGood = r < 75, isMid = r < 150;
+        dot.className = `w-2 h-2 rounded-full ${isGood ? 'bg-emerald-400' : (isMid ? 'bg-amber-400' : 'bg-rose-500')}`;
+        pill.className = `pointer-events-auto absolute top-14 left-2 sm:top-16 sm:left-4 z-10 px-2.5 py-1 rounded-full bg-slate-950/82 border ${isGood ? 'border-emerald-400/45 text-emerald-300' : (isMid ? 'border-amber-400/45 text-amber-300' : 'border-rose-500/50 text-rose-300')} backdrop-blur-md shadow-lg flex items-center gap-1.5 text-[10px] font-black`;
+      }
+    }
+
     function initP2P(role, code) {
       const statusEl = document.getElementById('p2pStatus');
-      if (state.peer) { state.peer.destroy(); state.peer = null; }
+      if (state.peer) { try { state.peer.destroy(); } catch (_) {} state.peer = null; }
       state.p2pRole = role;
+      state.p2pPingMs = null;
       const prefix = 'badminton-league-3d-human-';
       if (role === 'host') {
         const roomCode = String(Math.floor(1000 + Math.random() * 9000));
+        state.p2pRoomCode = roomCode;
         document.getElementById('roomCodeBox').classList.remove('hidden');
         document.getElementById('roomCodeDisplay').textContent = roomCode;
-        statusEl.textContent = '방 생성 완료! 친구의 참가를 기다리는 중...';
-        state.peer = new window.Peer(prefix + roomCode);
-        state.peer.on('connection', (conn) => { state.conn = conn; setupConn(conn); statusEl.textContent = '친구 연결됨!'; startMatch('p2p'); });
-        state.peer.on('error', () => { statusEl.textContent = '연결 오류. 다시 코드 생성을 눌러주세요.'; });
+        statusEl.textContent = '방 생성 완료! 초대 링크나 4자리 코드를 친구에게 보내세요.';
+        state.peer = new window.Peer(prefix + roomCode, P2P_PEER_OPTS);
+        state.peer.on('connection', (conn) => {
+          state.conn = conn; setupConn(conn);
+          conn.on('open', () => sendP2PProfile(conn));
+          if (conn.open) sendP2PProfile(conn);
+          statusEl.textContent = '친구 연결됨! 경기를 시작합니다.';
+          startMatch('p2p');
+        });
+        state.peer.on('disconnected', () => {
+          statusEl.textContent = '시그널링 서버 재연결 중...';
+          try { state.peer?.reconnect(); } catch (_) {}
+        });
+        state.peer.on('error', () => { statusEl.textContent = '연결 오류. 다시 방 만들기를 눌러주세요.'; });
       } else {
         if (!/^\d{4}$/.test(code)) { statusEl.textContent = '4자리 숫자 코드를 입력해주세요.'; return; }
-        statusEl.textContent = `${code}번 방에 연결 중...`;
-        state.peer = new window.Peer();
+        state.p2pRoomCode = code;
+        statusEl.textContent = `${code}번 방에 연결 중... (모바일/와이파이 자동 최적화)`;
+        state.peer = new window.Peer(P2P_PEER_OPTS);
         state.peer.on('open', () => {
           const conn = state.peer.connect(prefix + code, { reliable: true });
           state.conn = conn; setupConn(conn);
-          conn.on('open', () => { statusEl.textContent = '연결 성공!'; startMatch('p2p'); });
+          conn.on('open', () => { sendP2PProfile(conn); statusEl.textContent = '연결 성공!'; startMatch('p2p'); });
+        });
+        state.peer.on('disconnected', () => {
+          try { state.peer?.reconnect(); } catch (_) {}
         });
         state.peer.on('error', () => { statusEl.textContent = '방을 찾을 수 없어요. 코드를 확인해주세요.'; });
       }
     }
 
+    function sendP2PProfile(conn) {
+      if (!conn || !conn.open) return;
+      try {
+        conn.send({ t: 'hi', n: getDisplayNickname(), r: getRankTier(userProfile.wins) });
+      } catch (_) {}
+    }
+
     function setupConn(conn) {
+      conn.on('close', () => {
+        if (state.mode === 'p2p') {
+          updatePingUI(null);
+          showCallout('📡 상대 연결이 끊어졌습니다 · 재연결 대기 중', 'bg-rose-950/95 border-rose-400 text-rose-200');
+          if (state.p2pRole === 'guest' && state.p2pRoomCode && state.peer && !state.peer.destroyed) {
+            setTimeout(() => {
+              if (state.mode === 'p2p' && (!state.conn || !state.conn.open)) {
+                try {
+                  const reConn = state.peer.connect('badminton-league-3d-human-' + state.p2pRoomCode, { reliable: true });
+                  state.conn = reConn; setupConn(reConn);
+                } catch (_) {}
+              }
+            }, 1400);
+          }
+        }
+      });
       conn.on('data', (msg) => {
         if (!msg || typeof msg !== 'object') return;
+        if (msg.t === 'hi') {
+          state.p2pRemoteName = String(msg.n || '').trim().slice(0, 10);
+          state.p2pRemoteTier = String(msg.r || '').trim().slice(0, 12);
+          updateHud();
+          return;
+        }
+        if (msg.t === 'pg') {
+          if (conn.open) conn.send({ t: 'po', ts: msg.ts });
+          return;
+        }
+        if (msg.t === 'po' && typeof msg.ts === 'number') {
+          state.p2pPingMs = Math.max(1, Math.round(performance.now() - msg.ts));
+          updatePingUI(state.p2pPingMs);
+          return;
+        }
         if (msg.t === 'em' && msg.e) {
           spawnEmoteBubble(msg.id === 2 ? 2 : 1, String(msg.e).slice(0, 4));
           return;
@@ -4087,13 +4614,31 @@
             }
             navigator.vibrate?.(14);
             const srvAct = p.serveIsLong ? 'clear' : 'drop';
+            if (state.tutorialActive && state.tutorialStep === 0) advanceTutorial(1);
             state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: srvAct }) : attemptHit(p, 'serve', null);
-          } else if (act === 'smash' || act === 'clear' || act === 'drop') {
+          } else if (act === 'smash' || act === 'clear') {
             navigator.vibrate?.(act === 'smash' ? 16 : 10);
             state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: act }) : attemptHit(p, act, null);
+          } else if (act === 'drop') {
+            btn._dropDownAt = performance.now();
+            btn._feintTimer = setTimeout(() => {
+              if (!btn._dropDownAt) return;
+              btn._dropDownAt = 0;
+              navigator.vibrate?.([10, 15, 10]);
+              state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: 'feint' }) : attemptHit(p, 'feint', null);
+            }, 175);
           }
         };
-        const onUp = () => btn.classList.remove('pressed');
+        const onUp = () => {
+          btn.classList.remove('pressed');
+          if (act === 'drop' && btn._dropDownAt) {
+            clearTimeout(btn._feintTimer);
+            btn._dropDownAt = 0;
+            const p = getLocalControlledPlayer();
+            navigator.vibrate?.(10);
+            state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: 'drop' }) : attemptHit(p, 'drop', null);
+          }
+        };
         btn.addEventListener('touchstart', fire, { passive: false });
         btn.addEventListener('touchend', onUp, { passive: true });
         btn.addEventListener('touchcancel', onUp, { passive: true });
@@ -4104,6 +4649,8 @@
     }
 
     window.addEventListener('keydown', (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.repeat) return; audio.ensure();
       const k = e.key.toLowerCase(), p = getLocalControlledPlayer();
       if (k === 'a') p.keyInput.left = true; if (k === 'd') p.keyInput.right = true;
@@ -4112,10 +4659,11 @@
       if (k === 'f') { state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: 'smash' }) : attemptHit(p, 'smash'); }
       if (k === 'g') { state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: 'clear' }) : attemptHit(p, 'clear'); }
       if (k === 'h') { state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: 'drop' })  : attemptHit(p, 'drop'); }
+      if (k === 'e') { state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: 'feint' }) : attemptHit(p, 'feint'); }
       if (state.mode === 'local') {
         if (e.key === 'ArrowLeft') p2.keyInput.left = true; if (e.key === 'ArrowRight') p2.keyInput.right = true;
         if (e.key === 'ArrowUp') p2.keyInput.up = true;     if (e.key === 'ArrowDown') p2.keyInput.down = true;
-        if (k === 'j') attemptHit(p2, 'smash'); if (k === 'u') attemptHit(p2, 'clear'); if (k === 'k') triggerJump(p2); if (k === 'l') attemptHit(p2, 'drop');
+        if (k === 'j') attemptHit(p2, 'smash'); if (k === 'u') attemptHit(p2, 'clear'); if (k === 'k') triggerJump(p2); if (k === 'l') attemptHit(p2, 'drop'); if (k === 'o') attemptHit(p2, 'feint');
       }
     });
 
@@ -4182,16 +4730,188 @@
       document.getElementById('p2StaminaBar').style.width = `${Math.round(p2.stamina)}%`;
       const diffKr = { easy: '쉬움', normal: '보통', hard: '어려움' }[state.aiDiff];
       const isP2pGuest = state.mode === 'p2p' && state.p2pRole === 'guest';
-      document.getElementById('p1NameHud').textContent = isP2pGuest ? '친구 (1P)' : '1P (나)';
-      document.getElementById('p2NameHud').textContent = state.mode === 'ai' ? `AI (${diffKr})` : (state.mode === 'p2p' ? (isP2pGuest ? '2P (나)' : '친구 (2P)') : '2P');
+      const myName = getDisplayNickname();
+      const oppLabel = state.p2pRemoteName
+        ? (state.p2pRemoteTier ? `${state.p2pRemoteTier.split(' ')[0]} ${state.p2pRemoteName}` : state.p2pRemoteName)
+        : (isP2pGuest ? '친구 (1P)' : '친구 (2P)');
+      document.getElementById('p1NameHud').textContent = isP2pGuest ? oppLabel : myName;
+      document.getElementById('p2NameHud').textContent = state.mode === 'ai' ? `AI (${diffKr})` : (state.mode === 'p2p' ? (isP2pGuest ? myName : oppLabel) : '2P');
+    }
+
+    const PROFILE_KEY = 'highclear_profile_v1';
+    const userProfile = {
+      nickname: '',
+      isFemale: false, racketId: 'bs12', handedness: 'right',
+      aiDiff: 'normal', winPoints: 11, muted: false, camMode: 'hero',
+      gfxQuality: 'high', tutorialDone: false,
+      wins: 0, losses: 0, winStreak: 0, bestStreak: 0,
+      recordSpeedKmh: 0, totalPerfects: 0, trophies: 0,
+    };
+
+    const RANK_TIERS = [
+      { min: 0,   next: 75,  name: '🥉 루키' },
+      { min: 75,  next: 200, name: '🥈 클럽 에이스' },
+      { min: 200, next: 400, name: '🥇 시대표' },
+      { min: 400, next: 700, name: '💎 국가대표' },
+      { min: 700, next: 9999, name: '👑 월드투어' },
+    ];
+    function getRankInfo(trophies = userProfile.trophies || 0) {
+      let cur = RANK_TIERS[0];
+      for (const tier of RANK_TIERS) { if (trophies >= tier.min) cur = tier; }
+      const span = Math.max(1, cur.next - cur.min);
+      const pct = cur.next >= 9999 ? 100 : Math.min(100, Math.round(((trophies - cur.min) / span) * 100));
+      return { name: cur.name, min: cur.min, next: cur.next, pct, rem: Math.max(0, cur.next - trophies) };
+    }
+    function getRankTier() {
+      return getRankInfo(userProfile.trophies || 0).name;
+    }
+
+    function loadProfile() {
+      try {
+        const raw = window.localStorage?.getItem(PROFILE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          Object.assign(userProfile, parsed);
+          if (typeof parsed.trophies !== 'number') userProfile.trophies = (userProfile.wins || 0) * 25;
+        }
+      } catch (_) {}
+    }
+
+    function saveProfile() {
+      try { window.localStorage?.setItem(PROFILE_KEY, JSON.stringify(userProfile)); } catch (_) {}
+      refreshProfileUI();
+    }
+
+    function getDisplayNickname() {
+      const n = (userProfile.nickname || '').trim();
+      return n ? n.slice(0, 10) : '1P (나)';
+    }
+
+    function applyNickname(raw) {
+      const clean = String(raw || '').trim().slice(0, 10);
+      userProfile.nickname = clean || '플레이어';
+      saveProfile();
+      updateHud();
+      if (state.mode === 'p2p' && state.conn && state.conn.open) sendP2PProfile(state.conn);
+    }
+
+    function refreshProfileUI() {
+      const tier = getRankTier(userProfile.wins);
+      const nick = getDisplayNickname();
+      const hb = document.getElementById('homeRankBadge'); if (hb) hb.textContent = `${tier} · ${nick}`;
+      const hr = document.getElementById('homeRecordText'); if (hr) hr.textContent = `🏆 ${userProfile.trophies || 0} · ${userProfile.wins}승 ${userProfile.losses}패`;
+      const sni = document.getElementById('settingsNickInput'); if (sni && document.activeElement !== sni) sni.value = userProfile.nickname || '';
+      const st = document.getElementById('settingsRankTier'); if (st) st.textContent = tier;
+      const rw = document.getElementById('recWinLoss'); if (rw) rw.textContent = `${userProfile.wins}승 ${userProfile.losses}패`;
+      const rs = document.getElementById('recBestStreak'); if (rs) rs.textContent = `${userProfile.bestStreak}연승`;
+      const rm = document.getElementById('recMaxSpeed'); if (rm) rm.textContent = `${userProfile.recordSpeedKmh} km/h`;
+      const rp = document.getElementById('recPerfects'); if (rp) rp.textContent = `${userProfile.totalPerfects}회`;
+    }
+
+    function applyGraphicsQuality(q) {
+      state.gfxQuality = q === 'eco' ? 'eco' : 'high';
+      userProfile.gfxQuality = state.gfxQuality;
+      const isHigh = state.gfxQuality === 'high';
+      renderer.shadowMap.enabled = isHigh;
+      mainLight.castShadow = isHigh;
+      const bH = document.getElementById('btnGfxHigh');
+      const bE = document.getElementById('btnGfxEco');
+      if (bH && bE) {
+        bH.className = isHigh
+          ? 'py-1.5 rounded-lg text-[11px] font-black border bg-emerald-500/25 border-emerald-400 text-emerald-200'
+          : 'py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+        bE.className = !isHigh
+          ? 'py-1.5 rounded-lg text-[11px] font-black border bg-emerald-500/25 border-emerald-400 text-emerald-200'
+          : 'py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+      }
+      handleResize();
+      saveProfile();
+    }
+
+    const TUT_STEPS = [
+      { badge: 'STEP 1 / 3', title: '1. 조이스틱 조준 후 서브하기', desc: '왼쪽 조이스틱을 움직여 코트 노란 원(◎)을 조준한 채 오른쪽 🏸 서브 버튼을 누르세요!' },
+      { badge: 'STEP 2 / 3', title: '2. 타이밍 맞춰 리시브·스매시', desc: '날아오는 셔틀콕에 맞춰 오른쪽 🔥스매시·☁️클리어·🍃드롭 버튼을 눌러보세요!' },
+      { badge: 'STEP 3 / 3', title: '3. 속임수 페인트 샷 써보기', desc: '⬆ 점프 중 🍃드롭을 누르거나, 🍃드롭을 살짝 길게(PC는 E키) 눌러 상대를 속여보세요!' },
+    ];
+
+    function startTutorial() {
+      state.tutorialActive = true;
+      state.tutorialStep = 0;
+      startMatch('ai');
+      renderTutorialStep();
+    }
+
+    function renderTutorialStep() {
+      const ov = document.getElementById('tutorialOverlay');
+      if (!ov) return;
+      if (!state.tutorialActive || state.tutorialStep >= TUT_STEPS.length) {
+        ov.classList.add('hidden');
+        return;
+      }
+      const s = TUT_STEPS[state.tutorialStep];
+      document.getElementById('tutStepBadge').textContent = s.badge;
+      document.getElementById('tutTitle').textContent = s.title;
+      document.getElementById('tutDesc').textContent = s.desc;
+      ov.classList.remove('hidden');
+    }
+
+    function advanceTutorial(nextStep) {
+      if (!state.tutorialActive || state.tutorialStep >= nextStep) return;
+      state.tutorialStep = nextStep;
+      if (state.tutorialStep >= TUT_STEPS.length) {
+        state.tutorialActive = false;
+        userProfile.tutorialDone = true;
+        saveProfile();
+        document.getElementById('tutorialOverlay')?.classList.add('hidden');
+        showCallout('🎉 조작 마스터 완료! 이제 실전 경기입니다!', 'bg-emerald-950/95 border-emerald-400 text-emerald-200');
+      } else {
+        renderTutorialStep();
+        showCallout('✅ 잘했어요! 다음 단계로 넘어갑니다', 'bg-emerald-950/95 border-emerald-400 text-emerald-200');
+      }
     }
 
     function showResultModal(winnerId) {
+      const localId = getLocalControlledPlayer().id;
+      const didWin = winnerId === localId;
+      let isNewRecord = false;
+      const prevTier = getRankInfo(userProfile.trophies || 0).name;
+      let trophyDelta = 0;
+      if (state.mode !== 'local') {
+        if (didWin) {
+          userProfile.wins++;
+          userProfile.winStreak++;
+          if (userProfile.winStreak > userProfile.bestStreak) userProfile.bestStreak = userProfile.winStreak;
+          trophyDelta = 25 + (userProfile.winStreak >= 2 ? 5 : 0) + (state.maxSpeedKmh >= 300 ? 5 : 0);
+        } else {
+          userProfile.losses++;
+          userProfile.winStreak = 0;
+          trophyDelta = 5;
+        }
+        userProfile.trophies = (userProfile.trophies || 0) + trophyDelta;
+        userProfile.totalPerfects += state.perfectCount;
+        if (state.maxSpeedKmh > userProfile.recordSpeedKmh) {
+          userProfile.recordSpeedKmh = state.maxSpeedKmh;
+          isNewRecord = true;
+        }
+        saveProfile();
+      }
+      const rInfo = getRankInfo(userProfile.trophies || 0);
+      const tCard = document.getElementById('trophyRewardCard');
+      if (tCard) {
+        tCard.classList.toggle('hidden', state.mode === 'local');
+        document.getElementById('resRankTier').textContent = rInfo.name;
+        document.getElementById('resRankUpBadge').classList.toggle('hidden', rInfo.name === prevTier);
+        document.getElementById('resTrophyDelta').textContent = `+${trophyDelta} 🏆`;
+        document.getElementById('resTrophyBar').style.width = `${rInfo.pct}%`;
+        document.getElementById('resTrophyNow').textContent = `🏆 ${userProfile.trophies || 0}`;
+        document.getElementById('resTrophyNext').textContent = rInfo.next >= 9999 ? '최고 등급 달성! 👑' : `다음 랭크까지 ${rInfo.rem} 🏆`;
+      }
       document.getElementById('resultModal').classList.remove('hidden');
-      document.getElementById('resultEmoji').textContent = winnerId === 1 ? '🏆' : '🔥';
-      document.getElementById('resultTitle').textContent = winnerId === 1 ? '1P 승리!' : '2P 승리!';
+      document.getElementById('resultEmoji').textContent = didWin ? '🏆' : '🔥';
+      document.getElementById('resultTitle').textContent = state.mode === 'local' ? (winnerId === 1 ? '1P 승리!' : '2P 승리!') : (didWin ? '승리했습니다!' : '아쉬운 패배!');
       document.getElementById('resultSub').textContent = `세트 ${state.p1Sets} : ${state.p2Sets} · 최장 랠리 ${state.bestRally}회`;
       const sSpd = document.getElementById('statMaxSpeed'); if (sSpd) sSpd.textContent = `${state.maxSpeedKmh} km/h`;
+      const sNr = document.getElementById('statNewRecordBadge'); if (sNr) sNr.classList.toggle('hidden', !isNewRecord);
       const sPrf = document.getElementById('statPerfects'); if (sPrf) sPrf.textContent = `${state.perfectCount}회`;
       const sSmw = document.getElementById('statSmashWins'); if (sSmw) sSmw.textContent = `${state.smashWinners}회`;
     }
@@ -4201,6 +4921,7 @@
       state.bestRally = 0; state.maxSpeedKmh = 0; state.perfectCount = 0; state.smashWinners = 0; state.speedRadarTimer = 0; state.server = 1; state.paused = false; document.getElementById('icoPause').textContent = '⏸'; document.getElementById('lblPause').textContent = '정지'; state.p1Challenges = 2; state.p2Challenges = 2; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden');
       document.getElementById('menuModal').classList.add('hidden');
       document.getElementById('resultModal').classList.add('hidden');
+      updatePingUI(mode === 'p2p' ? state.p2pPingMs : null);
       resetServePosition();
       showCallout('LOVE ALL, PLAY! (0:0 경기 시작)', 'bg-amber-950/95 border-amber-400 text-amber-200');
     }
@@ -4229,24 +4950,51 @@
     document.getElementById('btnQuickSummary').onclick = () => showLobbyScreen('settings');
     document.getElementById('btnCloseSettings').onclick = () => showLobbyScreen('home');
 
-    document.querySelectorAll('.diff-btn').forEach((b) => {
-      b.onclick = () => {
-        state.aiDiff = b.dataset.diff;
-        document.querySelectorAll('.diff-btn').forEach((x) => {
-          x.className = x === b ? 'diff-btn py-1.5 rounded-lg text-[11px] font-black border bg-amber-500/20 border-amber-400 text-amber-200' : 'diff-btn py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
-        });
-        updateHomeSummary();
+    function applyDiffSelection(diff) {
+      state.aiDiff = diff;
+      userProfile.aiDiff = diff;
+      document.querySelectorAll('.diff-btn').forEach((x) => {
+        x.className = x.dataset.diff === diff ? 'diff-btn py-1.5 rounded-lg text-[11px] font-black border bg-amber-500/20 border-amber-400 text-amber-200' : 'diff-btn py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+      });
+      updateHomeSummary();
+    }
+    function applyPtsSelection(pts) {
+      state.winPoints = Number(pts);
+      userProfile.winPoints = state.winPoints;
+      document.querySelectorAll('.pts-btn').forEach((x) => {
+        x.className = Number(x.dataset.pts) === state.winPoints ? 'pts-btn py-1.5 rounded-lg text-[11px] font-black border bg-emerald-500/20 border-emerald-400 text-emerald-200' : 'pts-btn py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+      });
+      updateHomeSummary();
+    }
+    document.querySelectorAll('.diff-btn').forEach((b) => { b.onclick = () => { applyDiffSelection(b.dataset.diff); saveProfile(); }; });
+    document.querySelectorAll('.pts-btn').forEach((b) => { b.onclick = () => { applyPtsSelection(b.dataset.pts); saveProfile(); }; });
+    document.getElementById('btnOpenRecord').onclick = () => showLobbyScreen('settings');
+    document.getElementById('btnStartTutorial').onclick = () => { audio.ensure(); startTutorial(); };
+    document.getElementById('btnSkipTutorial').onclick = () => {
+      state.tutorialActive = false;
+      userProfile.tutorialDone = true;
+      saveProfile();
+      document.getElementById('tutorialOverlay')?.classList.add('hidden');
+    };
+    document.getElementById('btnGfxHigh').onclick = () => applyGraphicsQuality('high');
+    document.getElementById('btnGfxEco').onclick = () => applyGraphicsQuality('eco');
+    document.getElementById('btnCopyRoomLink').onclick = () => {
+      if (!state.p2pRoomCode) return;
+      const base = `${window.location.origin}${window.location.pathname}`;
+      const inviteUrl = `${base}?room=${state.p2pRoomCode}`;
+      const lbl = document.getElementById('copyRoomLinkLabel');
+      const done = () => {
+        if (lbl) lbl.textContent = '✅ 링크 복사 완료! 카톡에 붙여넣으세요';
+        setTimeout(() => { if (lbl) lbl.textContent = '카톡 원터치 초대 링크 복사'; }, 2400);
       };
-    });
-    document.querySelectorAll('.pts-btn').forEach((b) => {
-      b.onclick = () => {
-        state.winPoints = Number(b.dataset.pts);
-        document.querySelectorAll('.pts-btn').forEach((x) => {
-          x.className = x === b ? 'pts-btn py-1.5 rounded-lg text-[11px] font-black border bg-emerald-500/20 border-emerald-400 text-emerald-200' : 'pts-btn py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(inviteUrl).then(done).catch(() => {
+          const ta = document.createElement('textarea'); ta.value = inviteUrl; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); done();
         });
-        updateHomeSummary();
-      };
-    });
+      } else {
+        const ta = document.createElement('textarea'); ta.value = inviteUrl; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); done();
+      }
+    };
 
     document.getElementById('btnCreateRoom').onclick = () => initP2P('host');
     document.getElementById('btnJoinRoom').onclick = () => initP2P('guest', document.getElementById('joinCodeInput').value.trim());
@@ -4291,8 +5039,10 @@
         btn.innerHTML = `<div class="w-6 h-6 rounded-full bg-gradient-to-br ${rk.swatch} border border-white/40 shadow"></div><span class="text-[9px] font-black text-white leading-none">${rk.short}</span>`;
         btn.onclick = () => {
           selectedRacketId = rk.id;
+          userProfile.racketId = rk.id;
           applyRacketToPlayer(p1, rk.id);
           renderRacketSelector();
+          saveProfile();
         };
         grid.appendChild(btn);
       });
@@ -4315,8 +5065,8 @@
         : 'py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
       updateHomeSummary();
     }
-    btnHandR.onclick = () => selectHand('right');
-    btnHandL.onclick = () => selectHand('left');
+    btnHandR.onclick = () => { selectHand('right'); userProfile.handedness = 'right'; saveProfile(); };
+    btnHandL.onclick = () => { selectHand('left'); userProfile.handedness = 'left'; saveProfile(); };
 
     function swapPlayerCharacter(p, isFemale) {
       if (p.customModel) return;
@@ -4346,8 +5096,8 @@
       }
       updateHomeSummary();
     }
-    document.getElementById('btnCharMale').onclick = () => selectCharacterGender(false);
-    document.getElementById('btnCharFemale').onclick = () => selectCharacterGender(true);
+    document.getElementById('btnCharMale').onclick = () => { selectCharacterGender(false); userProfile.isFemale = false; saveProfile(); };
+    document.getElementById('btnCharFemale').onclick = () => { selectCharacterGender(true); userProfile.isFemale = true; saveProfile(); };
 
     renderRacketSelector();
     applyRacketToPlayer(p1, selectedRacketId);
@@ -4366,17 +5116,19 @@
     };
 
     document.getElementById('btnRematch').onclick = () => startMatch(state.mode);
-    document.getElementById('btnBackLobby').onclick = () => {
+    document.getElementById('btnBackLobby').onclick = () => { state.tutorialActive = false; document.getElementById('tutorialOverlay')?.classList.add('hidden'); document.getElementById('p2pPingPill')?.classList.add('hidden');
       document.getElementById('resultModal').classList.add('hidden');
       document.getElementById('menuModal').classList.remove('hidden');
+      p1.x = 0; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vz = 0; p1.emote = null;
       showLobbyScreen('home');
       state.phase = 'menu';
     };
-    document.getElementById('btnMute').onclick = () => { audio.muted = !audio.muted; document.getElementById('icoMute').textContent = audio.muted ? '🔇' : '🔊'; };
+    document.getElementById('btnMute').onclick = () => { audio.muted = !audio.muted; userProfile.muted = audio.muted; document.getElementById('icoMute').textContent = audio.muted ? '🔇' : '🔊'; saveProfile(); };
     document.getElementById('btnPause').onclick = () => { state.paused = !state.paused; document.getElementById('icoPause').textContent = state.paused ? '▶' : '⏸'; document.getElementById('lblPause').textContent = state.paused ? '재개' : '정지'; };
-    document.getElementById('btnMenu').onclick = () => { state.paused = false; document.getElementById('icoPause').textContent = '⏸'; document.getElementById('lblPause').textContent = '정지'; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden'); document.getElementById('menuModal').classList.remove('hidden'); showLobbyScreen('home'); state.phase = 'menu'; };
+    document.getElementById('btnMenu').onclick = () => { state.paused = false; state.tutorialActive = false; document.getElementById('tutorialOverlay')?.classList.add('hidden'); document.getElementById('p2pPingPill')?.classList.add('hidden'); document.getElementById('icoPause').textContent = '⏸'; document.getElementById('lblPause').textContent = '정지'; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden'); document.getElementById('menuModal').classList.remove('hidden'); showLobbyScreen('home'); state.phase = 'menu'; };
     document.getElementById('btnCamToggle').onclick = () => {
       state.camMode = state.camMode === 'hero' ? 'wide' : 'hero';
+      userProfile.camMode = state.camMode; saveProfile();
       showCallout(state.camMode === 'hero' ? '🎥 클로즈업 액션 시점' : '🎥 와이드 중계 시점', 'bg-slate-900/95 border-sky-400 text-sky-200');
     };
     document.getElementById('btnFullscreen').onclick = () => {
@@ -4385,7 +5137,8 @@
     };
 
     function handleResize() {
-      const w = window.innerWidth, h = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = window.innerWidth, h = window.innerHeight, dprCap = state.gfxQuality === 'eco' ? 1.25 : 2;
+      const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
       renderer.setPixelRatio(dpr);
       renderer.setSize(w, h);
       composer.setPixelRatio(dpr);
@@ -4444,7 +5197,21 @@
       } else { impactLight.intensity = 0; }
 
       if (!state.paused) {
-        const dt = rawDt;
+        let dt = rawDt;
+        if (state.hitStopTimer > 0) {
+          state.hitStopTimer = Math.max(0, state.hitStopTimer - rawDt);
+          dt = 0;
+        } else if (state.slowMoTimer > 0) {
+          state.slowMoTimer = Math.max(0, state.slowMoTimer - rawDt);
+          dt = rawDt * 0.35;
+        }
+        if (state.mode === 'p2p' && state.conn && state.conn.open) {
+          state.p2pPingTimer += rawDt;
+          if (state.p2pPingTimer >= 1.5) {
+            state.p2pPingTimer = 0;
+            try { state.conn.send({ t: 'pg', ts: performance.now() }); } catch (_) {}
+          }
+        }
 
         if (state.phase === 'pointPause') {
           state.pointPauseTimer -= rawDt;
@@ -4515,11 +5282,22 @@
         }
 
         shuttleMesh.position.set(shuttle.x, shuttle.y, shuttle.z);
-        if (dt > 0 && Math.hypot(shuttle.vx, shuttle.vy, shuttle.vz) > 0.35) {
+        if (shuttle.impactSquash > 0) {
+          shuttle.impactSquash = Math.max(0, shuttle.impactSquash - rawDt * 8.5);
+          const sq = Math.sin(shuttle.impactSquash * Math.PI);
+          shuttleMesh.scale.set(1.38 * (1 + sq * 0.22), 1.38 * (1 - sq * 0.26), 1.38 * (1 + sq * 0.22));
+        } else {
+          shuttleMesh.scale.setScalar(1.38);
+        }
+        const shSpd = Math.hypot(shuttle.vx, shuttle.vy, shuttle.vz);
+        if (dt > 0 && shSpd > 0.35) {
           _shuttleVel.set(-shuttle.vx, -shuttle.vy, -shuttle.vz).normalize();
           _quat.setFromUnitVectors(_upVec, _shuttleVel);
-          shuttleMesh.quaternion.slerp(_quat, Math.min(1, dt * 16));
-          shuttleMesh.rotateY(dt * 18);
+          // Fast turnover right after strike -> stable nose-first aerodynamic flight!
+          const turnRate = shuttle.hitLockTimer > 0.08 ? 28 : 16;
+          shuttleMesh.quaternion.slerp(_quat, Math.min(1, dt * turnRate));
+          const spinRate = shuttle.isSmash ? 38 : (shuttle.shotStyle === 'drive' ? 28 : (shuttle.shotStyle === 'hairpin' || shuttle.shotStyle === 'feint' ? 12 : 20));
+          shuttleMesh.rotateY(dt * spinRate);
         }
         if (state.phase === 'serve') {
           state.serveGaugePhase += rawDt * 4.2;
@@ -4588,12 +5366,72 @@
         }
 
         update3DRibbonTrail();
+        for (let i = courtScorchMarks.length - 1; i >= 0; i--) {
+          const sm = courtScorchMarks[i];
+          sm.life -= rawDt;
+          if (sm.life <= 0) {
+            scene.remove(sm.mesh); sm.mesh.geometry.dispose(); sm.mesh.material.dispose();
+            courtScorchMarks.splice(i, 1);
+          } else {
+            sm.mesh.material.opacity = (sm.life / sm.maxLife) * 0.78;
+          }
+        }
+        const _tgt = state.winPoints;
+        const _isTension = (state.p1Score >= _tgt - 1 || state.p2Score >= _tgt - 1);
+        audio.updateAmbience(state.phase, _isTension, rawDt);
         document.getElementById('p1StaminaBar').style.width = `${Math.round(p1.stamina)}%`;
         document.getElementById('p2StaminaBar').style.width = `${Math.round(p2.stamina)}%`;
       }
 
-      composer.render();
+      if (state.gfxQuality === 'eco') renderer.render(scene, camera);
+      else composer.render();
       renderOverlayFX(rawDt);
+    }
+
+    // Boot-time Profile Restore & ?room=XXXX One-Tap Invite Auto-Join
+    loadProfile();
+    if (userProfile.racketId && RACKETS[userProfile.racketId]) {
+      selectedRacketId = userProfile.racketId;
+      applyRacketToPlayer(p1, selectedRacketId);
+      renderRacketSelector();
+    }
+    selectHand(userProfile.handedness === 'left' ? 'left' : 'right');
+    if (userProfile.isFemale) selectCharacterGender(true);
+    applyDiffSelection(userProfile.aiDiff || 'normal');
+    applyPtsSelection(userProfile.winPoints || 11);
+    audio.muted = Boolean(userProfile.muted);
+    document.getElementById('icoMute').textContent = audio.muted ? '🔇' : '🔊';
+    state.camMode = userProfile.camMode === 'wide' ? 'wide' : 'hero';
+    applyGraphicsQuality(userProfile.gfxQuality || 'high');
+    refreshProfileUI();
+
+    const nickModal = document.getElementById('nicknameModal');
+    const nickModalInput = document.getElementById('nickModalInput');
+    const confirmNick = () => {
+      applyNickname(nickModalInput?.value || '플레이어');
+      nickModal?.classList.add('hidden');
+      audio.ensure();
+    };
+    document.getElementById('btnConfirmNick').onclick = confirmNick;
+    nickModalInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') confirmNick(); });
+    document.getElementById('btnSaveNick').onclick = () => {
+      const val = document.getElementById('settingsNickInput')?.value || '';
+      applyNickname(val);
+      const btn = document.getElementById('btnSaveNick');
+      if (btn) { btn.textContent = '완료!'; setTimeout(() => { btn.textContent = '저장'; }, 1200); }
+    };
+
+    const urlRoom = new URLSearchParams(window.location.search).get('room');
+    if (!userProfile.nickname && !urlRoom) {
+      nickModal?.classList.remove('hidden');
+      setTimeout(() => nickModalInput?.focus(), 120);
+    }
+    if (urlRoom && /^\d{4}$/.test(urlRoom)) {
+      state.mode = 'p2p';
+      showLobbyScreen('p2p');
+      const ji = document.getElementById('joinCodeInput');
+      if (ji) ji.value = urlRoom;
+      setTimeout(() => initP2P('guest', urlRoom), 450);
     }
 
     updateHud();
