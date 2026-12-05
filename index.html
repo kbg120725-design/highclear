@@ -926,6 +926,14 @@
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
     glWrap.appendChild(renderer.domElement);
+    renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      state.paused = true;
+    }, false);
+    renderer.domElement.addEventListener('webglcontextrestored', () => {
+      state.paused = false;
+      handleResize();
+    }, false);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0b1120); // Clean dark BWF indoor arena backdrop!
@@ -3221,7 +3229,7 @@
         shuttle.x = p.x + (-p.attackDir) * 0.22; shuttle.y = p.y + 1.10; shuttle.z = p.z + p.attackDir * 0.42;
 
         // Evaluate Serve Precision Gauge (-1..+1, 0 = exact center sweet spot!)
-        const isHumanServer = (p.id === getLocalControlledPlayer().id) || state.mode === 'local';
+        const isHumanServer = (p.id === getLocalControlledPlayer().id) || state.mode === 'local' || state.mode === 'p2p';
         const gaugeErr = isHumanServer ? Math.abs(Math.sin(state.serveGaugePhase)) : (0.12 + Math.random() * 0.28);
         const serveGrade = gaugeErr <= 0.17 ? 'perfect' : (gaugeErr <= 0.48 ? 'good' : 'bad');
 
@@ -3288,7 +3296,7 @@
         const incomingToP = shuttle.lastHitter !== p.id && ((p.id === 1 && shuttle.vz > 0) || (p.id === 2 && shuttle.vz < 0));
         // 0.15s Pro Input Buffer + Auto-Lunge Assist: pressing slightly early buffers the shot instead of punishing with a whiff!
         if (aiAimX === null && incomingToP && dist < 3.45 && p.swingTimer <= 0) {
-          p.swingBufferTimer = 0.15;
+          p.swingBufferTimer = (state.mode === 'p2p' && p.id === 2) ? 0.19 : 0.15;
           p.swingBufferAct = buttonType;
           // Gentle micro-lunge nudge toward shuttle if just half a step short!
           const dxS = shuttle.x - p.x, dzS = shuttle.z - p.z, dH = Math.hypot(dxS, dzS);
@@ -3551,6 +3559,7 @@
       const isPowerShot = shotType === 'jumpSmash' || shotType === 'smash';
       audio.playShuttleHit(shotType, grade);
       if (p.id === getLocalControlledPlayer().id && grade === 'perfect') state.perfectCount++;
+      let shotKmh = 0;
       if (shotType === 'jumpSmash' || shotType === 'smash' || shotType === 'drive') {
         const launchSpd = Math.hypot(shuttle.vx, shuttle.vy, shuttle.vz);
         const wasChanceKill = Boolean(shuttle.isChanceBall && (shotType === 'jumpSmash' || shotType === 'smash'));
@@ -3570,12 +3579,20 @@
         const radEl = document.getElementById('speedRadarPill');
         if (radEl) {
           document.getElementById('speedRadarVal').textContent = `${kmh} km/h`;
+          shotKmh = kmh;
           document.getElementById('speedRadarSub').textContent = shotType === 'jumpSmash' ? 'JUMP SMASH' : (shotType === 'smash' ? 'SMASH SPEED' : 'DRIVE SPEED');
           radEl.style.opacity = '1'; radEl.style.transform = 'scale(1.04)';
           state.speedRadarTimer = 1.65;
         }
       }
       spawnHitFX(shuttle.x, shuttle.y, shuttle.z, fxColor, grade, isPowerShot);
+      if (state.mode === 'p2p' && state.p2pRole === 'host' && state.conn && state.conn.open) {
+        safeP2PSend(state.conn, {
+          t: 'ht', id: p.id, m: swingMotion, d: p.swingDuration,
+          st: shotType, gr: grade, col: fxColor, pw: isPowerShot ? 1 : 0,
+          sx: shuttle.x, sy: shuttle.y, sz: shuttle.z, lbl: label, kmh: shotKmh,
+        });
+      }
 
       const localP = getLocalControlledPlayer();
       if (p.id === localP.id || state.mode === 'local') spawnTimingPopup(shuttle.x, shuttle.y, shuttle.z, grade);
@@ -3849,6 +3866,9 @@
       }
       audio.playCrowdCheer(state.rallyCount >= 6 ? 1.25 : 0.90);
       audio.playScore(winnerId === 1);
+      if (state.mode === 'p2p' && state.p2pRole === 'host') {
+        safeP2PSend(state.conn, { t: 'pt', w: winnerId, r: reasonText, sm: shuttle.isSmash ? 1 : 0, x: shuttle.x, z: shuttle.z });
+      }
       const tiedAll = state.p1Score === state.p2Score ? ` · ${state.p1Score} ALL` : '';
       const srvOverTag = serviceOver ? ' · SERVICE OVER' : '';
       showCallout(`${reasonText}${tiedAll}${srvOverTag}`, winnerId === 1 ? 'bg-sky-950/95 border-sky-400 text-sky-200' : 'bg-rose-950/95 border-rose-400 text-rose-200');
@@ -3861,8 +3881,12 @@
         if (state.mode !== 'p2p') { state.slowMoTimer = 0.45; state.camZoom = 1.25; }
         if (p1WonSet) state.p1Sets++; else state.p2Sets++;
         if (state.p1Sets >= 2 || state.p2Sets >= 2) {
+          const matchWinner = state.p1Sets >= 2 ? 1 : 2;
           state.phase = 'matchOver'; audio.playWin(); audio.playCrowdCheer(1.3); spawnConfetti(60);
-          setTimeout(() => showResultModal(state.p1Sets >= 2 ? 1 : 2), 750);
+          if (state.mode === 'p2p' && state.p2pRole === 'host') {
+            safeP2PSend(state.conn, { t: 'over', w: matchWinner, s1: state.p1Sets, s2: state.p2Sets, br: state.bestRally });
+          }
+          setTimeout(() => showResultModal(matchWinner), 750);
         } else { state.p1Score = 0; state.p2Score = 0; state.p1Challenges = 2; state.p2Challenges = 2; }
       }
       updateHud();
@@ -4401,20 +4425,50 @@
       }
     }
 
-    function initP2P(role, code) {
-      const statusEl = document.getElementById('p2pStatus');
+    let _p2pConnectTimeout = null;
+    function safeP2PSend(conn, payload) {
+      if (!conn || !conn.open) return false;
+      try { conn.send(payload); return true; } catch (_) { return false; }
+    }
+
+    function cleanupP2P() {
+      if (_p2pConnectTimeout) { clearTimeout(_p2pConnectTimeout); _p2pConnectTimeout = null; }
+      if (state.conn) { try { state.conn.close(); } catch (_) {} state.conn = null; }
       if (state.peer) { try { state.peer.destroy(); } catch (_) {} state.peer = null; }
+      state.p2pRole = null; state.p2pRoomCode = ''; state.p2pPingMs = null;
+      state.p2pRemoteName = ''; state.p2pRemoteTier = '';
+      updatePingUI(null);
+      document.getElementById('p2pPingPill')?.classList.add('hidden');
+    }
+
+    function initP2P(role, code, retryCount = 0) {
+      const statusEl = document.getElementById('p2pStatus');
+      if (typeof window.Peer !== 'function') {
+        statusEl.textContent = '네트워크 문제로 온라인 서버를 불러오지 못했습니다. 새로고침해 주세요.';
+        return;
+      }
+      cleanupP2P();
       state.p2pRole = role;
-      state.p2pPingMs = null;
-      const prefix = 'badminton-league-3d-human-';
+      const prefix = 'highclear-bwf-v2-';
       if (role === 'host') {
         const roomCode = String(Math.floor(1000 + Math.random() * 9000));
         state.p2pRoomCode = roomCode;
         document.getElementById('roomCodeBox').classList.remove('hidden');
         document.getElementById('roomCodeDisplay').textContent = roomCode;
-        statusEl.textContent = '방 생성 완료! 초대 링크나 4자리 코드를 친구에게 보내세요.';
+        statusEl.textContent = '방 생성 중...';
         state.peer = new window.Peer(prefix + roomCode, P2P_PEER_OPTS);
+        state.peer.on('open', () => {
+          statusEl.textContent = '방 생성 완료! 초대 링크나 4자리 코드를 친구에게 보내세요.';
+        });
         state.peer.on('connection', (conn) => {
+          // Multi-user guard: reject 3rd player if room already has an active opponent!
+          if (state.conn && state.conn.open) {
+            conn.on('open', () => {
+              safeP2PSend(conn, { t: 'full' });
+              setTimeout(() => { try { conn.close(); } catch (_) {} }, 250);
+            });
+            return;
+          }
           state.conn = conn; setupConn(conn);
           conn.on('open', () => sendP2PProfile(conn));
           if (conn.open) sendP2PProfile(conn);
@@ -4422,61 +4476,119 @@
           startMatch('p2p');
         });
         state.peer.on('disconnected', () => {
-          statusEl.textContent = '시그널링 서버 재연결 중...';
-          try { state.peer?.reconnect(); } catch (_) {}
+          if (state.peer && !state.peer.destroyed) {
+            statusEl.textContent = '시그널링 서버 재연결 중...';
+            try { state.peer.reconnect(); } catch (_) {}
+          }
         });
-        state.peer.on('error', () => { statusEl.textContent = '연결 오류. 다시 방 만들기를 눌러주세요.'; });
+        state.peer.on('error', (err) => {
+          if (err && err.type === 'unavailable-id' && retryCount < 5) {
+            statusEl.textContent = '방 코드가 겹쳐 새 번호를 발급 중입니다...';
+            setTimeout(() => initP2P('host', '', retryCount + 1), 220);
+          } else {
+            statusEl.textContent = '연결 오류. 다시 방 만들기를 눌러주세요.';
+          }
+        });
       } else {
         if (!/^\d{4}$/.test(code)) { statusEl.textContent = '4자리 숫자 코드를 입력해주세요.'; return; }
         state.p2pRoomCode = code;
         statusEl.textContent = `${code}번 방에 연결 중... (모바일/와이파이 자동 최적화)`;
         state.peer = new window.Peer(P2P_PEER_OPTS);
+        _p2pConnectTimeout = setTimeout(() => {
+          if (state.mode === 'p2p' && (!state.conn || !state.conn.open)) {
+            statusEl.textContent = '응답이 없습니다. 방 번호를 확인하거나 새 방을 만들어 주세요.';
+          }
+        }, 10000);
         state.peer.on('open', () => {
           const conn = state.peer.connect(prefix + code, { reliable: true });
           state.conn = conn; setupConn(conn);
-          conn.on('open', () => { sendP2PProfile(conn); statusEl.textContent = '연결 성공!'; startMatch('p2p'); });
+          conn.on('open', () => {
+            if (_p2pConnectTimeout) { clearTimeout(_p2pConnectTimeout); _p2pConnectTimeout = null; }
+            sendP2PProfile(conn);
+            statusEl.textContent = '연결 성공!';
+            startMatch('p2p');
+          });
         });
         state.peer.on('disconnected', () => {
-          try { state.peer?.reconnect(); } catch (_) {}
+          if (state.peer && !state.peer.destroyed) {
+            try { state.peer.reconnect(); } catch (_) {}
+          }
         });
-        state.peer.on('error', () => { statusEl.textContent = '방을 찾을 수 없어요. 코드를 확인해주세요.'; });
+        state.peer.on('error', (err) => {
+          if (_p2pConnectTimeout) { clearTimeout(_p2pConnectTimeout); _p2pConnectTimeout = null; }
+          statusEl.textContent = (err && err.type === 'peer-unavailable')
+            ? `${code}번 방을 찾을 수 없습니다. 친구가 방을 열어뒀는지 확인해 주세요.`
+            : '연결에 실패했습니다. 잠시 후 다시 시도해 주세요.';
+        });
       }
     }
 
     function sendP2PProfile(conn) {
-      if (!conn || !conn.open) return;
-      try {
-        conn.send({ t: 'hi', n: getDisplayNickname(), r: getRankTier(userProfile.wins) });
-      } catch (_) {}
+      safeP2PSend(conn, {
+        t: 'hi', n: getDisplayNickname(), r: getRankTier(userProfile.wins),
+        fem: Boolean(userProfile.isFemale), rk: selectedRacketId, hd: userProfile.handedness || 'right', wp: state.winPoints,
+      });
     }
 
     function setupConn(conn) {
       conn.on('close', () => {
-        if (state.mode === 'p2p') {
+        if (state.conn !== conn) return;
+        if (state.mode === 'p2p' && state.phase !== 'menu') {
           updatePingUI(null);
           showCallout('📡 상대 연결이 끊어졌습니다 · 재연결 대기 중', 'bg-rose-950/95 border-rose-400 text-rose-200');
           if (state.p2pRole === 'guest' && state.p2pRoomCode && state.peer && !state.peer.destroyed) {
             setTimeout(() => {
-              if (state.mode === 'p2p' && (!state.conn || !state.conn.open)) {
+              if (state.mode === 'p2p' && state.phase !== 'menu' && (!state.conn || !state.conn.open)) {
                 try {
-                  const reConn = state.peer.connect('badminton-league-3d-human-' + state.p2pRoomCode, { reliable: true });
+                  const reConn = state.peer.connect('highclear-bwf-v2-' + state.p2pRoomCode, { reliable: true });
                   state.conn = reConn; setupConn(reConn);
                 } catch (_) {}
               }
-            }, 1400);
+            }, 1500);
           }
         }
       });
       conn.on('data', (msg) => {
         if (!msg || typeof msg !== 'object') return;
+        if (msg.t === 'full') {
+          if (_p2pConnectTimeout) { clearTimeout(_p2pConnectTimeout); _p2pConnectTimeout = null; }
+          const st = document.getElementById('p2pStatus');
+          if (st) st.textContent = '이미 2명이 경기 중인 방입니다. 새 방을 만들어 주세요!';
+          cleanupP2P();
+          return;
+        }
         if (msg.t === 'hi') {
           state.p2pRemoteName = String(msg.n || '').trim().slice(0, 10);
           state.p2pRemoteTier = String(msg.r || '').trim().slice(0, 12);
+          const remoteP = state.p2pRole === 'guest' ? p1 : p2;
+          const myP = state.p2pRole === 'guest' ? p2 : p1;
+          if (typeof msg.fem === 'boolean' && remoteP.isFemale !== msg.fem) swapPlayerCharacter(remoteP, msg.fem);
+          if (msg.rk && RACKETS[msg.rk]) applyRacketToPlayer(remoteP, msg.rk);
+          if (msg.hd === 'left' || msg.hd === 'right') applyHandednessToPlayer(remoteP, msg.hd);
+          // Sync Host's match points (7/11/21) and ensure Guest's own character (p2) matches Guest's chosen setup!
+          if (state.p2pRole === 'guest') {
+            if (msg.wp === 7 || msg.wp === 11 || msg.wp === 21) state.winPoints = msg.wp;
+            if (myP.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(myP, Boolean(userProfile.isFemale));
+            applyRacketToPlayer(myP, selectedRacketId);
+            applyHandednessToPlayer(myP, userProfile.handedness || 'right');
+          }
           updateHud();
           return;
         }
+        if (msg.t === 'over' && state.p2pRole === 'guest') {
+          state.p1Sets = msg.s1 || 0; state.p2Sets = msg.s2 || 0;
+          if (typeof msg.br === 'number') state.bestRally = msg.br;
+          state.phase = 'matchOver';
+          audio.playWin(); audio.playCrowdCheer(1.3); spawnConfetti(60);
+          showResultModal(msg.w === 2 ? 2 : 1);
+          return;
+        }
+        if (msg.t === 'rematch') {
+          startMatch('p2p');
+          return;
+        }
         if (msg.t === 'pg') {
-          if (conn.open) conn.send({ t: 'po', ts: msg.ts });
+          safeP2PSend(conn, { t: 'po', ts: msg.ts });
           return;
         }
         if (msg.t === 'po' && typeof msg.ts === 'number') {
@@ -4491,15 +4603,64 @@
         if (state.p2pRole === 'host' && msg.t === 'in') {
           p2.joyInput.x = msg.x || 0; p2.joyInput.y = msg.y || 0;
           if (msg.b || msg.j) triggerJump(p2); if (msg.s) attemptHit(p2, msg.s, typeof msg.ax === 'number' ? msg.ax : null);
+        } else if (state.p2pRole === 'guest' && msg.t === 'ht') {
+          const hp = msg.id === 2 ? p2 : p1;
+          hp.swingMotion = msg.m || 'fhOverhead';
+          hp.swingDuration = msg.d || 0.34;
+          hp.swingTimer = hp.swingDuration;
+          hp.swingArc = [];
+          hp.swingArcColor = msg.gr === 'perfect' ? '#facc15' : (msg.col || '#38bdf8');
+          hp.hitTargetPos = { x: msg.sx, y: msg.sy, z: msg.sz };
+          shuttle.shotStyle = msg.st || 'clear';
+          shuttle.hitGrade = msg.gr || 'good';
+          audio.playShuttleHit(shuttle.shotStyle, shuttle.hitGrade);
+          spawnHitFX(msg.sx, msg.sy, msg.sz, msg.col || '#facc15', shuttle.hitGrade, Boolean(msg.pw));
+          if (msg.id === 2) {
+            spawnTimingPopup(msg.sx, msg.sy, msg.sz, shuttle.hitGrade);
+            if (shuttle.hitGrade === 'perfect') state.perfectCount++;
+          }
+          if (msg.kmh && msg.kmh > 0) {
+            if (msg.kmh > state.maxSpeedKmh) state.maxSpeedKmh = msg.kmh;
+            const radEl = document.getElementById('speedRadarPill');
+            if (radEl) {
+              document.getElementById('speedRadarVal').textContent = `${msg.kmh} km/h`;
+              document.getElementById('speedRadarSub').textContent = shuttle.shotStyle === 'jumpSmash' ? 'JUMP SMASH' : (shuttle.shotStyle === 'smash' ? 'SMASH SPEED' : 'DRIVE SPEED');
+              radEl.style.opacity = '1'; radEl.style.transform = 'scale(1.04)';
+              state.speedRadarTimer = 1.65;
+            }
+          }
+          if (msg.pw && shuttle.hitGrade === 'perfect') {
+            state.shakeTimer = 0.16; state.shakePower = 0.16; state.camZoom = 0.85;
+            audio.playCrowdCheer(0.85);
+          }
+          if (msg.lbl) showCallout(msg.lbl, 'bg-sky-950/95 border-sky-400 text-sky-200');
+          return;
+        } else if (state.p2pRole === 'guest' && msg.t === 'pt') {
+          audio.playCrowdCheer(0.95);
+          audio.playScore(msg.w === 2);
+          if (msg.sm) {
+            spawnCourtScorch(msg.x || 0, msg.z || 0, true);
+            if (msg.w === 2) state.smashWinners++;
+          }
+          p1.emote = msg.w === 1 ? 'win' : 'lose'; p1.emotePhase = 0;
+          p2.emote = msg.w === 2 ? 'win' : 'lose'; p2.emotePhase = 0;
+          showCallout(String(msg.r || 'POINT!'), msg.w === 2 ? 'bg-sky-950/95 border-sky-400 text-sky-200' : 'bg-rose-950/95 border-rose-400 text-rose-200');
+          return;
         } else if (state.p2pRole === 'guest' && msg.t === 'st') {
-          p1.x = msg.p1[0]; p1.y = msg.p1[1]; p1.z = msg.p1[2]; p1.vx = msg.p1[3]; p1.vz = msg.p1[4]; p1.stamina = msg.p1[5]; p1.onGround = p1.y <= 0.02;
-          p2.x = msg.p2[0]; p2.y = msg.p2[1]; p2.z = msg.p2[2]; p2.vx = msg.p2[3]; p2.vz = msg.p2[4]; p2.stamina = msg.p2[5]; p2.onGround = p2.y <= 0.02;
-          shuttle.x = msg.sh[0]; shuttle.y = msg.sh[1]; shuttle.z = msg.sh[2];
+          state._guestSnap = msg;
+          // Snap immediately on phase change (serve reset) to avoid flying across court
+          const phaseChanged = state.phase !== msg.ph;
+          if (phaseChanged) {
+            p1.x = msg.p1[0]; p1.y = msg.p1[1]; p1.z = msg.p1[2];
+            p2.x = msg.p2[0]; p2.y = msg.p2[1]; p2.z = msg.p2[2];
+            shuttle.x = msg.sh[0]; shuttle.y = msg.sh[1]; shuttle.z = msg.sh[2];
+            if (msg.ph === 'serve') { p1.emote = null; p2.emote = null; state.shuttleTrail = []; }
+          }
+          p1.vx = msg.p1[3]; p1.vz = msg.p1[4]; p1.stamina = msg.p1[5]; p1.onGround = msg.p1[1] <= 0.02;
+          p2.vx = msg.p2[3]; p2.vz = msg.p2[4]; p2.stamina = msg.p2[5]; p2.onGround = msg.p2[1] <= 0.02;
           shuttle.vx = msg.sh[3]; shuttle.vy = msg.sh[4]; shuttle.vz = msg.sh[5];
           shuttle.lastHitter = msg.sh[6]; if (msg.sh[7]) shuttle.shotStyle = msg.sh[7];
           shuttle.isSmash = Boolean(msg.sm);
-          if (msg.ph === 'serve') state.shuttleTrail = [];
-          else { state.shuttleTrail.push({ x: shuttle.x, y: shuttle.y, z: shuttle.z }); if (state.shuttleTrail.length > TRAIL_MAX) state.shuttleTrail.shift(); }
           state.p1Score = msg.sc[0]; state.p2Score = msg.sc[1]; state.p1Sets = msg.sc[2]; state.p2Sets = msg.sc[3];
           if (typeof msg.rc === 'number') state.rallyCount = msg.rc;
           if (typeof msg.br === 'number') state.bestRally = msg.br;
@@ -4508,9 +4669,21 @@
       });
     }
 
+    function getGuestInputVec() {
+      let ix = p2.joyInput.x, iy = p2.joyInput.y;
+      if (Math.abs(ix) < 0.05 && Math.abs(iy) < 0.05) {
+        ix = (p2.keyInput.right ? 1 : 0) - (p2.keyInput.left ? 1 : 0);
+        iy = (p2.keyInput.down ? 1 : 0) - (p2.keyInput.up ? 1 : 0);
+      }
+      const len = Math.hypot(ix, iy);
+      if (len > 1) { ix /= len; iy /= len; }
+      return { ix, iy };
+    }
+
     function sendP2PAction(extra = {}) {
-      if (state.mode !== 'p2p' || state.p2pRole !== 'guest' || !state.conn || !state.conn.open) return;
-      state.conn.send({ t: 'in', x: -p2.joyInput.x, y: -p2.joyInput.y, ...extra });
+      if (state.mode !== 'p2p' || state.p2pRole !== 'guest') return;
+      const { ix, iy } = getGuestInputVec();
+      safeP2PSend(state.conn, { t: 'in', x: -ix, y: -iy, ...extra });
     }
 
     function getLocalControlledPlayer() {
@@ -4608,14 +4781,21 @@
             navigator.vibrate?.(10);
             state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ j: 1 }) : triggerJump(p);
           } else if (act === 'serve') {
+            const isP2pGuestNow = state.mode === 'p2p' && state.p2pRole === 'guest';
+            if (isP2pGuestNow) {
+              const { ix, iy } = getGuestInputVec();
+              navigator.vibrate?.(14);
+              const srvAct = iy < -0.25 ? 'clear' : 'drop';
+              sendP2PAction({ s: srvAct, ax: -ix });
+              return;
+            }
             if (!p.serveJoyActive) {
               showCallout('◀ 왼쪽 조이스틱으로 방향을 조준하며 서브하세요!', 'bg-slate-900/95 border-amber-400 text-amber-200');
               return;
             }
             navigator.vibrate?.(14);
-            const srvAct = p.serveIsLong ? 'clear' : 'drop';
             if (state.tutorialActive && state.tutorialStep === 0) advanceTutorial(1);
-            state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: srvAct }) : attemptHit(p, 'serve', null);
+            attemptHit(p, 'serve', null);
           } else if (act === 'smash' || act === 'clear') {
             navigator.vibrate?.(act === 'smash' ? 16 : 10);
             state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: act }) : attemptHit(p, act, null);
@@ -4639,10 +4819,10 @@
             state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: 'drop' }) : attemptHit(p, 'drop', null);
           }
         };
-        btn.addEventListener('touchstart', fire, { passive: false });
+        btn.addEventListener('touchstart', (e) => { btn._lastTouchAt = performance.now(); fire(e); }, { passive: false });
         btn.addEventListener('touchend', onUp, { passive: true });
         btn.addEventListener('touchcancel', onUp, { passive: true });
-        btn.addEventListener('mousedown', fire);
+        btn.addEventListener('mousedown', (e) => { if (performance.now() - (btn._lastTouchAt || 0) < 480) return; fire(e); });
         btn.addEventListener('mouseup', onUp);
         btn.addEventListener('mouseleave', onUp);
       });
@@ -4651,30 +4831,65 @@
     window.addEventListener('keydown', (e) => {
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      const code = e.code;
+      if (code === 'Space' || code.startsWith('Arrow')) e.preventDefault();
       if (e.repeat) return; audio.ensure();
-      const k = e.key.toLowerCase(), p = getLocalControlledPlayer();
-      if (k === 'a') p.keyInput.left = true; if (k === 'd') p.keyInput.right = true;
-      if (k === 'w') p.keyInput.up = true;   if (k === 's') p.keyInput.down = true;
-      if (k === ' ') { e.preventDefault(); state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ j: 1 }) : triggerJump(p); }
-      if (k === 'f') { state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: 'smash' }) : attemptHit(p, 'smash'); }
-      if (k === 'g') { state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: 'clear' }) : attemptHit(p, 'clear'); }
-      if (k === 'h') { state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: 'drop' })  : attemptHit(p, 'drop'); }
-      if (k === 'e') { state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: 'feint' }) : attemptHit(p, 'feint'); }
+
+      const p = getLocalControlledPlayer();
+      const isP2pGuest = state.mode === 'p2p' && state.p2pRole === 'guest';
+      let moved = false;
+
+      // Physical key codes (works 100% even when Korean IME is active!)
+      if (code === 'KeyA' || (state.mode !== 'local' && code === 'ArrowLeft'))  { p.keyInput.left = true; moved = true; }
+      if (code === 'KeyD' || (state.mode !== 'local' && code === 'ArrowRight')) { p.keyInput.right = true; moved = true; }
+      if (code === 'KeyW' || (state.mode !== 'local' && code === 'ArrowUp'))    { p.keyInput.up = true; moved = true; }
+      if (code === 'KeyS' || (state.mode !== 'local' && code === 'ArrowDown'))  { p.keyInput.down = true; moved = true; }
+      if (moved && isP2pGuest) sendP2PAction();
+
+      if (code === 'Space') { isP2pGuest ? sendP2PAction({ j: 1 }) : triggerJump(p); }
+      if (code === 'KeyF')  { isP2pGuest ? sendP2PAction({ s: 'smash' }) : attemptHit(p, 'smash'); }
+      if (code === 'KeyG')  { isP2pGuest ? sendP2PAction({ s: 'clear' }) : attemptHit(p, 'clear'); }
+      if (code === 'KeyH')  { isP2pGuest ? sendP2PAction({ s: 'drop' })  : attemptHit(p, 'drop'); }
+      if (code === 'KeyE')  { isP2pGuest ? sendP2PAction({ s: 'feint' }) : attemptHit(p, 'feint'); }
+
       if (state.mode === 'local') {
-        if (e.key === 'ArrowLeft') p2.keyInput.left = true; if (e.key === 'ArrowRight') p2.keyInput.right = true;
-        if (e.key === 'ArrowUp') p2.keyInput.up = true;     if (e.key === 'ArrowDown') p2.keyInput.down = true;
-        if (k === 'j') attemptHit(p2, 'smash'); if (k === 'u') attemptHit(p2, 'clear'); if (k === 'k') triggerJump(p2); if (k === 'l') attemptHit(p2, 'drop'); if (k === 'o') attemptHit(p2, 'feint');
+        if (code === 'ArrowLeft')  p2.keyInput.left = true;
+        if (code === 'ArrowRight') p2.keyInput.right = true;
+        if (code === 'ArrowUp')    p2.keyInput.up = true;
+        if (code === 'ArrowDown')  p2.keyInput.down = true;
+        if (code === 'KeyJ') attemptHit(p2, 'smash');
+        if (code === 'KeyU') attemptHit(p2, 'clear');
+        if (code === 'KeyK') triggerJump(p2);
+        if (code === 'KeyL') attemptHit(p2, 'drop');
+        if (code === 'KeyO') attemptHit(p2, 'feint');
       }
     });
 
     window.addEventListener('keyup', (e) => {
-      const k = e.key.toLowerCase(), p = getLocalControlledPlayer();
-      if (k === 'a') p.keyInput.left = false; if (k === 'd') p.keyInput.right = false;
-      if (k === 'w') p.keyInput.up = false;   if (k === 's') p.keyInput.down = false;
+      const code = e.code;
+      const p = getLocalControlledPlayer();
+      const isP2pGuest = state.mode === 'p2p' && state.p2pRole === 'guest';
+      let moved = false;
+
+      if (code === 'KeyA' || (state.mode !== 'local' && code === 'ArrowLeft'))  { p.keyInput.left = false; moved = true; }
+      if (code === 'KeyD' || (state.mode !== 'local' && code === 'ArrowRight')) { p.keyInput.right = false; moved = true; }
+      if (code === 'KeyW' || (state.mode !== 'local' && code === 'ArrowUp'))    { p.keyInput.up = false; moved = true; }
+      if (code === 'KeyS' || (state.mode !== 'local' && code === 'ArrowDown'))  { p.keyInput.down = false; moved = true; }
+      if (moved && isP2pGuest) sendP2PAction();
+
       if (state.mode === 'local') {
-        if (e.key === 'ArrowLeft') p2.keyInput.left = false; if (e.key === 'ArrowRight') p2.keyInput.right = false;
-        if (e.key === 'ArrowUp') p2.keyInput.up = false;     if (e.key === 'ArrowDown') p2.keyInput.down = false;
+        if (code === 'ArrowLeft')  p2.keyInput.left = false;
+        if (code === 'ArrowRight') p2.keyInput.right = false;
+        if (code === 'ArrowUp')    p2.keyInput.up = false;
+        if (code === 'ArrowDown')  p2.keyInput.down = false;
       }
+    });
+
+    window.addEventListener('blur', () => {
+      [p1, p2].forEach((pl) => {
+        pl.keyInput.left = pl.keyInput.right = pl.keyInput.up = pl.keyInput.down = false;
+      });
+      if (state.mode === 'p2p' && state.p2pRole === 'guest') sendP2PAction();
     });
 
     function updateHud() {
@@ -4945,7 +5160,7 @@
     document.getElementById('btnPlayAi').onclick = () => { audio.ensure(); startMatch('ai'); };
     document.getElementById('btnPlayLocal').onclick = () => { audio.ensure(); startMatch('local'); };
     document.getElementById('btnOpenP2p').onclick = () => { audio.ensure(); state.mode = 'p2p'; showLobbyScreen('p2p'); };
-    document.getElementById('btnCloseP2p').onclick = () => showLobbyScreen('home');
+    document.getElementById('btnCloseP2p').onclick = () => { cleanupP2P(); document.getElementById('roomCodeBox')?.classList.add('hidden'); showLobbyScreen('home'); };
     document.getElementById('btnOpenSettings').onclick = () => showLobbyScreen('settings');
     document.getElementById('btnQuickSummary').onclick = () => showLobbyScreen('settings');
     document.getElementById('btnCloseSettings').onclick = () => showLobbyScreen('home');
@@ -4996,8 +5211,17 @@
       }
     };
 
-    document.getElementById('btnCreateRoom').onclick = () => initP2P('host');
-    document.getElementById('btnJoinRoom').onclick = () => initP2P('guest', document.getElementById('joinCodeInput').value.trim());
+    let _p2pBtnLockAt = 0;
+    document.getElementById('btnCreateRoom').onclick = () => {
+      if (performance.now() - _p2pBtnLockAt < 800) return;
+      _p2pBtnLockAt = performance.now();
+      initP2P('host');
+    };
+    document.getElementById('btnJoinRoom').onclick = () => {
+      if (performance.now() - _p2pBtnLockAt < 800) return;
+      _p2pBtnLockAt = performance.now();
+      initP2P('guest', document.getElementById('joinCodeInput').value.trim());
+    };
         function applyHandednessToPlayer(p, hand) {
       p.handedness = hand;
       const isLeft = hand === 'left';
@@ -5115,8 +5339,22 @@
       audio.ensure();
     };
 
-    document.getElementById('btnRematch').onclick = () => startMatch(state.mode);
-    document.getElementById('btnBackLobby').onclick = () => { state.tutorialActive = false; document.getElementById('tutorialOverlay')?.classList.add('hidden'); document.getElementById('p2pPingPill')?.classList.add('hidden');
+    document.getElementById('btnRematch').onclick = () => {
+      if (state.mode === 'p2p') {
+        if (state.conn && state.conn.open) {
+          safeP2PSend(state.conn, { t: 'rematch' });
+          startMatch('p2p');
+        } else {
+          showCallout('상대 연결이 종료되어 홈으로 이동합니다.', 'bg-rose-950/95 border-rose-400 text-rose-200');
+          document.getElementById('btnBackLobby').click();
+        }
+      } else {
+        startMatch(state.mode);
+      }
+    };
+    document.getElementById('btnBackLobby').onclick = () => {
+      if (state.mode === 'p2p') cleanupP2P();
+      state.tutorialActive = false; document.getElementById('tutorialOverlay')?.classList.add('hidden'); document.getElementById('p2pPingPill')?.classList.add('hidden');
       document.getElementById('resultModal').classList.add('hidden');
       document.getElementById('menuModal').classList.remove('hidden');
       p1.x = 0; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vz = 0; p1.emote = null;
@@ -5125,7 +5363,17 @@
     };
     document.getElementById('btnMute').onclick = () => { audio.muted = !audio.muted; userProfile.muted = audio.muted; document.getElementById('icoMute').textContent = audio.muted ? '🔇' : '🔊'; saveProfile(); };
     document.getElementById('btnPause').onclick = () => { state.paused = !state.paused; document.getElementById('icoPause').textContent = state.paused ? '▶' : '⏸'; document.getElementById('lblPause').textContent = state.paused ? '재개' : '정지'; };
-    document.getElementById('btnMenu').onclick = () => { state.paused = false; state.tutorialActive = false; document.getElementById('tutorialOverlay')?.classList.add('hidden'); document.getElementById('p2pPingPill')?.classList.add('hidden'); document.getElementById('icoPause').textContent = '⏸'; document.getElementById('lblPause').textContent = '정지'; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden'); document.getElementById('menuModal').classList.remove('hidden'); showLobbyScreen('home'); state.phase = 'menu'; };
+    document.getElementById('btnMenu').onclick = () => {
+      if (state.mode === 'p2p') cleanupP2P();
+      state.paused = false; state.tutorialActive = false; document.getElementById('tutorialOverlay')?.classList.add('hidden'); document.getElementById('p2pPingPill')?.classList.add('hidden'); document.getElementById('icoPause').textContent = '⏸'; document.getElementById('lblPause').textContent = '정지'; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden'); document.getElementById('menuModal').classList.remove('hidden'); p1.x = 0; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vz = 0; p1.emote = null; showLobbyScreen('home'); state.phase = 'menu';
+    };
+    window.addEventListener('pagehide', cleanupP2P);
+    window.addEventListener('beforeunload', cleanupP2P);
+    document.addEventListener('visibilitychange', () => {
+      if (!audio.ctx) return;
+      if (document.hidden) audio.ctx.suspend?.().catch(() => {});
+      else if (!audio.muted) audio.ctx.resume?.().catch(() => {});
+    });
     document.getElementById('btnCamToggle').onclick = () => {
       state.camMode = state.camMode === 'hero' ? 'wide' : 'hero';
       userProfile.camMode = state.camMode; saveProfile();
@@ -5159,9 +5407,7 @@
         const myId = getLocalControlledPlayer().id;
         spawnEmoteBubble(myId, emoji);
         state.pointPauseTimer = Math.max(state.pointPauseTimer, 1.05);
-        if (state.mode === 'p2p' && state.conn && state.conn.open) {
-          state.conn.send({ t: 'em', id: myId, e: emoji });
-        }
+        if (state.mode === 'p2p') safeP2PSend(state.conn, { t: 'em', id: myId, e: emoji });
       };
     });
     handleResize(); bindJoystick(); bindTouchControls();
@@ -5209,11 +5455,12 @@
           state.p2pPingTimer += rawDt;
           if (state.p2pPingTimer >= 1.5) {
             state.p2pPingTimer = 0;
-            try { state.conn.send({ t: 'pg', ts: performance.now() }); } catch (_) {}
+            safeP2PSend(state.conn, { t: 'pg', ts: performance.now() });
           }
         }
 
-        if (state.phase === 'pointPause') {
+        const _isP2pGuestLoop = state.mode === 'p2p' && state.p2pRole === 'guest';
+        if (state.phase === 'pointPause' && !_isP2pGuestLoop) {
           state.pointPauseTimer -= rawDt;
           if (state.pointPauseTimer <= 0) resetServePosition();
         } else if (state.phase === 'review') {
@@ -5264,7 +5511,7 @@
             state.p2pSendTimer += rawDt;
             if (state.p2pSendTimer >= 0.033) {
               state.p2pSendTimer = 0;
-              state.conn.send({
+              safeP2PSend(state.conn, {
                 t: 'st',
                 p1: [p1.x, p1.y, p1.z, p1.vx, p1.vz, p1.stamina],
                 p2: [p2.x, p2.y, p2.z, p2.vx, p2.vz, p2.stamina],
@@ -5272,6 +5519,72 @@
                 sc: [state.p1Score, state.p2Score, state.p1Sets, state.p2Sets],
                 ph: state.phase, sv: state.server, rc: state.rallyCount, br: state.bestRally, sm: shuttle.isSmash ? 1 : 0,
               });
+            }
+          }
+        }
+
+        if (dt > 0 && isGuest && (state.phase === 'rally' || state.phase === 'serve' || state.phase === 'pointPause')) {
+          // 60fps Smooth Guest Interpolation + Stride/Swing Animation + Landing Ring & Floor Shadow!
+          const snap = state._guestSnap;
+          if (snap) {
+            // Smoothly predict & blend players toward latest Host state (zero 30fps stutter!)
+            p1.x = damp(p1.x + p1.vx * dt * 0.45, snap.p1[0], 22, dt);
+            p1.y = damp(p1.y, snap.p1[1], 24, dt);
+            p1.z = damp(p1.z + p1.vz * dt * 0.45, snap.p1[2], 22, dt);
+            p2.x = damp(p2.x + p2.vx * dt * 0.45, snap.p2[0], 22, dt);
+            p2.y = damp(p2.y, snap.p2[1], 24, dt);
+            p2.z = damp(p2.z + p2.vz * dt * 0.45, snap.p2[2], 22, dt);
+            if (state.phase === 'rally') {
+              shuttle.x = damp(shuttle.x + shuttle.vx * dt * 0.65, snap.sh[0], 26, dt);
+              shuttle.y = damp(shuttle.y + shuttle.vy * dt * 0.65, snap.sh[1], 26, dt);
+              shuttle.z = damp(shuttle.z + shuttle.vz * dt * 0.65, snap.sh[2], 26, dt);
+              const lastTrG = state.shuttleTrail[state.shuttleTrail.length - 1];
+              if (!lastTrG || Math.hypot(shuttle.x - lastTrG.x, shuttle.y - lastTrG.y, shuttle.z - lastTrG.z) > 0.045) {
+                state.shuttleTrail.push({ x: shuttle.x, y: shuttle.y, z: shuttle.z });
+                if (state.shuttleTrail.length > TRAIL_MAX) state.shuttleTrail.shift();
+              }
+            } else {
+              shuttle.x = snap.sh[0]; shuttle.y = snap.sh[1]; shuttle.z = snap.sh[2];
+            }
+          }
+          // Advance stridePhase & swingTimer on Guest so BOTH characters run & swing identically to Host!
+          [p1, p2].forEach((pl) => {
+            if (pl.swingTimer > 0) pl.swingTimer = Math.max(0, pl.swingTimer - dt);
+            const spdG = Math.hypot(pl.vx, pl.vz);
+            if (pl.onGround && spdG > 0.25) pl.stridePhase += spdG * dt * 2.15;
+          });
+          // Render identical yellow landing ring & shuttle floor shadow on Guest!
+          if (state.phase === 'rally') {
+            const predG = predictShuttleLanding();
+            landingRing.visible = true; landingRing.position.set(predG.x, 0.02, predG.z);
+            const predInG = Math.abs(predG.x) <= COURT_HALF_X + LINE_TOL && Math.abs(predG.z) <= COURT_HALF_Z + LINE_TOL;
+            landingRing.material.color.setHex(predInG ? 0xfacc15 : 0xf43f5e);
+            const hScaleG = Math.max(0.45, Math.min(1.25, 1.15 - shuttle.y * 0.11));
+            shuttleFloorShadow.visible = true;
+            shuttleFloorShadow.position.set(shuttle.x, 0.014, shuttle.z);
+            shuttleFloorShadow.scale.setScalar(hScaleG);
+            shuttleFloorShadow.material.opacity = Math.max(0.14, 0.42 - shuttle.y * 0.05);
+            serveBoxMesh.visible = (state.rallyCount === 1);
+            serveTargetDot.visible = false;
+          } else {
+            landingRing.visible = false; shuttleFloorShadow.visible = false;
+            serveBoxMesh.visible = (state.phase === 'serve');
+            if (state.phase === 'serve' && state.server === 2) {
+              const { ix, iy } = getGuestInputVec();
+              const srvScore = state.p2Score;
+              const diagSign = (srvScore % 2 === 0) ? -1 : 1; // 2P even -> right-to-right (-X on +Z receiver half)
+              const activeAim = Math.hypot(ix, iy) > 0.12;
+              const isLongG = iy < -0.25;
+              const boxCenterX = diagSign * (COURT_HALF_X * 0.5);
+              const aimWorldX = Math.max(-COURT_HALF_X + 0.18, Math.min(COURT_HALF_X - 0.18, boxCenterX + (-ix) * 1.12));
+              const aimWorldZ = isLongG ? 5.85 : 2.38;
+              serveTargetDot.visible = true;
+              serveTargetDot.position.set(aimWorldX, 0.024, aimWorldZ);
+              serveTargetDot.material.color.setHex(activeAim ? (isLongG ? 0x38bdf8 : 0xfacc15) : 0x94a3b8);
+              const modeEl = document.getElementById('serveModeHint');
+              if (modeEl) modeEl.textContent = activeAim ? (isLongG ? '롱 서브' : '숏 서브') : '조준 후 서브!';
+            } else {
+              serveTargetDot.visible = false;
             }
           }
         }
@@ -5322,6 +5635,7 @@
         }
 
         const camSide = (state.mode === 'p2p' && state.p2pRole === 'guest') ? -1 : 1;
+        mainLight.position.z = camSide * 5.5;
         const myPlayer = camSide === 1 ? p1 : p2;
         state.camX = damp(state.camX, myPlayer.x * 0.42 + shuttle.x * 0.14, 5.5, rawDt);
         // Smoothly pull camera back when player retreats deep to near baseline so back out-line is ALWAYS visible!
@@ -5427,6 +5741,7 @@
       setTimeout(() => nickModalInput?.focus(), 120);
     }
     if (urlRoom && /^\d{4}$/.test(urlRoom)) {
+      try { window.history.replaceState({}, '', window.location.pathname); } catch (_) {}
       state.mode = 'p2p';
       showLobbyScreen('p2p');
       const ji = document.getElementById('joinCodeInput');
