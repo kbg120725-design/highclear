@@ -34,6 +34,8 @@
       letter-spacing: -0.01em;
       margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden; touch-action: none;
     }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     .brawl-title {
       font-family: 'Black Han Sans', 'Noto Sans KR', sans-serif;
       font-weight: 400;
@@ -340,12 +342,16 @@
               </div>
             </button>
             <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btnOpenMissions" type="button" class="relative arcade-btn -skew-x-6 px-2.5 py-2 rounded-xl bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1">
+                <span class="skew-x-6">📋 미션</span>
+                <span id="missionBadgeDot" class="hidden absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 border border-white animate-pulse"></span>
+              </button>
               <button id="btnOpenShop" type="button" class="arcade-btn -skew-x-6 px-2.5 py-1.5 rounded-xl bg-amber-300 text-slate-950 text-xs font-black flex items-center gap-1.5">
                 <span class="skew-x-6">🛍️ 상점</span>
                 <span id="homeCoinsText" class="skew-x-6 px-1.5 py-0.5 rounded-md bg-slate-950/90 text-amber-300 text-[10px] font-black leading-none">0 P</span>
               </button>
-              <button id="btnOpenSettings" type="button" class="arcade-btn -skew-x-6 px-3 py-2 rounded-xl bg-sky-400 text-slate-950 text-xs font-black flex items-center gap-1">
-                <span class="skew-x-6">⚙</span><span class="skew-x-6">설정</span>
+              <button id="btnOpenSettings" type="button" class="arcade-btn -skew-x-6 px-2.5 py-2 rounded-xl bg-sky-400 text-slate-950 text-xs font-black flex items-center gap-1">
+                <span class="skew-x-6">⚙</span><span class="skew-x-6 hidden sm:inline">설정</span>
               </button>
             </div>
           </div>
@@ -483,29 +489,49 @@
       </div>
 
       <!-- CUSTOMIZATION SHOP & LOCKER SHEET (Outfits / Shoes / Rackets / Accessories!) -->
-      <div id="shopSheet" class="hidden glass w-full max-w-md rounded-3xl p-4 sm:p-5 shadow-2xl my-auto space-y-3 max-h-[88dvh] overflow-y-auto">
+      <!-- DAILY MISSIONS SHEET (#missionSheet) -->
+      <div id="missionSheet" class="hidden glass w-full max-w-md rounded-3xl p-4 sm:p-5 shadow-2xl my-auto space-y-3 max-h-[86dvh] overflow-y-auto">
         <div class="flex items-center justify-between gap-2">
           <div>
-            <h2 class="brawl-title text-xl text-amber-300 leading-none">🛍️ 커스텀 상점</h2>
-            <p class="text-[11px] text-slate-300 mt-1">구매 후 장착하면 3D 캐릭터에 즉시 반영됩니다</p>
+            <h2 class="brawl-title text-xl text-emerald-300 leading-none">📋 일일 미션</h2>
+            <p class="text-[11px] text-slate-300 mt-1">매일 초기화! 미션을 깨고 상점 포인트를 받으세요</p>
           </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <span id="shopCoinsBadge" class="brawl-pill -skew-x-6 px-2.5 py-1 rounded-lg bg-amber-300 text-slate-950 text-xs font-black">🪙 0 P</span>
-            <button id="btnCloseShop" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200">← 홈</button>
+          <button id="btnCloseMissions" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 shrink-0">← 홈</button>
+        </div>
+        <div id="missionList" class="space-y-2"></div>
+      </div>
+
+      <!-- CUSTOM PRO SHOP DRAWER (Bottom-Docked for Live 360° 3D Character Try-On Preview Above!) -->
+      <div id="shopSheet" class="hidden w-full max-w-md mt-auto flex flex-col gap-2">
+        <!-- Floating Live 3D Preview Status Bar above the Drawer -->
+        <div class="flex items-center justify-between gap-2 px-1">
+          <div id="shopPreviewPill" class="px-3 py-1 rounded-full bg-slate-950/85 border border-cyan-400/60 text-[11px] font-black text-cyan-200 shadow-lg truncate">✨ 카드를 누르면 3D 캐릭터에 미리 입어볼 수 있어요!</div>
+          <button id="btnShopResetPreview" type="button" class="hidden shrink-0 px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-600 text-[10px] font-black text-slate-200 hover:border-amber-400">↺ 원래대로</button>
+        </div>
+        <div class="glass rounded-3xl p-3.5 sm:p-4 shadow-2xl border border-amber-400/30 space-y-2.5 max-h-[54dvh] flex flex-col">
+          <div class="flex items-center justify-between gap-2 shrink-0">
+            <div class="min-w-0">
+              <h2 class="brawl-title text-lg sm:text-xl text-amber-300 leading-none">🛍️ 커스텀 상점</h2>
+              <p class="text-[10px] text-slate-300 mt-0.5 truncate">미보유 장비도 터치해 3D로 미리 착용해 보세요</p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span id="shopCoinsBadge" class="brawl-pill -skew-x-6 px-2.5 py-1 rounded-lg bg-amber-300 text-slate-950 text-xs font-black">🪙 0 P</span>
+              <button id="btnCloseShop" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200">← 홈</button>
+            </div>
           </div>
+          <!-- Perfectly Aligned Single-Row Horizontal Scrollable Gear Tabs -->
+          <div class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 pb-0.5 shrink-0">
+            <button type="button" data-shop-tab="outfit" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-amber-400 text-slate-950 border-amber-300">👕 유니폼</button>
+            <button type="button" data-shop-tab="shoe" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">👟 신발</button>
+            <button type="button" data-shop-tab="racket" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🏸 라켓</button>
+            <button type="button" data-shop-tab="acc" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🎀 헤어밴드</button>
+            <button type="button" data-shop-tab="sleeve" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">💪 암 슬리브</button>
+            <button type="button" data-shop-tab="legsleeve" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🦵 레그 슬리브</button>
+            <button type="button" data-shop-tab="wrist" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🩹 손목 보호대</button>
+          </div>
+          <div id="shopItemGrid" class="grid grid-cols-2 gap-2 overflow-y-auto pr-0.5 flex-1 min-h-0"></div>
+          <button id="btnShopToEquip" type="button" class="shrink-0 w-full py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-black">🎒 내 장비창(상태창) 보기</button>
         </div>
-        <!-- 7 Pro Badminton Gear Tabs -->
-        <div class="flex flex-wrap gap-1.5">
-          <button type="button" data-shop-tab="outfit" class="shop-tab-btn flex-1 min-w-[22%] py-1.5 px-1.5 rounded-xl text-[11px] font-black border bg-amber-400 text-slate-950 border-amber-300">👕 유니폼</button>
-          <button type="button" data-shop-tab="shoe" class="shop-tab-btn flex-1 min-w-[22%] py-1.5 px-1.5 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">👟 신발</button>
-          <button type="button" data-shop-tab="racket" class="shop-tab-btn flex-1 min-w-[22%] py-1.5 px-1.5 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🏸 라켓</button>
-          <button type="button" data-shop-tab="acc" class="shop-tab-btn flex-1 min-w-[22%] py-1.5 px-1.5 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🎀 헤어밴드</button>
-          <button type="button" data-shop-tab="sleeve" class="shop-tab-btn flex-1 min-w-[28%] py-1.5 px-1.5 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">💪 암 슬리브</button>
-          <button type="button" data-shop-tab="legsleeve" class="shop-tab-btn flex-1 min-w-[28%] py-1.5 px-1.5 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🦵 레그 슬리브</button>
-          <button type="button" data-shop-tab="wrist" class="shop-tab-btn flex-1 min-w-[28%] py-1.5 px-1.5 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🩹 손목 보호대</button>
-        </div>
-        <div id="shopItemGrid" class="grid grid-cols-2 gap-2"></div>
-        <button id="btnShopToEquip" type="button" class="brawl-pill w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-black">🎒 내 장비창(상태창) 보기</button>
       </div>
 
       <!-- DIABLO-STYLE CHARACTER EQUIPMENT & STATUS SHEET (#equipSheet) -->
@@ -690,6 +716,18 @@
           <div class="grid grid-cols-2 gap-1.5 w-44">
             <button id="btnGfxHigh" type="button" class="py-1.5 rounded-lg text-[11px] font-black border bg-emerald-500/25 border-emerald-400 text-emerald-200">고화질</button>
             <button id="btnGfxEco" type="button" class="py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300">절전 60fps</button>
+          </div>
+        </div>
+
+        <!-- Mobile Haptic Feedback Toggle (ON / OFF) -->
+        <div class="bg-slate-900/75 border border-slate-800 rounded-2xl p-2.5 flex items-center justify-between gap-2">
+          <div class="text-[11px] font-black text-amber-300">
+            📳 햅틱 진동
+            <div class="text-[9px] text-slate-400 font-normal">타격·스매시 모바일 진동 반응</div>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 w-44">
+            <button id="btnHapticOn" type="button" class="py-1.5 rounded-lg text-[11px] font-black border bg-amber-500/25 border-amber-400 text-amber-200">켜기</button>
+            <button id="btnHapticOff" type="button" class="py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300">끄기</button>
           </div>
         </div>
 
@@ -933,6 +971,23 @@
         src.connect(g);
         this.route(g, (shotType === 'jumpSmash' || shotType === 'smash') ? 1.35 : (shotType === 'hairpin' ? 0.5 : 0.95));
         src.start(t);
+
+        // Pro 28-lb High-Tension String Metallic "PPANG!" Harmonic Snap on Smashes / Drives / Perfect Hits
+        if (grade !== 'bad' && (shotType === 'jumpSmash' || shotType === 'smash' || shotType === 'drive' || grade === 'perfect')) {
+          const isHeavy = shotType === 'jumpSmash' || shotType === 'smash';
+          const ping = ctx.createOscillator();
+          ping.type = 'triangle';
+          ping.frequency.setValueAtTime(isHeavy ? 1580 : 1280, t);
+          ping.frequency.exponentialRampToValueAtTime(isHeavy ? 460 : 520, t + 0.055);
+          const pg = ctx.createGain();
+          pg.gain.setValueAtTime(0.001, t);
+          pg.gain.linearRampToValueAtTime(isHeavy ? 0.28 : 0.14, t + 0.004);
+          pg.gain.exponentialRampToValueAtTime(0.0008, t + 0.068);
+          ping.connect(pg);
+          this.route(pg, isHeavy ? 1.1 : 0.65);
+          ping.start(t);
+          ping.stop(t + 0.072);
+        }
 
         if (grade !== 'bad' && shotType !== 'hairpin') {
           const isP = shotType === 'jumpSmash' || shotType === 'smash' || shotType === 'drive';
@@ -2690,7 +2745,14 @@
     // ============================================================
     // 5. GAME STATE & DIRECTIONAL BIOMECHANICS ANIMATION
     // ============================================================
+    function triggerHaptic(pattern) {
+      if (typeof userProfile !== 'undefined' && userProfile.hapticEnabled === false) return;
+      try { if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate(pattern); } catch (_) {}
+    }
+
     const state = {
+      lobbyView: 'home',
+      shopSpinAngle: 0,
       mode: 'ai', aiDiff: 'normal', winPoints: 11,
       phase: 'menu', paused: false, server: 1,
       p1Score: 0, p2Score: 0, p1Sets: 0, p2Sets: 0,
@@ -3624,8 +3686,9 @@
     function triggerJump(p) {
       if (state.phase !== 'rally') return; // BWF Official Rule: NO jumping during serve!
       if (!p.onGround) { p.jumpBuffer = 0.16; return; }
-      if (p.stamina < 5) return;
-      p.vy = 6.85; p.onGround = false; p.jumpBuffer = 0; p.jumpStretch = 1.0; p.stamina = Math.max(0, p.stamina - 6);
+      if (p.stamina < 8) return;
+      const fatigueJump = p.stamina < 25 ? 0.88 : 1.0;
+      p.vy = 6.85 * fatigueJump; p.onGround = false; p.jumpBuffer = 0; p.jumpStretch = 1.0; p.stamina = Math.max(0, p.stamina - 14);
       audio.playShoeSqueak(0.62);
       spawnDustPuff(p.x, p.z, 4);
     }
@@ -4002,7 +4065,19 @@
 
       // Apply subtle joystick up/down depth control clamped cleanly inside court bounds
       const finalTargetZ = Math.sign(targetZ) * Math.max(0.82, Math.min(6.42, Math.abs(targetZ) + aimDepthBias));
-      const rkFlightAdj = shuttle.isSmash ? (1 / rkPwr) : (shotType === 'drive' ? (1 / rkSpd) : 1.0);
+      if (shuttle.isSmash) {
+        p.stamina = Math.max(0, p.stamina - (!p.onGround ? 15 : 10));
+      }
+      const fatigueShotAdj = (shuttle.isSmash && p.stamina < 22) ? 1.11 : 1.0;
+      const rkFlightAdj = (shuttle.isSmash ? (1 / rkPwr) : (shotType === 'drive' ? (1 / rkSpd) : 1.0)) * fatigueShotAdj;
+      const isLocalHitter = (state.mode === 'p2p' && state.p2pRole === 'guest') ? (p.id === 2) : (p.id === 1);
+      if (isLocalHitter) {
+        triggerHaptic(shuttle.isSmash ? (!p.onGround ? [20, 26, 36] : 26) : 12);
+        if (typeof trackDailyMission === 'function') {
+          if (shuttle.isSmash) trackDailyMission('smash', 1);
+          if (shuttle.hitGrade === 'perfect') trackDailyMission('perfect', 1);
+        }
+      }
       let aiPaceAdj = 1.0;
       if (state.mode === 'ai' && p.id === 2) {
         if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
@@ -4362,7 +4437,9 @@
       p.x = Math.max(-PLAYER_MAX_X, Math.min(PLAYER_MAX_X, p.x));
       if (p.id === 1) p.z = Math.max(PLAYER_MIN_Z, Math.min(PLAYER_MAX_Z, p.z));
       else p.z = Math.max(-PLAYER_MAX_Z, Math.min(-PLAYER_MIN_Z, p.z));
-      p.stamina = Math.min(100, p.stamina + 18 * dt);
+      const isSprinting = Math.hypot(p.vx, p.vz) > 4.2 && state.phase === 'rally';
+      const stamDelta = state.phase === 'rally' ? (isSprinting ? -4.5 : 15.0) : 26.0;
+      p.stamina = Math.max(0, Math.min(100, p.stamina + stamDelta * dt));
     }
 
     function awardPoint(winnerId, reasonText, allowChallenge = false) {
@@ -5541,6 +5618,8 @@
       ownedLegSleeves: ['none'], equippedLegSleeve: 'none',
       ownedWrists: ['default'], equippedWrist: 'default',
       boardBannerText: '',
+      dailyMissions: null,
+      hapticEnabled: true,
     };
 
     const STORY_STAGES = [
@@ -5918,8 +5997,8 @@
       if (coinsEl) coinsEl.textContent = `🪙 ${userProfile.coins || 0} P`;
       document.querySelectorAll('.shop-tab-btn').forEach((b) => {
         b.className = b.dataset.shopTab === activeShopTab
-          ? 'shop-tab-btn py-1.5 rounded-xl text-xs font-black border bg-amber-400 text-slate-950 border-amber-300'
-          : 'shop-tab-btn py-1.5 rounded-xl text-xs font-black border bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700';
+          ? 'shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-amber-400 text-slate-950 border-amber-300'
+          : 'shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700';
       });
       const grid = document.getElementById('shopItemGrid');
       if (!grid) return;
@@ -5953,10 +6032,19 @@
         const isOwned = item.price === 0 || owned.includes(item.id);
         const isEq = equipped === item.id;
         const canBuy = (userProfile.coins || 0) >= item.price;
+        const isPreviewing = shopPreviewState && shopPreviewState.tab === activeShopTab && shopPreviewState.item.id === item.id;
         const card = document.createElement('div');
-        card.className = isEq
-          ? 'rounded-2xl p-2.5 bg-amber-500/15 border-2 border-amber-400 flex flex-col items-center gap-1.5 text-center'
-          : 'rounded-2xl p-2.5 bg-slate-900/90 border border-slate-700 flex flex-col items-center gap-1.5 text-center';
+        card.className = isPreviewing
+          ? 'cursor-pointer rounded-2xl p-2.5 bg-cyan-500/15 border-2 border-cyan-400 flex flex-col items-center justify-between gap-1.5 text-center transition'
+          : (isEq
+            ? 'cursor-pointer rounded-2xl p-2.5 bg-amber-500/15 border-2 border-amber-400 flex flex-col items-center justify-between gap-1.5 text-center transition'
+            : 'cursor-pointer rounded-2xl p-2.5 bg-slate-900/90 border border-slate-700 hover:border-cyan-400/70 flex flex-col items-center justify-between gap-1.5 text-center transition');
+        card.onclick = (ev) => {
+          if (ev.target && ev.target.closest('button')) return;
+          triggerHaptic(10);
+          applyShopPreview(activeShopTab, item);
+          renderShopSheet();
+        };
         const bCol = item.brand === 'YONEX' ? 'bg-sky-500/25 text-sky-300 border-sky-400/50' : (item.brand === 'VICTOR' ? 'bg-emerald-500/25 text-emerald-300 border-emerald-400/50' : (item.brand === 'ENERSKIN' ? 'bg-rose-500/25 text-rose-300 border-rose-400/50' : (item.brand === 'ZAMST' ? 'bg-violet-500/25 text-violet-300 border-violet-400/50' : 'bg-amber-500/25 text-amber-300 border-amber-400/50')));
         card.innerHTML = `
           <div class="w-full flex items-center justify-between">
@@ -6501,6 +6589,7 @@
       if (state.mode !== 'local') {
         if (didWin) {
           userProfile.wins++;
+          trackDailyMission('win', 1);
           userProfile.winStreak++;
           if (userProfile.winStreak > userProfile.bestStreak) userProfile.bestStreak = userProfile.winStreak;
           trophyDelta = 25 + (userProfile.winStreak >= 2 ? 5 : 0) + (state.maxSpeedKmh >= 300 ? 5 : 0);
@@ -6589,18 +6678,144 @@
       showCallout('LOVE ALL, PLAY! (0:0 경기 시작)', 'bg-amber-950/95 border-amber-400 text-amber-200');
     }
 
+    let shopPreviewState = null;
+
+    function getTodayDateKey() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function ensureDailyMissions() {
+      const today = getTodayDateKey();
+      if (!userProfile.dailyMissions || userProfile.dailyMissions.date !== today) {
+        userProfile.dailyMissions = {
+          date: today,
+          list: [
+            { id: 'smash',   title: '🔥 스매시 5회 성공',       target: 5, prog: 0, reward: 80,  claimed: false },
+            { id: 'perfect', title: '⚡ 퍼펙트 타이밍 3회',     target: 3, prog: 0, reward: 100, claimed: false },
+            { id: 'win',     title: '🏆 경기 1승 달성',         target: 1, prog: 0, reward: 150, claimed: false },
+          ],
+        };
+      }
+      return userProfile.dailyMissions;
+    }
+
+    function updateMissionBadgeDot() {
+      const dm = ensureDailyMissions();
+      const hasClaimable = dm.list.some((m) => m.prog >= m.target && !m.claimed);
+      const dot = document.getElementById('missionBadgeDot');
+      if (dot) dot.classList.toggle('hidden', !hasClaimable);
+    }
+
+    function trackDailyMission(id, amount = 1) {
+      if (state.mode === 'practice') return;
+      const dm = ensureDailyMissions();
+      const q = dm.list.find((m) => m.id === id);
+      if (!q || q.claimed) return;
+      const prev = q.prog;
+      q.prog = Math.min(q.target, q.prog + amount);
+      if (q.prog !== prev) {
+        saveProfile();
+        updateMissionBadgeDot();
+      }
+    }
+
+    function renderMissionSheet() {
+      const dm = ensureDailyMissions();
+      const wrap = document.getElementById('missionList');
+      if (!wrap) return;
+      wrap.innerHTML = '';
+      dm.list.forEach((m) => {
+        const done = m.prog >= m.target;
+        const pct = Math.min(100, Math.round((m.prog / m.target) * 100));
+        const row = document.createElement('div');
+        row.className = 'rounded-2xl p-3 bg-slate-900/90 border ' + (done && !m.claimed ? 'border-emerald-400 bg-emerald-500/10' : 'border-slate-700');
+        row.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-black text-white">${m.title}</div>
+              <div class="mt-1.5 flex items-center gap-2">
+                <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+                  <div class="h-full ${done ? 'bg-emerald-400' : 'bg-amber-400'} transition-all" style="width:${pct}%"></div>
+                </div>
+                <span class="text-[10px] font-black text-slate-300 tabular-nums">${m.prog}/${m.target}</span>
+              </div>
+            </div>
+            <button type="button" class="shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-black ${m.claimed ? 'bg-slate-800 text-slate-500' : (done ? 'arcade-btn bg-emerald-400 text-slate-950' : 'bg-slate-800 text-amber-300')}">
+              ${m.claimed ? '✓ 완료' : (done ? `🪙 +${m.reward} P` : `+${m.reward} P`)}
+            </button>
+          </div>`;
+        const btn = row.querySelector('button');
+        btn.onclick = () => {
+          if (m.claimed || !done) return;
+          m.claimed = true;
+          userProfile.coins = (userProfile.coins || 0) + m.reward;
+          triggerHaptic([16, 24, 20]);
+          audio.playScore(true);
+          saveProfile();
+          updateMissionBadgeDot();
+          renderMissionSheet();
+        };
+        wrap.appendChild(row);
+      });
+    }
+
+    function applyShopPreview(tab, item) {
+      shopPreviewState = { tab, item };
+      const gear = getLocalGearSet();
+      if (tab === 'racket') {
+        applyRacketToPlayer(p1, item.id);
+      } else {
+        gear[tab] = item.id;
+        applyGearSetToPlayer(p1, gear);
+      }
+      const pill = document.getElementById('shopPreviewPill');
+      if (pill) pill.textContent = `✨ 3D 미리보기 · ${item.name} (${item.price > 0 ? item.price + ' P' : '무료'})`;
+      document.getElementById('btnShopResetPreview')?.classList.remove('hidden');
+    }
+
+    function clearShopPreview() {
+      shopPreviewState = null;
+      applyRacketToPlayer(p1, selectedRacketId);
+      applyCosmeticsToPlayer(p1);
+      const pill = document.getElementById('shopPreviewPill');
+      if (pill) pill.textContent = '✨ 카드를 누르면 3D 캐릭터에 미리 입어볼 수 있어요!';
+      document.getElementById('btnShopResetPreview')?.classList.add('hidden');
+    }
+
     function showLobbyScreen(view = 'home') {
+      state.lobbyView = view;
       document.getElementById('homeView').classList.toggle('hidden', view !== 'home');
       document.getElementById('p2pSheet').classList.toggle('hidden', view !== 'p2p');
       document.getElementById('settingsSheet').classList.toggle('hidden', view !== 'settings');
       document.getElementById('storySheet').classList.toggle('hidden', view !== 'story');
       document.getElementById('shopSheet').classList.toggle('hidden', view !== 'shop');
       document.getElementById('equipSheet').classList.toggle('hidden', view !== 'equip');
+      document.getElementById('missionSheet')?.classList.toggle('hidden', view !== 'missions');
+      // Keep top half crystal-clear for 3D character showroom when Shop is open!
+      const mm = document.getElementById('menuModal');
+      if (mm) {
+        if (view === 'shop') {
+          mm.classList.remove('from-slate-950/60', 'via-slate-950/15', 'to-slate-950/80');
+          mm.classList.add('from-slate-950/20', 'via-transparent', 'to-slate-950/85');
+        } else {
+          mm.classList.remove('from-slate-950/20', 'via-transparent', 'to-slate-950/85');
+          mm.classList.add('from-slate-950/60', 'via-slate-950/15', 'to-slate-950/80');
+        }
+      }
+      if (view !== 'shop') {
+        clearShopPreview();
+        p1.root.rotation.y = 0;
+      } else {
+        state.shopSpinAngle = 0;
+        renderShopSheet();
+      }
       if (view === 'p2p') populateP2PLoadoutSelectors();
       if (view === 'story') renderStorySheet();
-      if (view === 'shop') renderShopSheet();
       if (view === 'equip') renderEquipSheet();
+      if (view === 'missions') renderMissionSheet();
       if (view === 'home') { applyRacketToPlayer(p1, selectedRacketId); applyCosmeticsToPlayer(p1); }
+      updateMissionBadgeDot();
       updateHomeSummary();
     }
 
@@ -6617,6 +6832,9 @@
     document.getElementById('btnPlayLocal').onclick = () => { audio.ensure(); state.storyStageIdx = null; state.storyRivalName = ''; state.storySpeedMul = null; startMatch('local'); };
     document.getElementById('btnOpenStory').onclick = () => { audio.ensure(); showLobbyScreen('story'); };
     document.getElementById('btnCloseStory').onclick = () => showLobbyScreen('home');
+    document.getElementById('btnOpenMissions')?.addEventListener('click', () => { audio.ensure(); showLobbyScreen('missions'); });
+    document.getElementById('btnCloseMissions')?.addEventListener('click', () => showLobbyScreen('home'));
+    document.getElementById('btnShopResetPreview')?.addEventListener('click', () => { clearShopPreview(); renderShopSheet(); });
     document.getElementById('btnOpenShop').onclick = () => { audio.ensure(); showLobbyScreen('shop'); };
     document.getElementById('btnCloseShop').onclick = () => showLobbyScreen('home');
     document.querySelectorAll('.shop-tab-btn').forEach((b) => {
@@ -7220,6 +7438,16 @@
           camera.position.y = damp(camera.position.y, 1.35, 4.5, rawDt);
           camera.position.z = damp(camera.position.z, zoomZ, 4.5, rawDt);
           camera.lookAt(tx, 0.06, tz);
+        } else if (state.phase === 'menu' && state.lobbyView === 'shop') {
+          // Live 360° 3D Character Try-On Showroom Camera (character stands crisply in upper half above shop drawer!)
+          state.shopSpinAngle = (state.shopSpinAngle || 0) + rawDt * 0.65;
+          p1.root.rotation.y = state.shopSpinAngle;
+          const isPortrait = window.innerWidth < window.innerHeight;
+          const dist = isPortrait ? 3.25 : 2.85;
+          camera.position.x = damp(camera.position.x, p1.x, 7.0, rawDt);
+          camera.position.y = damp(camera.position.y, 1.48, 7.0, rawDt);
+          camera.position.z = damp(camera.position.z, p1.z - dist, 7.0, rawDt);
+          camera.lookAt(p1.x, isPortrait ? 0.50 : 0.62, p1.z);
         } else {
           const isPortrait = window.innerWidth < window.innerHeight;
           if (state.camMode === 'hero') {
@@ -7255,8 +7483,10 @@
         const _tgt = state.winPoints;
         const _isTension = (state.p1Score >= _tgt - 1 || state.p2Score >= _tgt - 1);
         audio.updateAmbience(state.phase, _isTension, rawDt);
-        document.getElementById('p1StaminaBar').style.width = `${Math.round(p1.stamina)}%`;
-        document.getElementById('p2StaminaBar').style.width = `${Math.round(p2.stamina)}%`;
+        const sb1 = document.getElementById('p1StaminaBar');
+        const sb2 = document.getElementById('p2StaminaBar');
+        if (sb1) { sb1.style.width = `${Math.round(p1.stamina)}%`; sb1.style.backgroundColor = p1.stamina < 25 ? '#f43f5e' : (p1.stamina < 50 ? '#f59e0b' : ''); }
+        if (sb2) { sb2.style.width = `${Math.round(p2.stamina)}%`; sb2.style.backgroundColor = p2.stamina < 25 ? '#f43f5e' : (p2.stamina < 50 ? '#f59e0b' : ''); }
       }
 
       if (state.gfxQuality === 'eco') renderer.render(scene, camera);
@@ -7281,6 +7511,7 @@
     applyGraphicsQuality(userProfile.gfxQuality || 'high');
     applyCosmeticsToPlayer(p1);
     refreshProfileUI();
+    updateMissionBadgeDot();
 
     const nickModal = document.getElementById('nicknameModal');
     const nickModalInput = document.getElementById('nickModalInput');
@@ -7310,6 +7541,16 @@
     };
     document.getElementById('btnSaveBoard')?.addEventListener('click', saveBoardBanner);
     boardInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveBoardBanner(); });
+    function syncHapticUI() {
+      const on = userProfile.hapticEnabled !== false;
+      const bOn = document.getElementById('btnHapticOn');
+      const bOff = document.getElementById('btnHapticOff');
+      if (bOn) bOn.className = on ? 'py-1.5 rounded-lg text-[11px] font-black border bg-amber-500/25 border-amber-400 text-amber-200' : 'py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+      if (bOff) bOff.className = !on ? 'py-1.5 rounded-lg text-[11px] font-black border bg-rose-500/25 border-rose-400 text-rose-200' : 'py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+    }
+    syncHapticUI();
+    document.getElementById('btnHapticOn')?.addEventListener('click', () => { userProfile.hapticEnabled = true; saveProfile(); syncHapticUI(); triggerHaptic(18); });
+    document.getElementById('btnHapticOff')?.addEventListener('click', () => { userProfile.hapticEnabled = false; saveProfile(); syncHapticUI(); });
 
     const urlRoom = new URLSearchParams(window.location.search).get('room');
     if (!userProfile.nickname && !urlRoom) {
