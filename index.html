@@ -23,19 +23,21 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Inter:wght@700;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@600;700;900&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
     html, body {
-      font-family: 'Do Hyeon', 'Inter', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+      font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+      font-weight: 700;
       background-color: #060a14;
       color: #f8fafc;
-      letter-spacing: 0.015em;
+      letter-spacing: -0.01em;
       margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden; touch-action: none;
     }
     .brawl-title {
-      font-family: 'Black Han Sans', 'Do Hyeon', sans-serif;
-      letter-spacing: 0.03em;
+      font-family: 'Black Han Sans', 'Noto Sans KR', sans-serif;
+      font-weight: 400;
+      letter-spacing: 0.02em;
     }
     .brawl-card {
       border: 3px solid #020617 !important;
@@ -96,6 +98,22 @@
       border: 3px solid rgba(255, 255, 255, 0.9);
       pointer-events: none; animation: padRipple 0.26s ease-out forwards;
     }
+    @keyframes tutBlinkPulse {
+      0%, 100% {
+        box-shadow: 0 5px 0 #020617, 0 0 0 3px #fde047, 0 0 20px rgba(250, 204, 21, 0.92), inset 0 3px 0 rgba(255,255,255,0.65);
+        border-color: #fde047;
+        transform: scale(1.06);
+      }
+      50% {
+        box-shadow: 0 5px 0 #020617, 0 0 0 6px rgba(250, 204, 21, 0.35), 0 0 32px rgba(250, 204, 21, 0.45), inset 0 3px 0 rgba(255,255,255,0.35);
+        border-color: #ffffff;
+        transform: scale(0.98);
+      }
+    }
+    .tut-blink {
+      animation: tutBlinkPulse 0.82s ease-in-out infinite !important;
+      opacity: 1 !important;
+    }
   </style>
 </head>
 <body class="flex flex-col bg-[#060a14] text-slate-100">
@@ -107,7 +125,7 @@
     <!-- Slim Translucent Broadcast Scoreboard HUD (Maximizes Open Court View!) -->
     <div class="pointer-events-none absolute top-1.5 inset-x-2 sm:top-2.5 sm:inset-x-4 z-10 flex items-start justify-center">
       <!-- Brawl Stars Arcade Scoreboard -->
-      <div class="brawl-card bg-slate-900/95 rounded-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 flex flex-col items-center min-w-[248px] sm:min-w-[355px] -skew-x-3">
+      <div id="mainScoreboard" class="brawl-card bg-slate-900/95 rounded-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 flex flex-col items-center min-w-[248px] sm:min-w-[355px] -skew-x-3">
         <div class="flex items-center gap-1.5 text-[9px] sm:text-[11px] tracking-wider text-amber-300 mb-0.5 skew-x-3">
           <span class="px-1.5 py-0.2 rounded bg-rose-500 border border-slate-950 text-white text-[8px] sm:text-[9px]">LIVE</span>
           <span id="matchMetaHud">1세트 · 11점제</span>
@@ -189,15 +207,38 @@
       <span id="p2pPingText">P2P --ms</span>
     </div>
 
-    <!-- 15-Second Interactive 3-Step Tutorial Overlay -->
-    <div id="tutorialOverlay" class="hidden pointer-events-none fixed inset-x-0 top-[76px] sm:top-[86px] z-20 flex justify-center px-3">
-      <div class="pointer-events-auto glass max-w-sm w-full rounded-2xl border border-amber-400/60 px-4 py-3 shadow-2xl">
-        <div class="flex items-center justify-between gap-2 mb-1.5">
-          <span id="tutStepBadge" class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">STEP 1 / 3</span>
-          <button id="btnSkipTutorial" type="button" class="text-[10px] font-bold text-slate-300 hover:text-white underline">튜토리얼 건너뛰기</button>
+    <!-- Always-Visible High-Readability Top-Ceiling Academy Bar (Crisp Gothic Font, Zero Sky Obstruction!) -->
+    <div id="tutorialOverlay" class="hidden pointer-events-none fixed left-2 right-[54px] sm:right-[215px] top-1.5 sm:top-2.5 z-20 flex flex-col items-start">
+      <div class="pointer-events-auto brawl-card bg-slate-950/92 backdrop-blur-md rounded-2xl px-3 py-2 w-full max-w-lg space-y-1.5">
+        <!-- Row 1: Lesson Badge + Title + Progress + Nav -->
+        <div class="flex items-center justify-between gap-1.5">
+          <div class="flex items-center gap-1.5 min-w-0 flex-1">
+            <span id="tutStepBadge" class="brawl-pill -skew-x-6 px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[11px] shrink-0">L1/6</span>
+            <span id="tutTitleShort" class="text-xs sm:text-sm font-bold text-white truncate">1. 기본 풋워크</span>
+            <span id="tutProgressBadge" class="px-2 py-0.5 rounded-md bg-emerald-500/30 border border-emerald-400 text-emerald-200 text-[11px] font-bold shrink-0">0/3</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button id="btnLessonPrev" type="button" class="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] text-white">◀</button>
+            <button id="btnLessonNext" type="button" class="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] text-white">▶</button>
+            <button id="btnSkipTutorial" type="button" class="px-2 py-0.5 rounded-md bg-rose-600/80 hover:bg-rose-500 text-[11px] text-white">종료</button>
+          </div>
         </div>
-        <div id="tutTitle" class="text-sm font-black text-white">1. 조이스틱 조준 후 서브하기</div>
-        <div id="tutDesc" class="text-[11px] text-sky-100/90 mt-0.5 leading-snug">왼쪽 조이스틱을 움직여 코트 안 노란 원(◎)을 조준한 채 오른쪽 🏸 서브 버튼을 눌러보세요!</div>
+        <!-- Row 2: Always-Visible Crisp Lesson Mission & Coach Tip (High-Contrast Readable Gothic!) -->
+        <div id="tutBodyWrap" class="space-y-0.5">
+          <div id="tutTitle" class="hidden">1. 기본 풋워크</div>
+          <div id="tutDesc" class="text-[12px] sm:text-[13px] font-bold text-white leading-snug">WASD나 조이스틱으로 초록 원 3곳을 밟아보세요!</div>
+          <div id="tutCoachTip" class="text-[11px] sm:text-[12px] font-semibold text-amber-300 leading-snug">💡 타격 후 코트 중앙으로 돌아오는 풋워크가 핵심입니다.</div>
+        </div>
+        <!-- Row 3: Single-Line Machine Course Selector -->
+        <div id="machineDirRow" class="pt-1 border-t border-slate-800 flex items-center gap-1">
+          <button type="button" data-mdir="center" class="mdir-btn flex-1 py-1 rounded-md text-[11px] font-bold border bg-amber-400 text-slate-950 border-amber-300">중앙</button>
+          <button type="button" data-mdir="front" class="mdir-btn flex-1 py-1 rounded-md text-[11px] font-bold border bg-slate-800 text-slate-200 border-slate-600">앞</button>
+          <button type="button" data-mdir="back" class="mdir-btn flex-1 py-1 rounded-md text-[11px] font-bold border bg-slate-800 text-slate-200 border-slate-600">뒤</button>
+          <button type="button" data-mdir="fb" class="mdir-btn flex-1 py-1 rounded-md text-[11px] font-bold border bg-slate-800 text-slate-200 border-slate-600">앞·뒤</button>
+          <button type="button" data-mdir="lr" class="mdir-btn flex-1 py-1 rounded-md text-[11px] font-bold border bg-slate-800 text-slate-200 border-slate-600">좌·우</button>
+          <button type="button" data-mdir="edge" class="mdir-btn flex-1 py-1 rounded-md text-[11px] font-bold border bg-slate-800 text-slate-200 border-slate-600">끝선</button>
+          <button type="button" data-mdir="random" class="mdir-btn flex-1 py-1 rounded-md text-[11px] font-bold border bg-slate-800 text-slate-200 border-slate-600">랜덤</button>
+        </div>
       </div>
     </div>
 
@@ -287,85 +328,91 @@
 
     <!-- Main Game Title / Home Screen (Live 3D Stadium Visible Behind!) -->
     <div id="menuModal" class="fixed inset-0 z-30 bg-gradient-to-b from-slate-950/60 via-slate-950/15 to-slate-950/80 flex flex-col items-center justify-between p-4 sm:p-6 overflow-y-auto">
-      <!-- HOME VIEW (Brawl Stars Street-Arcade Style — Clean Layout!) -->
-      <div id="homeView" class="w-full max-w-md flex-1 flex flex-col justify-between py-2">
-        <!-- Top Utility Strip -->
-        <div class="flex items-center justify-between gap-2">
-          <button id="btnQuickSummary" type="button" class="brawl-pill -skew-x-6 px-3.5 py-1.5 rounded-xl bg-slate-900/95 text-xs text-amber-300 flex items-center gap-1.5 hover:bg-slate-800 transition">
-            <span class="skew-x-6">🏸</span>
-            <span id="homeSummaryText" class="skew-x-6">브소12 · 오른손 · 11점제 · AI 보통</span>
-          </button>
-          <button id="btnOpenSettings" type="button" class="arcade-btn -skew-x-6 px-4 py-1.5 rounded-xl bg-sky-400 text-slate-950 text-xs flex items-center gap-1.5">
-            <span class="skew-x-6">⚙</span><span class="skew-x-6">장비·설정</span>
-          </button>
-        </div>
-
-        <!-- Center Game Title Logo (Brawl Stars Impact Wordmark!) -->
-        <div class="text-center my-auto py-4">
-          <div id="modelBadge" class="inline-flex items-center gap-1.5 -skew-x-6 brawl-pill px-3.5 py-1 rounded-xl bg-amber-300 text-slate-950 text-xs tracking-wider mb-3">
-            <span class="skew-x-6">🏆 BWF 공식 단식 룰 · 1:1 실시간 대전</span>
-          </div>
-          <h1 class="brawl-title stroke-text text-5xl sm:text-6xl text-white leading-none -skew-x-3">
-            하이<span class="text-amber-300">클리어!</span>
-          </h1>
-          <p class="stroke-text text-sm sm:text-base text-sky-100 mt-3">
-            친구와 혹은 AI와 함께 즐기는 1:1 배드민턴
-          </p>
-          <div class="mt-3.5 flex items-center justify-center gap-2 flex-wrap">
-            <button id="btnOpenRecord" type="button" class="brawl-pill -skew-x-6 px-3.5 py-1.5 rounded-xl bg-slate-900/95 text-xs text-amber-300 hover:bg-slate-800 transition flex items-center gap-1.5">
-              <span id="homeRankBadge" class="skew-x-6">🥉 루키</span>
-              <span class="text-slate-500 skew-x-6">·</span>
-              <span id="homeRecordText" class="text-sky-300 skew-x-6">0승 0패 · 최고 0km/h</span>
-            </button>
-            <button id="btnStartTutorial" type="button" class="brawl-pill -skew-x-6 px-3.5 py-1.5 rounded-xl bg-emerald-400 text-slate-950 text-xs hover:bg-emerald-300 transition">
-              <span class="inline-block skew-x-6">📖 15초 조작법</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Bottom Game Mode Action Dock -->
-        <div class="w-full space-y-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-          <!-- 1-Tap Character Selector (Chunky Brawl Cards) -->
-          <div class="brawl-card grid grid-cols-2 gap-2 bg-slate-900/90 rounded-2xl p-1.5">
-            <button id="btnCharMale" type="button" class="py-2 px-3 rounded-xl bg-sky-500/35 border-2 border-sky-400 text-white text-sm flex items-center justify-center gap-2 transition">
-              <span class="text-lg leading-none">👦</span>
-              <div class="text-left leading-tight">
-                <div>민준 (남자)</div>
-                <div class="text-[10px] text-sky-200">KOR 01 · 헤어밴드</div>
+      <!-- HOME VIEW (Clean Asymmetric Brawl Stars Game Lobby — Open Center Court!) -->
+      <div id="homeView" class="w-full max-w-md flex-1 flex flex-col justify-between py-1">
+        <!-- Top Lobby Header: Profile Card + Settings -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <button id="btnOpenRecord" type="button" class="brawl-pill -skew-x-6 min-w-0 px-3 py-1.5 rounded-xl bg-slate-950/90 hover:bg-slate-900 transition text-left">
+              <div class="skew-x-6 leading-tight min-w-0">
+                <div id="homeRankBadge" class="text-xs font-black text-amber-300 truncate">🥉 루키 · 플레이어</div>
+                <div id="homeRecordText" class="text-[11px] font-bold text-sky-300 truncate">🏆 0 · 0승 0패</div>
               </div>
             </button>
-            <button id="btnCharFemale" type="button" class="py-2 px-3 rounded-xl bg-slate-950/60 border-2 border-transparent hover:border-rose-400/60 text-slate-300 text-sm flex items-center justify-center gap-2 transition">
-              <span class="text-lg leading-none">👧</span>
-              <div class="text-left leading-tight">
-                <div>서연 (여자)</div>
-                <div class="text-[10px] text-rose-200/80">ACE 07 · 포니테일</div>
-              </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btnOpenShop" type="button" class="arcade-btn -skew-x-6 px-2.5 py-1.5 rounded-xl bg-amber-300 text-slate-950 text-xs font-black flex items-center gap-1.5">
+                <span class="skew-x-6">🛍️ 상점</span>
+                <span id="homeCoinsText" class="skew-x-6 px-1.5 py-0.5 rounded-md bg-slate-950/90 text-amber-300 text-[10px] font-black leading-none">0 P</span>
+              </button>
+              <button id="btnOpenSettings" type="button" class="arcade-btn -skew-x-6 px-3 py-2 rounded-xl bg-sky-400 text-slate-950 text-xs font-black flex items-center gap-1">
+                <span class="skew-x-6">⚙</span><span class="skew-x-6">설정</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Crisp Upper Title Lockup (Leaves Center 3D Court Wide Open!) -->
+          <div class="text-center pt-1">
+            <div id="modelBadge" class="inline-flex items-center gap-1.5 -skew-x-6 brawl-pill px-3 py-0.5 rounded-lg bg-amber-300 text-slate-950 text-[11px] font-black tracking-wide mb-1.5">
+              <span class="skew-x-6">🏆 BWF 1:1 단식 배드민턴</span>
+            </div>
+            <h1 class="brawl-title stroke-text text-5xl sm:text-6xl text-white leading-none -skew-x-3">
+              하이<span class="text-amber-300">클리어!</span>
+            </h1>
+            <p class="stroke-text text-xs sm:text-sm font-bold text-sky-100 mt-1.5">
+              친구와 혹은 AI와 함께 즐기는 1:1 배드민턴
+            </p>
+          </div>
+        </div>
+
+        <!-- Wide Open Center 3D Court View -->
+        <div class="flex-1 min-h-[72px] pointer-events-none"></div>
+
+        <!-- Compact Asymmetric Bottom Game Dock -->
+        <div class="w-full space-y-2 pb-[max(0.4rem,env(safe-area-inset-bottom))]">
+          <!-- Row 1: Compact 1-Line Character Toggle + Active Gear Pill -->
+          <div class="flex items-center gap-1.5">
+            <div class="brawl-pill bg-slate-950/90 rounded-xl p-1 flex items-center gap-0.5 shrink-0">
+              <button id="btnCharMale" type="button" data-char="minjun" class="char-pick-btn px-2 py-1 rounded-lg bg-sky-500/35 border border-sky-400 text-white text-[11px] font-black transition">👦민준</button>
+              <button id="btnCharFemale" type="button" data-char="seoyeon" class="char-pick-btn px-2 py-1 rounded-lg bg-transparent border border-transparent text-slate-300 text-[11px] font-black transition">👧서연</button>
+              <button id="btnCharTaeo" type="button" data-char="taeo" class="char-pick-btn px-2 py-1 rounded-lg bg-transparent border border-transparent text-slate-300 text-[11px] font-black transition">🧑태오</button>
+              <button id="btnCharJia" type="button" data-char="jia" class="char-pick-btn px-2 py-1 rounded-lg bg-transparent border border-transparent text-slate-300 text-[11px] font-black transition">👩지아</button>
+            </div>
+            <button id="btnQuickSummary" type="button" class="brawl-pill flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-slate-950/90 hover:bg-slate-900 flex items-center justify-between gap-1 text-[11px] font-bold text-slate-200 transition">
+              <span class="flex items-center gap-1 min-w-0 truncate"><span class="text-amber-300">🏸</span><span id="homeSummaryText" class="truncate">브소12 · 11점 · 보통</span></span>
+              <span class="text-[10px] font-black text-amber-300 shrink-0">🎒 장비창</span>
             </button>
           </div>
 
-          <!-- Primary Hero Play Button (Brawl Stars Signature Yellow-Orange Skew!) -->
-          <button id="btnPlayAi" type="button" class="arcade-btn -skew-x-3 w-full py-4 rounded-2xl bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-slate-950 text-xl sm:text-2xl tracking-wide flex items-center justify-center gap-2">
-            <span class="skew-x-3">🏸</span>
-            <span class="brawl-title skew-x-3">AI 빠른 대전 시작!</span>
-          </button>
-
-          <!-- Secondary Prominent Mode Buttons -->
-          <div class="grid grid-cols-2 gap-2.5">
-            <button id="btnOpenP2p" type="button" class="arcade-btn -skew-x-3 py-3.5 px-3 rounded-2xl bg-gradient-to-b from-sky-300 to-sky-500 text-slate-950 text-base flex flex-col items-center justify-center gap-0.5">
-              <span class="skew-x-3 leading-none">📡 방 만들기 / 참가</span>
-              <span class="skew-x-3 text-[11px] text-slate-900/85">친구와 4자리 코드 1:1</span>
+          <!-- Row 2: 2x2 Brawl Stars Mode Grid (Story Tour + AI Match + Friend 1:1 + Practice) -->
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnOpenStory" type="button" class="arcade-btn -skew-x-3 py-3 px-2.5 rounded-2xl bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-slate-950 flex flex-col items-center justify-center leading-tight">
+              <span class="brawl-title skew-x-3 text-xl sm:text-2xl leading-none">🏆 스토리 투어</span>
+              <span class="skew-x-3 text-[10px] font-black text-slate-900/85 mt-0.5">8대 대회 · 포인트 획득</span>
             </button>
-            <button id="btnPlayLocal" type="button" class="arcade-btn -skew-x-3 py-3.5 px-3 rounded-2xl bg-gradient-to-b from-emerald-300 to-emerald-500 text-slate-950 text-base flex flex-col items-center justify-center gap-0.5">
-              <span class="skew-x-3 leading-none">👥 PC 2인 대전</span>
-              <span class="skew-x-3 text-[11px] text-slate-900/85">한 화면 키보드 대결</span>
+            <button id="btnPlayAi" type="button" class="arcade-btn -skew-x-3 py-3 px-2.5 rounded-2xl bg-gradient-to-b from-rose-400 to-rose-600 text-white flex flex-col items-center justify-center leading-tight">
+              <span class="brawl-title stroke-text skew-x-3 text-xl sm:text-2xl leading-none">🏸 AI 빠른 대전</span>
+              <span class="skew-x-3 text-[10px] font-bold text-rose-100 mt-0.5">자유 랭크 · 트로피전</span>
+            </button>
+            <button id="btnOpenP2p" type="button" class="arcade-btn -skew-x-3 py-2.5 px-2 rounded-2xl bg-gradient-to-b from-sky-300 to-sky-500 text-slate-950 flex flex-col items-center justify-center leading-tight">
+              <span class="skew-x-3 text-sm font-black">📡 친구 1:1 대전</span>
+              <span class="skew-x-3 text-[10px] font-bold text-slate-900/80">초대 링크 · 4자리 코드</span>
+            </button>
+            <button id="btnStartTutorial" type="button" class="arcade-btn -skew-x-3 py-2.5 px-2 rounded-2xl bg-gradient-to-b from-emerald-300 to-emerald-500 text-slate-950 flex flex-col items-center justify-center leading-tight">
+              <span class="skew-x-3 text-sm font-black">🤖 레슨·연습 모드</span>
+              <span class="skew-x-3 text-[10px] font-bold text-slate-900/80">피딩 머신 7단계 훈련</span>
             </button>
           </div>
 
-          <!-- Creator Credit & Feedback Footer -->
-          <div class="pt-1 text-center text-[11px] text-slate-300/90 flex items-center justify-center gap-2 flex-wrap">
-            <span class="stroke-text text-amber-300">게임 제작자 -김체육-</span>
-            <span class="text-slate-500">·</span>
-            <a href="mailto:kbg120725@gmail.com" class="stroke-text text-sky-300 hover:text-amber-300 underline decoration-sky-400/50 underline-offset-2 transition">kbg120725@gmail.com</a>
+          <!-- Row 3: Slim Bottom Utility & Creator Strip -->
+          <div class="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
+            <button id="btnPlayLocal" type="button" class="brawl-pill px-2.5 py-1 rounded-lg bg-slate-900/92 hover:bg-slate-800 text-slate-200 font-bold shrink-0 transition">
+              👥 PC 2인 대전
+            </button>
+            <div class="text-right leading-tight truncate">
+              <span class="stroke-text font-bold text-amber-300">제작 -김체육-</span>
+              <span class="text-slate-500 mx-1">·</span>
+              <a href="mailto:kbg120725@gmail.com" class="stroke-text font-bold text-sky-300 hover:text-amber-300 underline decoration-sky-400/50 underline-offset-2">kbg120725@gmail.com</a>
+            </div>
           </div>
         </div>
       </div>
@@ -378,6 +425,24 @@
             <p class="text-[11px] text-slate-400">각자 내 선수 등 뒤 시점으로 실시간 대결합니다</p>
           </div>
           <button id="btnCloseP2p" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200">← 홈으로</button>
+        </div>
+
+        <!-- Free-Pick Pro Gear Selector for Friend 1:1 Matches (All Rackets & Outfits Unlocked!) -->
+        <div class="bg-slate-900/85 border border-amber-400/40 rounded-2xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-black text-amber-300">🏸 친구 대전 자유 장비 선택</span>
+            <span class="text-[10px] font-bold text-emerald-300">전 장비 무료 개방 · 공정 스탯</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="p2pRacketSelect" class="block text-[10px] text-slate-400 mb-1">라켓 (헤드헤비/이븐/라이트)</label>
+              <select id="p2pRacketSelect" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-amber-400"></select>
+            </div>
+            <div>
+              <label for="p2pOutfitSelect" class="block text-[10px] text-slate-400 mb-1">유니폼 디자인</label>
+              <select id="p2pOutfitSelect" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-amber-400"></select>
+            </div>
+          </div>
         </div>
 
         <div class="bg-slate-900/80 border border-sky-500/30 rounded-2xl p-4 space-y-3">
@@ -403,6 +468,150 @@
         </div>
 
         <div id="p2pStatus" class="text-center text-xs font-bold text-amber-200/90">방 만들기 또는 4자리 코드 입력 후 바로 시작됩니다.</div>
+      </div>
+
+      <!-- STORY MODE SHEET (BWF 5 Iconic Tournaments Progression!) -->
+      <div id="storySheet" class="hidden glass w-full max-w-md rounded-3xl p-4 sm:p-5 shadow-2xl my-auto space-y-3 max-h-[88dvh] overflow-y-auto">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="brawl-title text-xl text-amber-300 leading-none">🏆 스토리 투어</h2>
+            <p class="text-[11px] text-slate-300 mt-1">대표 대회를 클리어하고 포인트(P)를 모아 캐릭터를 꾸며보세요!</p>
+          </div>
+          <button id="btnCloseStory" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 shrink-0">← 홈</button>
+        </div>
+        <div id="storyStageList" class="space-y-2"></div>
+      </div>
+
+      <!-- CUSTOMIZATION SHOP & LOCKER SHEET (Outfits / Shoes / Rackets / Accessories!) -->
+      <div id="shopSheet" class="hidden glass w-full max-w-md rounded-3xl p-4 sm:p-5 shadow-2xl my-auto space-y-3 max-h-[88dvh] overflow-y-auto">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="brawl-title text-xl text-amber-300 leading-none">🛍️ 커스텀 상점</h2>
+            <p class="text-[11px] text-slate-300 mt-1">구매 후 장착하면 3D 캐릭터에 즉시 반영됩니다</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span id="shopCoinsBadge" class="brawl-pill -skew-x-6 px-2.5 py-1 rounded-lg bg-amber-300 text-slate-950 text-xs font-black">🪙 0 P</span>
+            <button id="btnCloseShop" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200">← 홈</button>
+          </div>
+        </div>
+        <!-- 7 Pro Badminton Gear Tabs -->
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" data-shop-tab="outfit" class="shop-tab-btn flex-1 min-w-[22%] py-1.5 px-1.5 rounded-xl text-[11px] font-black border bg-amber-400 text-slate-950 border-amber-300">👕 유니폼</button>
+          <button type="button" data-shop-tab="shoe" class="shop-tab-btn flex-1 min-w-[22%] py-1.5 px-1.5 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">👟 신발</button>
+          <button type="button" data-shop-tab="racket" class="shop-tab-btn flex-1 min-w-[22%] py-1.5 px-1.5 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🏸 라켓</button>
+          <button type="button" data-shop-tab="acc" class="shop-tab-btn flex-1 min-w-[22%] py-1.5 px-1.5 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🎀 헤어밴드</button>
+          <button type="button" data-shop-tab="sleeve" class="shop-tab-btn flex-1 min-w-[28%] py-1.5 px-1.5 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">💪 암 슬리브</button>
+          <button type="button" data-shop-tab="legsleeve" class="shop-tab-btn flex-1 min-w-[28%] py-1.5 px-1.5 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🦵 레그 슬리브</button>
+          <button type="button" data-shop-tab="wrist" class="shop-tab-btn flex-1 min-w-[28%] py-1.5 px-1.5 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🩹 손목 보호대</button>
+        </div>
+        <div id="shopItemGrid" class="grid grid-cols-2 gap-2"></div>
+        <button id="btnShopToEquip" type="button" class="brawl-pill w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-black">🎒 내 장비창(상태창) 보기</button>
+      </div>
+
+      <!-- DIABLO-STYLE CHARACTER EQUIPMENT & STATUS SHEET (#equipSheet) -->
+      <div id="equipSheet" class="hidden glass w-full max-w-md rounded-3xl p-4 sm:p-5 shadow-2xl my-auto space-y-3 max-h-[90dvh] overflow-y-auto">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="brawl-title text-xl text-amber-300 leading-none">🎒 내 장비 · 상태창</h2>
+            <p id="equipSubTitle" class="text-[11px] text-slate-300 mt-1">슬롯을 눌러 보유 장비를 즉시 교체하세요</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="btnEquipToShop" type="button" class="arcade-btn px-2.5 py-1.5 rounded-xl bg-amber-300 text-slate-950 text-[11px] font-black">🛍️ 상점</button>
+            <button id="btnCloseEquip" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200">← 홈</button>
+          </div>
+        </div>
+
+        <!-- Diablo 7-Slot Pro Paper-Doll Equipment Layout -->
+        <div class="relative rounded-2xl bg-gradient-to-b from-slate-950 via-slate-900/95 to-slate-950 border-2 border-amber-400/40 p-2.5 shadow-inner">
+          <div class="grid grid-cols-3 gap-1.5 items-center">
+            <!-- Left 3 Slots: Outfit / Arm Sleeve / Shoes -->
+            <div class="flex flex-col gap-1.5">
+              <button id="slotBtnOutfit" type="button" data-eq-slot="outfit" class="eq-slot-btn rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 p-1.5 flex flex-col items-center gap-0.5 transition">
+                <span class="text-[9px] font-black text-sky-300">👕 유니폼</span>
+                <div id="slotImgOutfit" class="h-9 flex items-center justify-center scale-75"></div>
+                <span id="slotNameOutfit" class="text-[9px] font-bold text-white truncate w-full text-center">기본 팀복</span>
+              </button>
+              <button id="slotBtnSleeve" type="button" data-eq-slot="sleeve" class="eq-slot-btn rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 p-1.5 flex flex-col items-center gap-0.5 transition">
+                <span class="text-[9px] font-black text-cyan-300">💪 암 슬리브</span>
+                <div id="slotImgSleeve" class="h-9 flex items-center justify-center scale-75"></div>
+                <span id="slotNameSleeve" class="text-[9px] font-bold text-white truncate w-full text-center">미착용</span>
+              </button>
+              <button id="slotBtnShoe" type="button" data-eq-slot="shoe" class="eq-slot-btn rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 p-1.5 flex flex-col items-center gap-0.5 transition">
+                <span class="text-[9px] font-black text-emerald-300">👟 신발</span>
+                <div id="slotImgShoe" class="h-9 flex items-center justify-center scale-75"></div>
+                <span id="slotNameShoe" class="text-[9px] font-bold text-white truncate w-full text-center">기본 코트화</span>
+              </button>
+            </div>
+
+            <!-- Center Column: Character Portrait Card + Lower-Body Leg Sleeve Slot -->
+            <div class="flex flex-col items-center justify-between gap-1.5 h-full">
+              <div class="w-full flex-1 rounded-2xl bg-slate-950/90 border-2 border-amber-400/45 py-2.5 px-1.5 text-center shadow-lg flex flex-col items-center justify-center">
+                <div id="equipCharAvatar" class="text-3xl leading-none">👦</div>
+                <div id="equipCharName" class="text-xs font-black text-amber-300 mt-1.5 truncate w-full">플레이어</div>
+                <div id="equipCharTier" class="text-[10px] font-bold text-sky-300 mt-0.5">🥉 루키</div>
+                <div id="slotBalRacket" class="mt-1.5 inline-block px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-400/50 text-[9px] font-black text-amber-300">⚖️ 이븐밸런스</div>
+              </div>
+              <button id="slotBtnLegSleeve" type="button" data-eq-slot="legsleeve" class="eq-slot-btn w-full rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 p-1.5 flex flex-col items-center gap-0.5 transition">
+                <span class="text-[9px] font-black text-violet-300">🦵 레그 슬리브</span>
+                <div id="slotImgLegSleeve" class="h-9 flex items-center justify-center scale-75"></div>
+                <span id="slotNameLegSleeve" class="text-[9px] font-bold text-white truncate w-full text-center">미착용</span>
+              </button>
+            </div>
+
+            <!-- Right 3 Slots: Headband / Wrist Guard / Racket -->
+            <div class="flex flex-col gap-1.5">
+              <button id="slotBtnAcc" type="button" data-eq-slot="acc" class="eq-slot-btn rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 p-1.5 flex flex-col items-center gap-0.5 transition">
+                <span class="text-[9px] font-black text-amber-300">🎀 헤어밴드</span>
+                <div id="slotImgAcc" class="h-9 flex items-center justify-center scale-75"></div>
+                <span id="slotNameAcc" class="text-[9px] font-bold text-white truncate w-full text-center">기본 밴드</span>
+              </button>
+              <button id="slotBtnWrist" type="button" data-eq-slot="wrist" class="eq-slot-btn rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 p-1.5 flex flex-col items-center gap-0.5 transition">
+                <span class="text-[9px] font-black text-purple-300">🩹 손목 보호대</span>
+                <div id="slotImgWrist" class="h-9 flex items-center justify-center scale-75"></div>
+                <span id="slotNameWrist" class="text-[9px] font-bold text-white truncate w-full text-center">기본 아대</span>
+              </button>
+              <button id="slotBtnRacket" type="button" data-eq-slot="racket" class="eq-slot-btn rounded-xl bg-slate-900/90 border-2 border-amber-400 p-1.5 flex flex-col items-center gap-0.5 transition">
+                <span class="text-[9px] font-black text-rose-300">🏸 라켓</span>
+                <div id="slotImgRacket" class="h-9 flex items-center justify-center scale-75"></div>
+                <span id="slotNameRacket" class="text-[9px] font-bold text-white truncate w-full text-center">브소12</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Diablo Character Combat Stats Panel -->
+        <div class="rounded-2xl bg-slate-950/90 border border-slate-700/80 p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-black text-amber-300">📊 선수 능력치 (장비 반영)</span>
+            <span id="equipRecordMini" class="text-[10px] font-bold text-slate-300">최고 0km/h · 스토리 0/8</span>
+          </div>
+          <div class="space-y-1.5 text-[11px]">
+            <div class="flex items-center gap-2">
+              <span class="w-16 font-black text-rose-300 shrink-0">🔥 파워</span>
+              <div class="flex-1 h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700"><div id="statBarPwr" class="h-full bg-gradient-to-r from-rose-500 to-orange-400 transition-all duration-300" style="width:80%"></div></div>
+              <span id="statValPwr" class="w-10 text-right font-black text-white tabular-nums">8 / 10</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-16 font-black text-emerald-300 shrink-0">🎯 컨트롤</span>
+              <div class="flex-1 h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700"><div id="statBarCtrl" class="h-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-300" style="width:80%"></div></div>
+              <span id="statValCtrl" class="w-10 text-right font-black text-white tabular-nums">8 / 10</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-16 font-black text-sky-300 shrink-0">⚡ 스피드</span>
+              <div class="flex-1 h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700"><div id="statBarSpd" class="h-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all duration-300" style="width:80%"></div></div>
+              <span id="statValSpd" class="w-10 text-right font-black text-white tabular-nums">8 / 10</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Owned Inventory Bag for Selected Slot -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span id="equipBagTitle" class="text-xs font-black text-sky-300">🎒 보유 중인 라켓 (클릭해 장착)</span>
+            <span id="equipBagCount" class="text-[10px] font-bold text-slate-400">2개 보유</span>
+          </div>
+          <div id="equipBagGrid" class="grid grid-cols-3 gap-1.5"></div>
+        </div>
       </div>
 
       <!-- EQUIPMENT & MATCH SETTINGS SHEET -->
@@ -443,8 +652,8 @@
           </div>
           <div class="border-t border-slate-800 pt-2.5">
             <div class="flex items-center justify-between mb-2">
-              <span class="text-[11px] font-black text-amber-300">🏸 라켓 디자인</span>
-              <span class="text-[10px] font-bold text-emerald-300">외형 전용 · 공정 밸런스</span>
+              <span class="text-[11px] font-black text-amber-300">🏸 라켓 스펙 · 밸런스</span>
+              <span class="text-[10px] font-bold text-amber-300">🔥 헤드헤비 · ⚖️ 이븐 · ⚡ 헤드라이트</span>
             </div>
             <div id="racketGrid" class="grid grid-cols-5 gap-1.5 mb-2"></div>
             <div class="bg-slate-950/80 border border-slate-800/90 rounded-xl px-3 py-1.5 flex items-center justify-between">
@@ -481,6 +690,18 @@
           <div class="grid grid-cols-2 gap-1.5 w-44">
             <button id="btnGfxHigh" type="button" class="py-1.5 rounded-lg text-[11px] font-black border bg-emerald-500/25 border-emerald-400 text-emerald-200">고화질</button>
             <button id="btnGfxEco" type="button" class="py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300">절전 60fps</button>
+          </div>
+        </div>
+
+        <!-- Arena LED Scoreboard Custom Ad / Tournament Banner -->
+        <div class="bg-slate-900/75 border border-sky-400/25 rounded-2xl p-2.5 space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-black text-sky-300">📺 코트 전광판 (광고 · 대회명)</span>
+            <span class="text-[9px] text-slate-400">비워두면 대회명 자동 표시</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input id="settingsBoardInput" type="text" maxlength="42" placeholder="예: 김체육 배드민턴 클럽 오픈 2026" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 focus:border-sky-400 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-white focus:outline-none" />
+            <button id="btnSaveBoard" type="button" class="px-2.5 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 text-[10px] font-black shrink-0">적용</button>
           </div>
         </div>
 
@@ -555,7 +776,10 @@
               <span id="resRankTier" class="text-sm text-amber-300">🥉 루키</span>
               <span id="resRankUpBadge" class="hidden px-2 py-0.5 rounded-lg bg-amber-400 border border-slate-950 text-[10px] text-slate-950 animate-bounce">🎉 RANK UP!</span>
             </div>
-            <span id="resTrophyDelta" class="brawl-pill -skew-x-6 px-2.5 py-0.5 rounded-lg bg-amber-400 text-slate-950 text-xs">+25 🏆</span>
+            <div class="flex items-center gap-1.5">
+              <span id="resCoinDelta" class="hidden brawl-pill -skew-x-6 px-2 py-0.5 rounded-lg bg-emerald-400 text-slate-950 text-xs font-black">+150 P</span>
+              <span id="resTrophyDelta" class="brawl-pill -skew-x-6 px-2.5 py-0.5 rounded-lg bg-amber-400 text-slate-950 text-xs">+25 🏆</span>
+            </div>
           </div>
           <div class="w-full h-3 bg-slate-950 rounded-full overflow-hidden border-2 border-slate-950">
             <div id="resTrophyBar" class="h-full bg-gradient-to-r from-amber-300 via-amber-400 to-orange-500 transition-all duration-700" style="width: 20%"></div>
@@ -851,6 +1075,15 @@
           osc.connect(g); this.route(g, 0.9); osc.start(t + i * 0.095); osc.stop(t + i * 0.095 + 0.36);
         });
       }
+      playMachineFeed() {
+        const ctx = this.ensure(); if (!ctx) return;
+        const t = ctx.currentTime;
+        const osc = ctx.createOscillator(); osc.type = 'triangle';
+        osc.frequency.setValueAtTime(240, t); osc.frequency.exponentialRampToValueAtTime(520, t + 0.065);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+        osc.connect(g); this.route(g, 0.35); osc.start(t); osc.stop(t + 0.09);
+      }
       playChanceChime() {
         const ctx = this.ensure(); if (!ctx) return;
         const t = ctx.currentTime;
@@ -1034,17 +1267,57 @@
       return { mapTex, roughTex };
     }
 
-    function makeABoardTexture() {
-      const c = document.createElement('canvas'); c.width = 2048; c.height = 160;
+    // ★ 코트 LED 전광판 기본 문구 (광고 · 스폰서 · 대회명 커스텀 가능!)
+    const ARENA_BOARD_DEFAULT_TEXT = 'HIGH CLEAR   •   KOREA OPEN 2026   •   BWF SINGLES';
+    let aBoardCanvas = null;
+    let aBoardTexRef = null;
+
+    function drawABoardCanvas(text, accentHex = '#f59e0b') {
+      if (!aBoardCanvas) {
+        aBoardCanvas = document.createElement('canvas');
+        aBoardCanvas.width = 2048;
+        aBoardCanvas.height = 160;
+      }
+      const c = aBoardCanvas;
       const g = c.getContext('2d');
       const gr = g.createLinearGradient(0, 0, c.width, 0);
-      gr.addColorStop(0, '#0b1224'); gr.addColorStop(0.5, '#172554'); gr.addColorStop(1, '#0b1224');
-      g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
-      g.fillStyle = '#f59e0b'; g.fillRect(0, 0, c.width, 10); g.fillRect(0, c.height - 10, c.width, 10);
-      g.fillStyle = '#e2e8f0'; g.font = '900 48px Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('HIGH CLEAR   •   KOREA OPEN 2026   •   BWF SINGLES', c.width / 2, c.height / 2);
-      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; return tex;
+      gr.addColorStop(0, '#090f20');
+      gr.addColorStop(0.5, '#172554');
+      gr.addColorStop(1, '#090f20');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, c.width, c.height);
+      // Top & bottom glowing LED trim bars
+      g.fillStyle = accentHex;
+      g.fillRect(0, 0, c.width, 10);
+      g.fillRect(0, c.height - 10, c.width, 10);
+      // Subtle stadium LED pixel scanlines
+      g.fillStyle = 'rgba(255,255,255,0.035)';
+      for (let y = 16; y < c.height - 14; y += 8) g.fillRect(0, y, c.width, 2);
+      const label = (text && String(text).trim()) ? String(text).trim() : ARENA_BOARD_DEFAULT_TEXT;
+      g.fillStyle = '#f8fafc';
+      g.font = '900 50px "Noto Sans KR", Inter, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(label, c.width / 2, c.height / 2 + 2, c.width - 120);
+      if (aBoardTexRef) aBoardTexRef.needsUpdate = true;
     }
+
+    function makeABoardTexture() {
+      drawABoardCanvas(ARENA_BOARD_DEFAULT_TEXT, '#f59e0b');
+      const tex = new THREE.CanvasTexture(aBoardCanvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      aBoardTexRef = tex;
+      return tex;
+    }
+
+    function updateArenaBoardBanner(customText, accentHex) {
+      const savedAd = (typeof userProfile !== 'undefined' && userProfile.boardBannerText) ? userProfile.boardBannerText.trim() : '';
+      let finalText = customText || savedAd || ARENA_BOARD_DEFAULT_TEXT;
+      if (customText && savedAd) finalText = `${customText}   •   ${savedAd}`;
+      drawABoardCanvas(finalText, accentHex || '#f59e0b');
+    }
+    window.setArenaBoardText = (txt, accent) => { drawABoardCanvas(txt, accent || '#f59e0b'); };
 
     function makeNetTexture() {
       const c = document.createElement('canvas'); c.width = 256; c.height = 256;
@@ -1098,7 +1371,7 @@
     const standMatB = new THREE.MeshStandardMaterial({ color: 0x1d293e, roughness: 0.84, envMapIntensity: 0.22 });
     for (let tier = 0; tier < 4; tier++) {
       const mat = tier % 2 === 0 ? standMatA : standMatB;
-      const standY = 0.55 + tier * 0.65, standZ = -12.2 - tier * 1.25;
+      const standY = 0.55 + tier * 0.65, standZ = -13.6 - tier * 1.25;
       const standFar = new THREE.Mesh(new THREE.BoxGeometry(32, 0.60, 1.3), mat);
       standFar.position.set(0, standY, standZ); standFar.receiveShadow = true; standFar.castShadow = true; scene.add(standFar);
       const standNear = standFar.clone(); standNear.position.z = -standZ; scene.add(standNear);
@@ -1371,8 +1644,9 @@
 
     const umpire = createSeatedOfficial(true, -4.75, 0, 0, 0);
     const lineJudges = [
-      createSeatedOfficial(false, -1.9, -9.45, 0, -6.7),
-      createSeatedOfficial(false,  1.9, -9.45, 0, -6.7),
+      // Back-line judges positioned cleanly BEHIND the far LED scoreboard (z = -11.0) so the banner is unobstructed!
+      createSeatedOfficial(false, -2.55, -12.35, -2.55, -6.7),
+      createSeatedOfficial(false,  2.55, -12.35,  2.55, -6.7),
       createSeatedOfficial(false, -5.55, -4.8, -2.59, -4.8),
       createSeatedOfficial(false,  5.55, -4.8,  2.59, -4.8),
       createSeatedOfficial(false, -5.55,  4.8, -2.59,  4.8),
@@ -1449,6 +1723,96 @@
         scene.remove(old.mesh); old.mesh.geometry.dispose(); old.mesh.material.dispose();
       }
     }
+
+    // 3D Pro Shuttlecock Feeding Machine (Visible in 'practice' Academy Mode!)
+    function createShuttleMachine3D() {
+      const grp = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.45 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.25 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6, metalness: 0.5 });
+      const tubeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.38, roughness: 0.2 });
+
+      // Tripod stand legs
+      for (let i = 0; i < 3; i++) {
+        const ang = (i / 3) * Math.PI * 2 + Math.PI / 6;
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.022, 1.02, 10), darkMat);
+        leg.position.set(Math.cos(ang) * 0.24, 0.46, Math.sin(ang) * 0.24);
+        leg.rotation.z = Math.cos(ang) * 0.42;
+        leg.rotation.x = -Math.sin(ang) * 0.42;
+        leg.castShadow = true; grp.add(leg);
+      }
+      // Center column
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.92, 12), darkMat);
+      pole.position.y = 0.72; grp.add(pole);
+
+      // Swiveling launcher head
+      const head = new THREE.Group();
+      head.position.set(0, 1.18, 0);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.46), bodyMat);
+      box.castShadow = true; head.add(box);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.06, 0.48), accentMat);
+      stripe.position.y = 0.06; head.add(stripe);
+
+      // Launch barrel (points toward +Z = 1P court)
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.075, 0.36, 16), darkMat);
+      barrel.rotation.x = Math.PI / 2 - 0.32;
+      barrel.position.set(0, 0.04, 0.28);
+      head.add(barrel);
+
+      // LED status light (amber = charging, green = fired!)
+      const ledMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), ledMat);
+      led.position.set(0, 0.19, 0.18);
+      head.add(led);
+
+      // Translucent vertical shuttlecock magazine tube with stacked white shuttles!
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.066, 0.72, 16, 1, true), tubeMat);
+      tube.position.set(0, 0.50, -0.06);
+      head.add(tube);
+      const shStackMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+      for (let s = 0; s < 5; s++) {
+        const mini = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.11, 10), shStackMat);
+        mini.position.set(0, 0.22 + s * 0.125, -0.06);
+        head.add(mini);
+      }
+
+      grp.add(head);
+      grp.position.set(0, 0, -3.85);
+      grp.visible = false;
+      scene.add(grp);
+      return { group: grp, head, barrel, ledMat, recoil: 0, targetYaw: 0, targetPitch: Math.PI / 2 - 0.32, nextFeed: null };
+    }
+    const shuttleMachine = createShuttleMachine3D();
+
+    // Glowing Footwork Drill Target Pad (Lesson 1)
+    const footworkPad = new THREE.Mesh(
+      new THREE.RingGeometry(0.32, 0.52, 32),
+      new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+    );
+    footworkPad.rotation.x = -Math.PI / 2;
+    footworkPad.position.set(-1.55, 0.025, 3.4);
+    footworkPad.visible = false;
+    scene.add(footworkPad);
+
+    // 3D Far-Court Shot Course Target Zone (Left / Center / Right aim drill!)
+    const shotTargetZone = new THREE.Mesh(
+      new THREE.RingGeometry(0.45, 0.72, 32),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.82, side: THREE.DoubleSide })
+    );
+    shotTargetZone.rotation.x = -Math.PI / 2;
+    shotTargetZone.position.set(0, 0.026, -5.2);
+    shotTargetZone.visible = false;
+    scene.add(shotTargetZone);
+
+    // 3D Home Position Center Recovery Ring (1P Singles Base: center just behind short service line!)
+    const homePosPad = new THREE.Mesh(
+      new THREE.RingGeometry(0.30, 0.42, 28),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.48, side: THREE.DoubleSide })
+    );
+    homePosPad.rotation.x = -Math.PI / 2;
+    homePosPad.position.set(0, 0.020, 3.35);
+    homePosPad.visible = false;
+    scene.add(homePosPad);
 
     // Real-time shuttlecock floor shadow directly below (x, z) for instant 3D height/depth reading!
     const shuttleFloorShadow = new THREE.Mesh(
@@ -1619,31 +1983,67 @@
     }
     const shuttleMesh = createShuttle3D();
 
+    // Strict 24-Point Equalized Fair Balance across ALL rackets (pwr + ctrl + spd = 24, symmetric trade-offs!)
     const RACKETS = {
       bs12: {
-        id: 'bs12', short: '브소12', name: '빅터 브레이브소드 12', tagline: '로열 블루 · 화이트',
+        id: 'bs12', short: '브소12', name: '빅터 브레이브소드 12 프로', balance: '⚖️ 이븐밸런스', tagline: '균형형 8/8/8 · 육각형 올라운드',
+        pwr: 8, ctrl: 8, spd: 8, powerMul: 1.01, ctrlMul: 1.02, speedMul: 1.01,
         frameColor: 0x1d4ed8, accentColor: 0xf8fafc, shaftColor: 0x1e40af, gripColor: 0xfacc15,
         swatch: 'from-blue-600 via-sky-400 to-slate-100',
       },
-      ax100zz: {
-        id: 'ax100zz', short: '100ZZ', name: '요넥스 아스트록스 100ZZ', tagline: '쿠레나이 레드 · 네이비',
-        frameColor: 0x991b1b, accentColor: 0x1e3a8a, shaftColor: 0x111827, gripColor: 0xfacc15,
-        swatch: 'from-red-700 via-rose-600 to-blue-950',
-      },
       arc11pro: {
-        id: 'arc11pro', short: '아크11P', name: '요넥스 아크세이버 11 프로', tagline: '그레이시 펄 · 크림슨',
+        id: 'arc11pro', short: '아크11P', name: '요넥스 아크세이버 11 프로', balance: '⚖️ 이븐밸런스', tagline: '컨트롤 특화 · 넓은 정타 스윗스팟',
+        pwr: 7, ctrl: 10, spd: 7, powerMul: 0.98, ctrlMul: 1.08, speedMul: 0.98,
         frameColor: 0x334155, accentColor: 0xe11d48, shaftColor: 0x1e293b, gripColor: 0xf8fafc,
         swatch: 'from-slate-500 via-rose-600 to-slate-900',
       },
+      ax77pro: {
+        id: 'ax77pro', short: '77프로', name: '요넥스 아스트록스 77 프로', balance: '🔥 헤드헤비', tagline: '소프트 헤드헤비 · 안정적 공격형',
+        pwr: 9, ctrl: 8, spd: 7, powerMul: 1.05, ctrlMul: 1.02, speedMul: 0.97,
+        frameColor: 0xf97316, accentColor: 0x0f172a, shaftColor: 0x111827, gripColor: 0xf8fafc,
+        swatch: 'from-orange-500 via-red-500 to-slate-900',
+      },
+      nf700pro: {
+        id: 'nf700pro', short: '700프로', name: '요넥스 나노플레어 700 프로', balance: '⚡ 헤드라이트', tagline: '헤드라이트 · 경쾌한 기동·안정감',
+        pwr: 7, ctrl: 8, spd: 9, powerMul: 0.97, ctrlMul: 1.02, speedMul: 1.05,
+        frameColor: 0x4c1d95, accentColor: 0x22d3ee, shaftColor: 0x1e1b4b, gripColor: 0xf8fafc,
+        swatch: 'from-purple-700 via-indigo-800 to-cyan-400',
+      },
+      ars100x: {
+        id: 'ars100x', short: '100X울트라', name: '빅터 아우라스피드 100X 울트라', balance: '⚡ 헤드라이트', tagline: '공격적 스피드 · 날카로운 드라이브',
+        pwr: 8, ctrl: 7, spd: 9, powerMul: 1.01, ctrlMul: 0.98, speedMul: 1.05,
+        frameColor: 0xf8fafc, accentColor: 0x2dd4bf, shaftColor: 0x334155, gripColor: 0xfacc15,
+        swatch: 'from-slate-100 via-teal-300 to-amber-300',
+      },
+      ax100zz: {
+        id: 'ax100zz', short: '100ZZ', name: '요넥스 아스트록스 100ZZ', balance: '🔥 헤드헤비', tagline: '극강 헤드헤비 · 묵직한 단식 스매시',
+        pwr: 10, ctrl: 7, spd: 7, powerMul: 1.08, ctrlMul: 0.98, speedMul: 0.98,
+        frameColor: 0x991b1b, accentColor: 0x1e3a8a, shaftColor: 0x111827, gripColor: 0xfacc15,
+        swatch: 'from-red-700 via-rose-600 to-blue-950',
+      },
+      ryuga2p: {
+        id: 'ryuga2p', short: '류가2P', name: '빅터 트러스터 류가 2 프로', balance: '🔥 헤드헤비', tagline: '하이리스크 파워 · 한 방 스매시',
+        pwr: 10, ctrl: 6, spd: 8, powerMul: 1.08, ctrlMul: 0.95, speedMul: 1.01,
+        frameColor: 0x18181b, accentColor: 0xa855f7, shaftColor: 0x3b0764, gripColor: 0xe879f9,
+        swatch: 'from-purple-600 via-fuchsia-500 to-zinc-950',
+      },
       nf1000z: {
-        id: 'nf1000z', short: '1000Z', name: '요넥스 나노플레어 1000Z', tagline: '라이트닝 옐로우 · 블랙',
+        id: 'nf1000z', short: '1000Z', name: '요넥스 나노플레어 1000Z', balance: '⚡ 헤드라이트', tagline: '스피드 끝판왕 · 초고속 풋워크',
+        pwr: 7, ctrl: 7, spd: 10, powerMul: 0.98, ctrlMul: 0.98, speedMul: 1.08,
         frameColor: 0x0f172a, accentColor: 0xfacc15, shaftColor: 0x0f172a, gripColor: 0xfde047,
         swatch: 'from-yellow-400 via-amber-400 to-slate-950',
       },
       axforce100: {
-        id: 'axforce100', short: '액포100', name: '리닝 액스포스 100', tagline: '매트 블랙 · 골드',
+        id: 'axforce100', short: '액포100', name: '리닝 액스포스 100', balance: '🔥 헤드헤비', tagline: '스피드 헤드헤비 · 빠른 연타 공격',
+        pwr: 9, ctrl: 7, spd: 8, powerMul: 1.05, ctrlMul: 0.98, speedMul: 1.01,
         frameColor: 0x111827, accentColor: 0xd97706, shaftColor: 0x18181b, gripColor: 0xfacc15,
         swatch: 'from-amber-500 via-yellow-600 to-zinc-950',
+      },
+      dragon_gold: {
+        id: 'dragon_gold', short: '드래곤G', name: '드래곤 24K 골드 에디션', balance: '🔥 헤드헤비', tagline: '한정판 골드 · 균형 공격형 (24P 공정)',
+        pwr: 9, ctrl: 8, spd: 7, powerMul: 1.05, ctrlMul: 1.02, speedMul: 0.97,
+        frameColor: 0xfacc15, accentColor: 0xe11d48, shaftColor: 0xd97706, gripColor: 0xfef08a,
+        swatch: 'from-yellow-300 via-amber-400 to-rose-600',
       },
     };
     let selectedRacketId = 'bs12';
@@ -1957,8 +2357,15 @@
         const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.039, 0.15, 8, 16), skinMat);
         forearm.position.y = -0.105; forearm.scale.set(0.95, 1.0, 0.95); forearm.castShadow = true; elbow.add(forearm);
 
-        const wb = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.037, 0.056, 14), bandMat);
-        wb.position.y = -0.178; wb.visible = isRacketArm; elbow.add(wb);
+        const wbMat = new THREE.MeshToonMaterial({ color: isFemale ? 0xf8fafc : 0x1d4ed8, gradientMap: toonRamp });
+        const wb = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.039, 0.064, 14), wbMat);
+        wb.position.y = -0.175; wb.visible = isRacketArm; elbow.add(wb);
+        // 3D Athletic Compression Arm Sleeve (toggleable via Shop & Diablo Equipment Window!)
+        const armSleeveMat = new THREE.MeshToonMaterial({ color: 0x111827, gradientMap: toonRamp });
+        const armSleeveUpper = new THREE.Mesh(new THREE.CapsuleGeometry(0.049, 0.14, 8, 14), armSleeveMat);
+        armSleeveUpper.position.y = -0.135; armSleeveUpper.visible = false; shoulder.add(armSleeveUpper);
+        const armSleeveFore = new THREE.Mesh(new THREE.CapsuleGeometry(0.041, 0.13, 8, 14), armSleeveMat);
+        armSleeveFore.position.y = -0.095; armSleeveFore.visible = false; elbow.add(armSleeveFore);
 
         const wrist = new THREE.Group(); wrist.position.y = -0.22; elbow.add(wrist);
         wrist.add(new THREE.Mesh(new THREE.SphereGeometry(0.043, 12, 10), skinMat));
@@ -1969,7 +2376,7 @@
           racket.rotation.x = Math.PI * 0.48;
           wrist.add(racket);
         }
-        return { clavicle, shoulder, elbow, wrist, wb, racket };
+        return { clavicle, shoulder, elbow, wrist, wb, wbMat, armSleeveMat, armSleeveUpper, armSleeveFore, racket };
       }
 
       // Legs (Hip -> Knee -> Ankle -> Multi-Tone Pro Badminton Court Shoes with Gum Outsole!)
@@ -1985,6 +2392,18 @@
 
         const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.047, 0.24, 8, 18), skinMat);
         shin.position.y = -0.165; shin.castShadow = true; knee.add(shin);
+
+        // 3D Athletic Leg / Calf / Knee Compression Sleeve (toggleable via Shop & Diablo Equipment Window!)
+        const legSleeveMat = new THREE.MeshToonMaterial({ color: 0x111827, gradientMap: toonRamp });
+        const legSleeveAccentMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: toonRamp });
+        const legSleeveKnee = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.095, 8, 16), legSleeveMat);
+        legSleeveKnee.position.y = -0.31; legSleeveKnee.visible = false; hip.add(legSleeveKnee);
+        const legSleeveKneeTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.066, 0.016, 16), legSleeveAccentMat);
+        legSleeveKneeTrim.position.y = -0.255; legSleeveKneeTrim.visible = false; hip.add(legSleeveKneeTrim);
+        const legSleeveCalf = new THREE.Mesh(new THREE.CapsuleGeometry(0.0525, 0.145, 8, 16), legSleeveMat);
+        legSleeveCalf.position.y = -0.13; legSleeveCalf.visible = false; knee.add(legSleeveCalf);
+        const legSleeveCalfTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.054, 0.016, 16), legSleeveAccentMat);
+        legSleeveCalfTrim.position.y = -0.055; legSleeveCalfTrim.visible = false; knee.add(legSleeveCalfTrim);
 
         // Athletic Crew Socks with Twin Sport Stripes!
         const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.038, 0.13, 14), whiteMat);
@@ -2007,7 +2426,7 @@
         gumSole.rotation.x = Math.PI / 2; gumSole.scale.set(1.10, 1.0, 0.18);
         gumSole.position.set(0, -0.066, 0.054); ankle.add(gumSole);
 
-        return { hip, knee, ankle };
+        return { hip, knee, ankle, legSleeveMat, legSleeveAccentMat, legSleeveKnee, legSleeveKneeTrim, legSleeveCalf, legSleeveCalfTrim };
       }
 
       const rArm = makeArm(true);
@@ -2015,7 +2434,35 @@
       const rLeg = makeLeg(-1);
       const lLeg = makeLeg(1);
 
-      return { group: root, pelvis, waist, spine, neck, head, skirtMesh, ponytail1, ponytail2, headbandTails, rArm, lArm, rLeg, lLeg };
+      // 3D Unlockable Shop Accessories mounted cleanly on Head!
+      const accShades = new THREE.Group();
+      const shadeMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 0.45, roughness: 0.15, metalness: 0.8 });
+      const shadeFrame = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.068, 0.05), shadeMat);
+      shadeFrame.position.set(0, 0.025, 0.178);
+      accShades.add(shadeFrame);
+      accShades.visible = false;
+      head.add(accShades);
+
+      const accCrown = new THREE.Group();
+      const crownMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.35, roughness: 0.22, metalness: 0.75 });
+      const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.10, 0.065, 16), crownMat);
+      crownBase.position.y = 0.255;
+      accCrown.add(crownBase);
+      for (let ci = 0; ci < 5; ci++) {
+        const ang = (ci / 5) * Math.PI * 2;
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.075, 6), crownMat);
+        spike.position.set(Math.cos(ang) * 0.095, 0.31, Math.sin(ang) * 0.095);
+        accCrown.add(spike);
+      }
+      accCrown.visible = false;
+      head.add(accCrown);
+
+      return {
+        group: root, pelvis, waist, spine, neck, head, skirtMesh, ponytail1, ponytail2, headbandTails,
+        rArm, lArm, rLeg, lLeg,
+        mats: { topMat, sleeveMat, shortsMat, trimMat, bandMat, shoeMat, hairMat, skinMat },
+        accs: { shades: accShades, crown: accCrown },
+      };
     }
 
     function createPlayer(id, z) {
@@ -2259,6 +2706,10 @@
       p2pRole: null, peer: null, conn: null, p2pSendTimer: 0,
       p2pRoomCode: '', p2pPingMs: null, p2pPingTimer: 0, p2pRemoteName: '', p2pRemoteTier: '',
       gfxQuality: 'high', tutorialActive: false, tutorialStep: 0,
+      lessonIdx: 0, lessonHits: 0, machineDir: 'center', machineTimer: 0, machineCycle: 0,
+      lastP1ShotType: '', lastP1WasJump: false, footworkIdx: 0, academyCompleted: false,
+      needHomeReturn: false, shotCourseTarget: null,
+      storyStageIdx: null, storyRivalName: '', storySpeedMul: null,
       maxSpeedKmh: 0, perfectCount: 0, smashWinners: 0, speedRadarTimer: 0,
     };
 
@@ -3058,15 +3509,24 @@
       const relAhead = (shuttle.z - p.z) * p.attackDir;    // + in front of player, - behind player
       const relHeight = shuttle.y - p.y;
 
-      // Athletic reach envelope (human players get slight outer emergency stretch so thrilling rallies stay alive!)
+      // Athletic reach envelope (human players get slight outer stretch; early-stage AI has tighter, beatable reach!)
       const isHuman = !(state.mode === 'ai' && p.id === 2);
       const extra = isHuman ? 0.16 : 0;
-      const inLatBox    = relSide >= -(1.52 + extra) && relSide <= (1.68 + extra);
-      const inDepthBox  = relAhead >= -(0.85 + extra * 0.5) && relAhead <= (1.76 + extra);
+      let reachMul = 1.0;
+      if (!isHuman) {
+        if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
+          reachMul = STORY_STAGES[state.storyStageIdx].reachMul ?? 1.0;
+        } else {
+          reachMul = ({ easy: 0.78, normal: 0.88, hard: 0.98 }[state.aiDiff]) || 0.88;
+        }
+        if (state.rallyCount === 1) reachMul = Math.max(reachMul, 0.94);
+      }
+      const inLatBox    = relSide >= -(1.52 * reachMul + extra) && relSide <= (1.68 * reachMul + extra);
+      const inDepthBox  = relAhead >= -(0.85 * reachMul + extra * 0.5) && relAhead <= (1.76 * reachMul + extra);
       const inHeightBox = relHeight >= 0.06 && relHeight <= (p.onGround ? 2.84 : 3.50);
 
       const dist3D = Math.hypot(shuttle.x - sweetX, (shuttle.y - sweetY) * 0.88, shuttle.z - sweetZ);
-      const hittable = inLatBox && inDepthBox && inHeightBox && dist3D <= (1.76 + extra);
+      const hittable = inLatBox && inDepthBox && inHeightBox && dist3D <= (1.76 * reachMul + extra);
       return { dist3D, hittable, inLatBox, inDepthBox, inHeightBox };
     }
 
@@ -3316,10 +3776,15 @@
       p.swingBufferTimer = 0; p.swingBufferAct = null;
 
       // 5-Tier Precision Timing Evaluation (Sweet-Spot Distance -> Speed, Sharpness & Depth!)
-      const grade = dist <= 0.44 ? 'perfect'
-                  : (dist <= 0.78 ? 'great'
-                  : (dist <= 1.18 ? 'good'
-                  : (dist <= 1.48 ? 'weak' : 'bad')));
+      const rkSpec = p.racketSpec || RACKETS.bs12;
+      const rkCtrl = rkSpec.ctrlMul || 1.0;
+      const rkPwr  = rkSpec.powerMul || 1.0;
+      const rkSpd  = rkSpec.speedMul || 1.0;
+      const adjDist = dist / rkCtrl;
+      const grade = adjDist <= 0.44 ? 'perfect'
+                  : (adjDist <= 0.78 ? 'great'
+                  : (adjDist <= 1.18 ? 'good'
+                  : (adjDist <= 1.48 ? 'weak' : 'bad')));
       // Timing quality scalar q in [0.0 .. 1.0]: 1.0 = PERFECT!!, 0.78 = GREAT!, 0.56 = GOOD, 0.28 = WEAK, 0.0 = BAD
       const timingQ = { perfect: 1.0, great: 0.78, good: 0.56, weak: 0.28, bad: 0.0 }[grade];
       // Subtle natural lunge-step assist for human players only (AI must physically reach the corner!)
@@ -3384,6 +3849,13 @@
         shuttle.vy = defExactNetY !== null ? solveVyForNetHeight(shuttle.y, shuttle.z, velDef.vz, defExactNetY, isCounterDrive) : (vy * 0.86);
         shuttle.lastHitter = p.id; shuttle.hitLockTimer = 0.22; shuttle.isChanceBall = false; shuttle.chanceNotified = false;
         shuttle.shotStyle = shotType; shuttle.hitGrade = grade;
+      if (p.id === 1) {
+        state.lastP1ShotType = shotType; state.lastP1WasJump = !p.onGround;
+        if (state.mode === 'practice' && Math.hypot(p1.x, p1.z - 3.35) > 0.95) {
+          state.needHomeReturn = true;
+          showCallout('⚡ 치고 바로 중앙(홈 포지션)으로 복귀 준비!', 'bg-sky-950/95 border-sky-400 text-sky-200');
+        }
+      }
         state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
         p.hitTargetPos = { x: shuttle.x, y: shuttle.y, z: shuttle.z }; p.lastShotAimX = aimInputX;
         p.swingMotion = swingMotion; p.swingArc = []; p.swingArcColor = fxColor;
@@ -3530,7 +4002,16 @@
 
       // Apply subtle joystick up/down depth control clamped cleanly inside court bounds
       const finalTargetZ = Math.sign(targetZ) * Math.max(0.82, Math.min(6.42, Math.abs(targetZ) + aimDepthBias));
-      const rallyFlightT = (state.rallyCount === 1 && p.id === 2) ? flightT * 1.16 : flightT;
+      const rkFlightAdj = shuttle.isSmash ? (1 / rkPwr) : (shotType === 'drive' ? (1 / rkSpd) : 1.0);
+      let aiPaceAdj = 1.0;
+      if (state.mode === 'ai' && p.id === 2) {
+        if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
+          aiPaceAdj = STORY_STAGES[state.storyStageIdx].paceSlow ?? 1.0;
+        } else {
+          aiPaceAdj = ({ easy: 1.22, normal: 1.06, hard: 0.98 }[state.aiDiff]) || 1.0;
+        }
+      }
+      const rallyFlightT = ((state.rallyCount === 1 && p.id === 2) ? flightT * 1.16 : flightT) * rkFlightAdj * aiPaceAdj;
       const dragMode = shuttle.isSmash ? 'smash' : (shotType === 'drive' ? 'drive' : 'normal');
       const vel = aimVelocityToTarget(shuttle.x, shuttle.z, targetX, finalTargetZ, rallyFlightT, dragMode);
       shuttle.vx = vel.vx; shuttle.vz = vel.vz;
@@ -3547,6 +4028,13 @@
       }
       shuttle.lastHitter = p.id; shuttle.hitLockTimer = 0.22; shuttle.isChanceBall = false; shuttle.chanceNotified = false;
       shuttle.shotStyle = shotType; shuttle.hitGrade = grade;
+      if (p.id === 1) {
+        state.lastP1ShotType = shotType; state.lastP1WasJump = !p.onGround;
+        if (state.mode === 'practice' && Math.hypot(p1.x, p1.z - 3.35) > 0.95) {
+          state.needHomeReturn = true;
+          showCallout('⚡ 치고 바로 중앙(홈 포지션)으로 복귀 준비!', 'bg-sky-950/95 border-sky-400 text-sky-200');
+        }
+      }
       state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
 
       p.hitTargetPos = { x: shuttle.x, y: shuttle.y, z: shuttle.z }; p.lastShotAimX = aimInputX; p.swingMotion = swingMotion; p.swingArc = []; p.swingArcColor = isPerfect ? '#facc15' : fxColor;
@@ -3568,6 +4056,7 @@
           + timingQ * (shotType === 'jumpSmash' ? 128 : (shotType === 'smash' ? 105 : 75))
           + Math.min(24, launchSpd * 0.9)
           + (wasChanceKill ? 18 : 0)
+          + Math.round((rkPwr - 1.0) * 185)
         );
         if (wasChanceKill) {
           shuttle.vx *= 1.07; shuttle.vz *= 1.07;
@@ -3661,11 +4150,28 @@
     }
 
     function updateAI(dt) {
-      const cfg = {
-        easy:   { react: 0.38, err: 0.52, jumpProb: 0.25, cornerAim: 0.65, hitWindow: 1.15, recovSpd: 0.60 },
-        normal: { react: 0.24, err: 0.26, jumpProb: 0.55, cornerAim: 0.82, hitWindow: 0.96, recovSpd: 0.72 },
-        hard:   { react: 0.13, err: 0.10, jumpProb: 0.80, cornerAim: 0.95, hitWindow: 0.80, recovSpd: 0.86 },
+      let cfg = {
+        easy:   { react: 0.52, err: 0.74, jumpProb: 0.05, cornerAim: 0.35, smashProb: 0.14, hitWindow: 1.18, recovSpd: 0.45 },
+        normal: { react: 0.28, err: 0.34, jumpProb: 0.35, cornerAim: 0.68, smashProb: 0.42, hitWindow: 0.98, recovSpd: 0.66 },
+        hard:   { react: 0.15, err: 0.12, jumpProb: 0.75, cornerAim: 0.92, smashProb: 0.78, hitWindow: 0.82, recovSpd: 0.85 },
       }[state.aiDiff];
+      if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
+        const stg = STORY_STAGES[state.storyStageIdx];
+        cfg = {
+          ...cfg,
+          react: stg.react,
+          err: stg.err,
+          jumpProb: stg.jumpProb,
+          cornerAim: stg.cornerAim,
+          smashProb: stg.smashProb,
+          hitWindow: stg.hitWindow ?? cfg.hitWindow,
+          missSmash: stg.missSmash ?? 0,
+          allowEmerg: stg.idx >= 3,
+          recovSpd: Math.min(0.88, stg.spd * 0.85),
+        };
+      } else {
+        cfg = { ...cfg, missSmash: state.aiDiff === 'easy' ? 0.38 : (state.aiDiff === 'normal' ? 0.14 : 0), allowEmerg: state.aiDiff !== 'easy' };
+      }
 
       if (state.phase === 'serve' && state.server === 2) {
         p2.aiThinkTimer += dt;
@@ -3686,22 +4192,26 @@
       }
 
       // Real human split-step pause: AI cannot instantaneously teleport-sprint before reacting!
-      if (p2.splitStepTimer > 0.04) {
+      // On serve receive (rallyCount === 1), skip the reaction freeze so AI always receives legal serves cleanly!
+      if (p2.splitStepTimer > 0.04 && state.rallyCount !== 1) {
         p2.moveX = 0; p2.moveZ = 0;
-        p2.aiReactTimer = Math.max(p2.aiReactTimer, cfg.react * 0.75);
+        p2.aiReactTimer = Math.max(p2.aiReactTimer, cfg.react * 0.72);
         return;
       }
 
       const incomingToAi = shuttle.lastHitter !== 2 && shuttle.vz < 0;
+      const isServeReceive = incomingToAi && state.rallyCount === 1;
+      if (isServeReceive && p2.aiReactTimer > 0.16) p2.aiReactTimer = 0.16;
       p2.aiReactTimer -= dt;
       if (p2.aiReactTimer <= 0) {
-        p2.aiReactTimer = cfg.react;
+        p2.aiReactTimer = isServeReceive ? Math.min(0.16, cfg.react) : cfg.react;
         if (incomingToAi) {
-          const inter = predictShuttleAtHeight(1.65);
+          const inter = predictShuttleAtHeight(isServeReceive ? 1.45 : 1.65);
           const sideOffset = inter.x > 0.2 ? -0.20 : 0.20;
-          p2.aiTargetX = Math.max(-PLAYER_MAX_X + 0.25, Math.min(PLAYER_MAX_X - 0.25, inter.x + sideOffset + (Math.random() - 0.5) * cfg.err));
-          p2.aiTargetZ = Math.max(-PLAYER_MAX_Z + 0.25, Math.min(-PLAYER_MIN_Z - 0.12, inter.z - 0.30 + (Math.random() - 0.5) * cfg.err));
-          p2.aiJumpIntent = !shuttle.isSmash && (shuttle.y > 2.25 && inter.z < -2.0) && Math.random() < cfg.jumpProb;
+          const effErr = isServeReceive ? cfg.err * 0.22 : cfg.err;
+          p2.aiTargetX = Math.max(-PLAYER_MAX_X + 0.25, Math.min(PLAYER_MAX_X - 0.25, inter.x + sideOffset + (Math.random() - 0.5) * effErr));
+          p2.aiTargetZ = Math.max(-PLAYER_MAX_Z + 0.25, Math.min(-PLAYER_MIN_Z - 0.12, inter.z - 0.26 + (Math.random() - 0.5) * effErr));
+          p2.aiJumpIntent = !isServeReceive && !shuttle.isSmash && (shuttle.y > 2.25 && inter.z < -2.0) && Math.random() < cfg.jumpProb;
         } else {
           // Relaxed center recovery (leaves open space if player pulls AI to a corner!)
           p2.aiTargetX = Math.max(-0.45, Math.min(0.45, p1.x * 0.15));
@@ -3720,31 +4230,50 @@
         if (p2.aiJumpIntent && p2.onGround && dist < 2.2 && shuttle.y > 2.15 && shuttle.vy < 2.2) {
           triggerJump(p2);
         }
-        // Strike near PERFECT sweet-spot (or emergency save if shuttle is dropping low!)
-        const emergencySave = reach.hittable && shuttle.y < 1.05 && shuttle.vy < -1.0;
+        // Strike near sweet-spot (disable superhuman emergency saves on early stages!)
+        const emergencySave = (cfg.allowEmerg || state.rallyCount === 1) && reach.hittable && shuttle.y < 1.18 && shuttle.vy < -0.6;
         if (reach.hittable && (dist <= cfg.hitWindow || emergencySave)) {
+          // Beginner/early-stage AI can genuinely whiff fast player smashes (rolled once per rally shot!)
+          if (shuttle.isSmash && shuttle.lastHitter !== 2 && cfg.missSmash > 0) {
+            if (p2.aiLastWhiffRally !== state.rallyCount) {
+              p2.aiLastWhiffRally = state.rallyCount;
+              p2.aiWhiffThisShot = Math.random() < cfg.missSmash;
+            }
+            if (p2.aiWhiffThisShot) {
+              if (p2.swingTimer <= 0) {
+                p2.swingTimer = 0.36; p2.swingDur = 0.36; p2.swingType = 'bhDrive';
+              }
+              return;
+            }
+          } else {
+            p2.aiWhiffThisShot = false;
+          }
           const openSide = p1.x >= 0.15 ? -1 : (p1.x <= -0.15 ? 1 : (Math.random() < 0.5 ? -1 : 1));
           if (shuttle.isSmash && shuttle.lastHitter !== 2) {
-            // Defending a hard smash: only high defensive lift (~65%) or soft net block (~35%), never an aggressive counter-smash!
-            const defAimX = openSide * (0.20 + Math.random() * 0.35);
-            const defChoice = Math.random() < 0.65 ? 'clear' : 'drop';
+            // Defending a hard smash: high defensive lift or soft block, never an aggressive counter-smash!
+            const defAimX = openSide * (0.12 + Math.random() * 0.30) * Math.max(0.35, cfg.cornerAim);
+            const defChoice = Math.random() < 0.72 ? 'clear' : 'drop';
             attemptHit(p2, defChoice, defAimX);
           } else if (state.rallyCount === 1 && shuttle.hitGrade !== 'bad') {
-            // Opening serve return: smooth rally-building clear or gentle drop (no unfair instant push/smash!)
-            const rcvAimX = openSide * (0.28 + Math.random() * 0.32);
-            const rcvChoice = Math.random() < 0.68 ? 'clear' : 'drop';
+            // Opening serve return: smooth rally-building clear or gentle drop
+            const rcvAimX = openSide * (0.20 + Math.random() * 0.30) * Math.max(0.35, cfg.cornerAim);
+            const rcvChoice = Math.random() < 0.75 ? 'clear' : 'drop';
             attemptHit(p2, rcvChoice, rcvAimX);
           } else {
-            const aimX = openSide * (0.68 + Math.random() * 0.32) * cfg.cornerAim;
+            // Early-stage AI frequently returns toward center instead of sniping open corners every time
+            const aimX = (cfg.cornerAim < 0.45 && Math.random() < 0.55)
+              ? (Math.random() - 0.5) * 0.55
+              : openSide * (0.68 + Math.random() * 0.32) * cfg.cornerAim;
             let choice = 'clear';
-            if ((!p2.onGround || shuttle.y > 2.0) && p2.z > -5.5 && Math.random() < (state.aiDiff === 'hard' ? 0.82 : 0.65)) {
+            const spProb = cfg.smashProb ?? 0.42;
+            if ((!p2.onGround || shuttle.y > 2.0) && p2.z > -5.5 && Math.random() < spProb) {
               choice = 'smash';
-            } else if (p1.z > 4.2 && Math.random() < (state.aiDiff === 'hard' ? 0.72 : 0.55)) {
+            } else if (p1.z > 4.2 && Math.random() < Math.min(0.75, spProb + 0.12)) {
               choice = 'drop';
             } else if (Math.abs(p2.z) < 2.4 && shuttle.y < 1.65) {
               choice = p1.z < 2.8 ? 'clear' : 'drop';
             } else {
-              choice = Math.random() < 0.45 ? 'smash' : 'clear';
+              choice = Math.random() < (spProb * 0.65) ? 'smash' : 'clear';
             }
             attemptHit(p2, choice, aimX);
           }
@@ -3800,7 +4329,7 @@
         return;
       }
 
-      const moveSpeed = 6.15 * speedScale;
+      const moveSpeed = 6.15 * speedScale * ((p.racketSpec && p.racketSpec.speedMul) ? (0.5 + p.racketSpec.speedMul * 0.5) : 1.0);
       // Smooth athletic inertia (responsive yet weighty — zero twitchy '샤샤샥' snapping!)
       p.vx = damp(p.vx, p.moveX * moveSpeed, p.onGround ? 14.5 : 10.5, dt);
       p.vz = damp(p.vz, p.moveZ * moveSpeed, p.onGround ? 14.5 : 10.5, dt);
@@ -3838,6 +4367,10 @@
 
     function awardPoint(winnerId, reasonText, allowChallenge = false) {
       if (state.phase !== 'rally') return;
+      if (state.mode === 'practice') {
+        handlePracticePoint(winnerId, reasonText);
+        return;
+      }
       state.phase = 'pointPause';
       const localId = (state.mode === 'p2p' && state.p2pRole === 'guest') ? 2 : 1;
       const myCh = localId === 1 ? state.p1Challenges : state.p2Challenges;
@@ -4505,8 +5038,7 @@
           conn.on('open', () => {
             if (_p2pConnectTimeout) { clearTimeout(_p2pConnectTimeout); _p2pConnectTimeout = null; }
             sendP2PProfile(conn);
-            statusEl.textContent = '연결 성공!';
-            startMatch('p2p');
+            statusEl.textContent = '방 입장 확인 중...';
           });
         });
         state.peer.on('disconnected', () => {
@@ -4525,8 +5057,20 @@
 
     function sendP2PProfile(conn) {
       safeP2PSend(conn, {
-        t: 'hi', n: getDisplayNickname(), r: getRankTier(userProfile.wins),
-        fem: Boolean(userProfile.isFemale), rk: selectedRacketId, hd: userProfile.handedness || 'right', wp: state.winPoints,
+        t: 'hi',
+        n: getDisplayNickname(),
+        r: getRankTier(userProfile.wins),
+        fem: Boolean(userProfile.isFemale),
+        ch: userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun'),
+        rk: getActiveP2PRacketId(),
+        out: getActiveP2POutfitId(),
+        sh: userProfile.equippedShoe || 'default',
+        ac: userProfile.equippedAcc || 'none',
+        sl: userProfile.equippedSleeve || 'none',
+        lg: userProfile.equippedLegSleeve || 'none',
+        wr: userProfile.equippedWrist || 'default',
+        hd: userProfile.handedness || 'right',
+        wp: userProfile.winPoints || state.winPoints || 11,
       });
     }
 
@@ -4542,6 +5086,10 @@
                 try {
                   const reConn = state.peer.connect('highclear-bwf-v2-' + state.p2pRoomCode, { reliable: true });
                   state.conn = reConn; setupConn(reConn);
+                  reConn.on('open', () => {
+                    sendP2PProfile(reConn);
+                    showCallout('📡 재연결 완료!', 'bg-emerald-950/95 border-emerald-400 text-emerald-200');
+                  });
                 } catch (_) {}
               }
             }, 1500);
@@ -4552,9 +5100,12 @@
         if (!msg || typeof msg !== 'object') return;
         if (msg.t === 'full') {
           if (_p2pConnectTimeout) { clearTimeout(_p2pConnectTimeout); _p2pConnectTimeout = null; }
+          cleanupP2P();
+          state.phase = 'menu';
+          document.getElementById('menuModal')?.classList.remove('hidden');
+          showLobbyScreen('p2p');
           const st = document.getElementById('p2pStatus');
           if (st) st.textContent = '이미 2명이 경기 중인 방입니다. 새 방을 만들어 주세요!';
-          cleanupP2P();
           return;
         }
         if (msg.t === 'hi') {
@@ -4562,15 +5113,32 @@
           state.p2pRemoteTier = String(msg.r || '').trim().slice(0, 12);
           const remoteP = state.p2pRole === 'guest' ? p1 : p2;
           const myP = state.p2pRole === 'guest' ? p2 : p1;
+          // If Guest hasn't entered the court yet (waiting for Host confirmation), start match now!
+          if (state.p2pRole === 'guest' && state.phase === 'menu') {
+            if (msg.wp === 7 || msg.wp === 11 || msg.wp === 21) state.winPoints = msg.wp;
+            const st = document.getElementById('p2pStatus');
+            if (st) st.textContent = '연결 성공!';
+            startMatch('p2p');
+          }
           if (typeof msg.fem === 'boolean' && remoteP.isFemale !== msg.fem) swapPlayerCharacter(remoteP, msg.fem);
           if (msg.rk && RACKETS[msg.rk]) applyRacketToPlayer(remoteP, msg.rk);
+          applyGearSetToPlayer(remoteP, {
+            charId: msg.ch || (remoteP.isFemale ? 'seoyeon' : 'minjun'),
+            outfit: msg.out || 'default',
+            shoe: msg.sh || 'default',
+            acc: msg.ac || 'none',
+            sleeve: msg.sl || 'none',
+            legsleeve: msg.lg || 'none',
+            wrist: msg.wr || 'default',
+          });
           if (msg.hd === 'left' || msg.hd === 'right') applyHandednessToPlayer(remoteP, msg.hd);
-          // Sync Host's match points (7/11/21) and ensure Guest's own character (p2) matches Guest's chosen setup!
-          if (state.p2pRole === 'guest') {
-            if (msg.wp === 7 || msg.wp === 11 || msg.wp === 21) state.winPoints = msg.wp;
-            if (myP.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(myP, Boolean(userProfile.isFemale));
-            applyRacketToPlayer(myP, selectedRacketId);
-            applyHandednessToPlayer(myP, userProfile.handedness || 'right');
+          // Apply local player's full 7-slot gear + P2P free-pick racket & outfit!
+          if (myP.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(myP, Boolean(userProfile.isFemale));
+          applyRacketToPlayer(myP, getActiveP2PRacketId());
+          applyGearSetToPlayer(myP, getLocalGearSet(getActiveP2POutfitId()));
+          applyHandednessToPlayer(myP, userProfile.handedness || 'right');
+          if (state.p2pRole === 'guest' && (msg.wp === 7 || msg.wp === 11 || msg.wp === 21)) {
+            state.winPoints = msg.wp;
           }
           updateHud();
           return;
@@ -4907,7 +5475,8 @@
           comboEl.classList.add('hidden');
         }
       }
-      document.getElementById('matchMetaHud').textContent = `${state.p1Sets + state.p2Sets + 1}세트 · ${state.winPoints}점제`;
+      const storyLabel = (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) ? `${STORY_STAGES[state.storyStageIdx].short} · ` : '';
+      document.getElementById('matchMetaHud').textContent = `${storyLabel}${state.p1Sets + state.p2Sets + 1}세트 · ${state.winPoints}점제`;
       const tb = document.getElementById('tensionBadge');
       if (tb) {
         const tgt = state.winPoints;
@@ -4950,7 +5519,9 @@
         ? (state.p2pRemoteTier ? `${state.p2pRemoteTier.split(' ')[0]} ${state.p2pRemoteName}` : state.p2pRemoteName)
         : (isP2pGuest ? '친구 (1P)' : '친구 (2P)');
       document.getElementById('p1NameHud').textContent = isP2pGuest ? oppLabel : myName;
-      document.getElementById('p2NameHud').textContent = state.mode === 'ai' ? `AI (${diffKr})` : (state.mode === 'p2p' ? (isP2pGuest ? myName : oppLabel) : '2P');
+      document.getElementById('mainScoreboard')?.classList.toggle('hidden', state.mode === 'practice');
+      const aiNameLabel = state.storyRivalName ? state.storyRivalName : `AI (${diffKr})`;
+      document.getElementById('p2NameHud').textContent = state.mode === 'practice' ? '🤖 피딩 머신' : (state.mode === 'ai' ? aiNameLabel : (state.mode === 'p2p' ? (isP2pGuest ? myName : oppLabel) : '2P'));
     }
 
     const PROFILE_KEY = 'highclear_profile_v1';
@@ -4961,7 +5532,591 @@
       gfxQuality: 'high', tutorialDone: false,
       wins: 0, losses: 0, winStreak: 0, bestStreak: 0,
       recordSpeedKmh: 0, totalPerfects: 0, trophies: 0,
+      coins: 0, storyCleared: 0,
+      ownedOutfits: ['default'], equippedOutfit: 'default',
+      ownedShoes: ['default'], equippedShoe: 'default',
+      ownedRackets: ['bs12', 'arc11pro'],
+      ownedAccs: ['none'], equippedAcc: 'none',
+      ownedSleeves: ['none'], equippedSleeve: 'none',
+      ownedLegSleeves: ['none'], equippedLegSleeve: 'none',
+      ownedWrists: ['default'], equippedWrist: 'default',
+      boardBannerText: '',
     };
+
+    const STORY_STAGES = [
+      { idx: 0, icon: '🏟️', short: '동네 친선전', name: '1. 동네 체육관 친선전',       rival: '김동네',   diff: 'easy',   spd: 0.42, react: 0.40, err: 0.68, reachMul: 0.78, hitWindow: 1.08, missSmash: 0.35, paceSlow: 1.14, smashProb: 0.08, cornerAim: 0.28, jumpProb: 0.00, pts: 7,  reward: 120,  desc: '입문 · 서브를 받아주며 재미있게 랠리하는 첫 데뷔전' },
+      { idx: 1, icon: '🎖️', short: '시·도 대회',  name: '2. 시·도 동호인 대회',         rival: '이클럽',   diff: 'easy',   spd: 0.48, react: 0.35, err: 0.56, reachMul: 0.82, hitWindow: 1.05, missSmash: 0.26, paceSlow: 1.10, smashProb: 0.16, cornerAim: 0.40, jumpProb: 0.06, pts: 7,  reward: 180,  desc: '초급 · 기본 클리어와 스매시로 돌파하는 지역 토너먼트' },
+      { idx: 2, icon: '🏅', short: '전국 동호인', name: '3. 전국 동호인 최강전',        rival: '박에이스', diff: 'normal', spd: 0.54, react: 0.30, err: 0.46, reachMul: 0.86, hitWindow: 1.02, missSmash: 0.19, paceSlow: 1.06, smashProb: 0.26, cornerAim: 0.54, jumpProb: 0.16, pts: 7,  reward: 250,  desc: '중수 · 코너 드롭과 클리어 수 싸움이 본격적으로 시작됩니다' },
+      { idx: 3, icon: '🇰🇷', short: '전국체전',    name: '4. 전국체육대회 (전국체전)',   rival: '정실업',   diff: 'normal', spd: 0.61, react: 0.26, err: 0.36, reachMul: 0.90, hitWindow: 0.99, missSmash: 0.13, paceSlow: 1.03, smashProb: 0.38, cornerAim: 0.66, jumpProb: 0.28, pts: 11, reward: 350,  desc: '실업팀 · 전국 시도 대표 엘리트 선수들의 팽팽한 격돌' },
+      { idx: 4, icon: '🔥', short: '코리아 오픈', name: '5. 코리아 오픈 (BWF 슈퍼500)', rival: '최국대',   diff: 'normal', spd: 0.69, react: 0.22, err: 0.27, reachMul: 0.93, hitWindow: 0.95, missSmash: 0.08, paceSlow: 1.00, smashProb: 0.50, cornerAim: 0.76, jumpProb: 0.44, pts: 11, reward: 480,  desc: '국가대표 · 홈 관중 앞에서 펼치는 국제 오픈전' },
+      { idx: 5, icon: '🌏', short: '아시안게임',  name: '6. 아시안게임 결승전',         rival: '리 천',    diff: 'hard',   spd: 0.77, react: 0.18, err: 0.19, reachMul: 0.96, hitWindow: 0.90, missSmash: 0.04, paceSlow: 0.98, smashProb: 0.62, cornerAim: 0.86, jumpProb: 0.58, pts: 11, reward: 650,  desc: '아시아 톱 · 아시아 최강자와의 금메달 결정전' },
+      { idx: 6, icon: '👑', short: '전영 오픈',   name: '7. 전영 오픈 (ALL ENGLAND)',   rival: '빅터 킹',  diff: 'hard',   spd: 0.85, react: 0.15, err: 0.13, reachMul: 0.98, hitWindow: 0.86, missSmash: 0.01, paceSlow: 0.96, smashProb: 0.74, cornerAim: 0.92, jumpProb: 0.72, pts: 11, reward: 850,  desc: '월드 투어 · 세계 최고 권위 대회 4강 빅매치' },
+      { idx: 7, icon: '🥇', short: '올림픽 결승', name: '8. 올림픽 결승전 (FINAL GOLD)',rival: '월드 챔프',diff: 'hard',   spd: 0.93, react: 0.12, err: 0.09, reachMul: 1.00, hitWindow: 0.82, missSmash: 0.00, paceSlow: 0.94, smashProb: 0.84, cornerAim: 0.96, jumpProb: 0.86, pts: 11, reward: 1200, desc: '전설 · 세계 정상을 가리는 올림픽 금메달 결승!' },
+    ];
+
+    const CHAR_PRESETS = {
+      minjun:  { id: 'minjun',  name: '민준', isFemale: false, hair: 0xf97316, skin: 0xffd0ad, defTop: 0xffffff, defSleeve: 0xf8fafc, defShorts: 0x1d4ed8, defShoe: 0x2563eb, defBand: 0x1d4ed8, defTrim: 0xf97316, borderCls: 'bg-sky-500/35 border-sky-400' },
+      seoyeon: { id: 'seoyeon', name: '서연', isFemale: true,  hair: 0xf43f5e, skin: 0xffdcc4, defTop: 0xffffff, defSleeve: 0x0f172a, defShorts: 0x1e293b, defShoe: 0xf43f5e, defBand: 0xf8fafc, defTrim: 0xfacc15, borderCls: 'bg-rose-500/35 border-rose-400' },
+      taeo:    { id: 'taeo',    name: '태오', isFemale: false, hair: 0xe2e8f0, skin: 0xf5cba7, defTop: 0x3b0764, defSleeve: 0x18181b, defShorts: 0x18181b, defShoe: 0xa855f7, defBand: 0xa855f7, defTrim: 0xe879f9, borderCls: 'bg-purple-500/35 border-purple-400' },
+      jia:     { id: 'jia',     name: '지아', isFemale: true,  hair: 0x1e293b, skin: 0xffe0cc, defTop: 0xf97316, defSleeve: 0xf8fafc, defShorts: 0x0f172a, defShoe: 0xf97316, defBand: 0xf97316, defTrim: 0xfacc15, borderCls: 'bg-orange-500/35 border-orange-400' },
+    };
+
+    const SHOP_ITEMS = {
+      outfit: [
+        { id: 'default',     brand: 'TEAM',   name: '기본 팀복',            price: 0,   c1: '#2563eb', c2: '#f8fafc', c3: '#f97316', top: null,     sleeve: null,     shorts: null,     trim: null },
+        { id: 'kor_red',     brand: 'YONEX',  name: '요넥스 코리아 국대 레드', price: 150, c1: '#dc2626', c2: '#111827', c3: '#facc15', top: 0xdc2626, sleeve: 0x111827, shorts: 0x111827, trim: 0xfacc15 },
+        { id: 'emerald_pro', brand: 'VICTOR', name: '빅터 팀 에메랄드 프로',   price: 250, c1: '#10b981', c2: '#f8fafc', c3: '#38bdf8', top: 0x10b981, sleeve: 0xf8fafc, shorts: 0x0f172a, trim: 0x38bdf8 },
+        { id: 'royal_gold',  brand: 'YONEX',  name: '요넥스 투어 블랙·골드',   price: 450, c1: '#18181b', c2: '#09090b', c3: '#facc15', top: 0x18181b, sleeve: 0x09090b, shorts: 0x09090b, trim: 0xfacc15 },
+        { id: 'cyber_neon',  brand: 'VICTOR', name: '빅터 류가 퍼플·네온',     price: 700, c1: '#7e22ce', c2: '#06b6d4', c3: '#a3e635', top: 0x7e22ce, sleeve: 0x06b6d4, shorts: 0x1e1b4b, trim: 0xa3e635 },
+      ],
+      shoe: [
+        { id: 'default',      brand: 'TEAM',   name: '기본 코트화',            price: 0,   c1: '#38bdf8', c2: '#f8fafc', c3: '#d97706', color: null },
+        { id: 'ynx_65z4',     brand: 'YONEX',  name: '요넥스 65Z4 화이트·오렌지', price: 150, c1: '#f8fafc', c2: '#f97316', c3: '#d97706', color: 0xf8fafc },
+        { id: 'ynx_65z3_bl',  brand: 'YONEX',  name: '요넥스 65Z3 오션블루',    price: 240, c1: '#0284c7', c2: '#38bdf8', c3: '#f8fafc', color: 0x0284c7 },
+        { id: 'lime_volt',    brand: 'VICTOR', name: '빅터 A970 니트로 라임',   price: 320, c1: '#84cc16', c2: '#111827', c3: '#fde047', color: 0x84cc16 },
+        { id: 'crimson_fire', brand: 'YONEX',  name: '요넥스 캐스케이드 레드',   price: 420, c1: '#ef4444', c2: '#18181b', c3: '#facc15', color: 0xef4444 },
+        { id: 'gold_24k',     brand: 'VICTOR', name: '빅터 P9200 24K 골드',    price: 600, c1: '#facc15', c2: '#18181b', c3: '#f8fafc', color: 0xfacc15 },
+      ],
+      racket: [
+        { id: 'bs12',        brand: 'VICTOR', name: '빅터 브레이브소드 12 프로', price: 0,   c1: '#1d4ed8', c2: '#f8fafc', c3: '#facc15' },
+        { id: 'arc11pro',    brand: 'YONEX',  name: '요넥스 아크세이버 11 프로', price: 0,   c1: '#334155', c2: '#e11d48', c3: '#f8fafc' },
+        { id: 'ax77pro',     brand: 'YONEX',  name: '요넥스 아스트록스 77 프로', price: 200, c1: '#f97316', c2: '#0f172a', c3: '#f8fafc' },
+        { id: 'nf700pro',    brand: 'YONEX',  name: '요넥스 나노플레어 700 프로', price: 280, c1: '#5b21b6', c2: '#22d3ee', c3: '#f8fafc' },
+        { id: 'ars100x',     brand: 'VICTOR', name: '빅터 아우라스피드 100X',   price: 340, c1: '#f8fafc', c2: '#2dd4bf', c3: '#facc15' },
+        { id: 'ax100zz',     brand: 'YONEX',  name: '요넥스 아스트록스 100ZZ',  price: 420, c1: '#991b1b', c2: '#1e3a8a', c3: '#facc15' },
+        { id: 'ryuga2p',     brand: 'VICTOR', name: '빅터 트러스터 류가 2 프로', price: 520, c1: '#18181b', c2: '#a855f7', c3: '#e879f9' },
+        { id: 'nf1000z',     brand: 'YONEX',  name: '요넥스 나노플레어 1000Z',  price: 620, c1: '#0f172a', c2: '#facc15', c3: '#fde047' },
+        { id: 'dragon_gold', brand: 'LIMIT',  name: '드래곤 24K 골드 에디션',   price: 900, c1: '#facc15', c2: '#e11d48', c3: '#fef08a' },
+      ],
+      acc: [
+        { id: 'none',      brand: 'TEAM',   name: '기본 프로 밴드',      price: 0,   c1: '#3b82f6', c2: '#f8fafc', c3: '#0f172a' },
+        { id: 'kor_band',  brand: 'YONEX',  name: '요넥스 국대 레드 밴드', price: 140, c1: '#dc2626', c2: '#ffffff', c3: '#111827' },
+        { id: 'shades',    brand: 'PRO',    name: '네온 스포츠 선글라스',  price: 220, c1: '#06b6d4', c2: '#0f172a', c3: '#38bdf8' },
+        { id: 'gold_band', brand: 'VICTOR', name: '빅터 골드 헤어밴드',   price: 350, c1: '#facc15', c2: '#fef08a', c3: '#d97706' },
+        { id: 'crown',     brand: 'CHAMP',  name: '챔피언 황금 왕관',     price: 900, c1: '#facc15', c2: '#f59e0b', c3: '#e11d48' },
+      ],
+      sleeve: [
+        { id: 'none',       brand: 'FREE',     name: '미착용 (맨팔)',               price: 0,   c1: '#64748b', c2: '#94a3b8', c3: '#334155', color: null },
+        { id: 'blk_pro',    brand: 'ZAMST',    name: '잠스트 암 슬리브 (블랙)',      price: 150, c1: '#111827', c2: '#38bdf8', c3: '#020617', color: 0x111827 },
+        { id: 'wht_cool',   brand: 'ZAMST',    name: '잠스트 암 슬리브 (네이비)',    price: 190, c1: '#1e3a8a', c2: '#93c5fd', c3: '#0f172a', color: 0x1e3a8a },
+        { id: 'red_kor',    brand: 'ENERSKIN', name: '에너스킨 E75 블랙 암 슬리브',  price: 260, c1: '#0f172a', c2: '#ef4444', c3: '#020617', color: 0x0f172a },
+        { id: 'neon_cyan',  brand: 'ENERSKIN', name: '에너스킨 E75 화이트 암 슬리브',price: 320, c1: '#f8fafc', c2: '#334155', c3: '#cbd5e1', color: 0xf8fafc },
+        { id: 'gold_slv',   brand: 'ENERSKIN', name: '에너스킨 E75 24K 골드 에디션',price: 500, c1: '#facc15', c2: '#111827', c3: '#b45309', color: 0xfacc15 },
+      ],
+      legsleeve: [
+        { id: 'none',      brand: 'FREE',     name: '미착용 (맨다리)',              price: 0,   c1: '#64748b', c2: '#94a3b8', c3: '#334155', color: null,     accent: null,     style: 'none' },
+        { id: 'calf_blk',  brand: 'ZAMST',    name: '잠스트 카프 슬리브 프레시오네', price: 160, c1: '#111827', c2: '#38bdf8', c3: '#020617', color: 0x111827, accent: 0x38bdf8, style: 'calf' },
+        { id: 'calf_wht',  brand: 'ZAMST',    name: '잠스트 카프 슬리브 (네이비)',   price: 200, c1: '#1e3a8a', c2: '#e2e8f0', c3: '#0f172a', color: 0x1e3a8a, accent: 0xe2e8f0, style: 'calf' },
+        { id: 'knee_pro',  brand: 'ZAMST',    name: '잠스트 ZK-MOTION 무릎 보호대', price: 270, c1: '#111827', c2: '#ef4444', c3: '#020617', color: 0x111827, accent: 0xef4444, style: 'knee' },
+        { id: 'full_red',  brand: 'ENERSKIN', name: '에너스킨 E75 니·레그 슬리브',   price: 360, c1: '#0f172a', c2: '#ef4444', c3: '#020617', color: 0x0f172a, accent: 0xef4444, style: 'full' },
+        { id: 'full_gold', brand: 'ENERSKIN', name: '에너스킨 E75 화이트·골드 리미티드', price: 520, c1: '#f8fafc', c2: '#eab308', c3: '#cbd5e1', color: 0xf8fafc, accent: 0xeab308, style: 'full' },
+      ],
+      wrist: [
+        { id: 'default',    brand: 'TEAM',     name: '기본 손목 아대',              price: 0,   c1: '#2563eb', c2: '#f8fafc', c3: '#1e3a8a', color: null },
+        { id: 'ynx_wht',    brand: 'ZAMST',    name: '잠스트 필르미스타 리스트',     price: 120, c1: '#f8fafc', c2: '#1e3a8a', c3: '#cbd5e1', color: 0xf8fafc },
+        { id: 'vic_lime',   brand: 'ZAMST',    name: '잠스트 리스트밴드 프로',       price: 180, c1: '#111827', c2: '#84cc16', c3: '#020617', color: 0x111827 },
+        { id: 'red_tape',   brand: 'ENERSKIN', name: '에너스킨 E75 손목 테이핑',     price: 240, c1: '#e11d48', c2: '#facc15', c3: '#881337', color: 0xe11d48 },
+        { id: 'gold_wb',    brand: 'ENERSKIN', name: '에너스킨 24K 골드 리스트',     price: 380, c1: '#facc15', c2: '#111827', c3: '#b45309', color: 0xfacc15 },
+      ],
+    };
+
+    function makeShopItemSVG(tab, item) {
+      if (tab === 'outfit') {
+        return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+          <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 L48 16 Q40 21 32 16 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M24 22 L40 32 L56 22 L56 30 L40 40 L24 30 Z" fill="${item.c3}"/>
+          <path d="M10 22 L18 32 L24 27 L24 16 Z" fill="${item.c2}" opacity="0.85"/>
+          <path d="M70 22 L62 32 L56 27 L56 16 Z" fill="${item.c2}" opacity="0.85"/>
+          <text x="40" y="53" text-anchor="middle" fill="${item.c2}" font-size="13" font-weight="900">01</text>
+        </svg>`;
+      }
+      if (tab === 'shoe') {
+        return `<svg viewBox="0 0 88 64" class="w-16 h-14 drop-shadow-md">
+          <path d="M12 42 L14 22 Q24 26 32 18 L48 30 L74 34 Q82 36 80 46 L12 46 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M26 37 L54 31 L62 38 L30 41 Z" fill="${item.c2}"/>
+          <rect x="10" y="45" width="70" height="6" rx="3" fill="#f8fafc" stroke="#020617" stroke-width="2.2"/>
+          <rect x="11" y="50" width="68" height="4.5" rx="2" fill="${item.c3}" stroke="#020617" stroke-width="1.8"/>
+        </svg>`;
+      }
+      if (tab === 'racket') {
+        return `<svg viewBox="0 0 76 76" class="w-16 h-14 drop-shadow-md">
+          <g transform="rotate(32 38 38)">
+            <ellipse cx="38" cy="23" rx="15" ry="19" fill="rgba(255,255,255,0.14)" stroke="${item.c1}" stroke-width="4.5"/>
+            <path d="M26 14 Q38 6 50 14" fill="none" stroke="${item.c2}" stroke-width="3.5" stroke-linecap="round"/>
+            <line x1="29" y1="9" x2="29" y2="37" stroke="#e2e8f0" stroke-width="0.9" opacity="0.7"/>
+            <line x1="38" y1="5" x2="38" y2="41" stroke="#e2e8f0" stroke-width="0.9" opacity="0.7"/>
+            <line x1="47" y1="9" x2="47" y2="37" stroke="#e2e8f0" stroke-width="0.9" opacity="0.7"/>
+            <line x1="24" y1="16" x2="52" y2="16" stroke="#e2e8f0" stroke-width="0.9" opacity="0.7"/>
+            <line x1="24" y1="24" x2="52" y2="24" stroke="#e2e8f0" stroke-width="0.9" opacity="0.7"/>
+            <line x1="26" y1="32" x2="50" y2="32" stroke="#e2e8f0" stroke-width="0.9" opacity="0.7"/>
+            <rect x="36.2" y="41" width="3.6" height="17" fill="${item.c1}"/>
+            <rect x="34.5" y="57" width="7" height="15" rx="2" fill="${item.c3}" stroke="#020617" stroke-width="2"/>
+          </g>
+        </svg>`;
+      }
+      if (tab === 'sleeve') {
+        if (item.id === 'none') {
+          return `<svg viewBox="0 0 76 64" class="w-16 h-14 opacity-60"><circle cx="38" cy="32" r="20" fill="none" stroke="#94a3b8" stroke-width="3" stroke-dasharray="5 4"/><line x1="24" y1="46" x2="52" y2="18" stroke="#94a3b8" stroke-width="3"/></svg>`;
+        }
+        if (item.brand === 'ENERSKIN') {
+          return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md">
+            <path d="M18 14 L34 10 L58 52 L44 58 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+            <path d="M23 19 L35 16 M27 26 L41 22 M32 34 L46 30 M37 42 L51 38 M42 50 L55 46" stroke="${item.c2}" stroke-width="2.6" stroke-linecap="round" opacity="0.92"/>
+            <path d="M25 14 L49 54" stroke="${item.c2}" stroke-width="1.8" stroke-dasharray="4 3" opacity="0.75"/>
+          </svg>`;
+        }
+        return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md">
+          <path d="M18 14 L34 10 L58 52 L44 58 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M26 22 L38 19 L49 41 L37 45 Z" fill="${item.c2}" opacity="0.88"/>
+          <line x1="18" y1="14" x2="34" y2="10" stroke="${item.c2}" stroke-width="3.5" stroke-linecap="round"/>
+          <line x1="44" y1="58" x2="58" y2="52" stroke="${item.c2}" stroke-width="3.5" stroke-linecap="round"/>
+        </svg>`;
+      }
+      if (tab === 'legsleeve') {
+        if (item.id === 'none') {
+          return `<svg viewBox="0 0 76 64" class="w-16 h-14 opacity-60"><circle cx="38" cy="32" r="20" fill="none" stroke="#94a3b8" stroke-width="3" stroke-dasharray="5 4"/><line x1="24" y1="46" x2="52" y2="18" stroke="#94a3b8" stroke-width="3"/></svg>`;
+        }
+        if (item.style === 'knee') {
+          return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md">
+            <path d="M26 14 Q40 10 54 14 L52 54 Q40 58 28 54 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+            <ellipse cx="40" cy="34" rx="9" ry="7" fill="none" stroke="${item.c2}" stroke-width="3"/>
+            <line x1="27" y1="20" x2="53" y2="20" stroke="${item.c2}" stroke-width="3"/>
+            <line x1="28" y1="48" x2="52" y2="48" stroke="${item.c2}" stroke-width="3"/>
+          </svg>`;
+        }
+        if (item.style === 'full') {
+          return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md">
+            <path d="M26 8 L54 8 L50 32 L47 60 L33 60 L30 32 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+            <path d="M29 18 L51 18 L49 25 L31 25 Z" fill="${item.c2}" opacity="0.9"/>
+            <ellipse cx="40" cy="34" rx="7" ry="5" fill="none" stroke="${item.c2}" stroke-width="2.5"/>
+            <path d="M33 48 L47 48 L46 53 L34 53 Z" fill="${item.c2}" opacity="0.85"/>
+          </svg>`;
+        }
+        return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md">
+          <path d="M24 12 L56 12 L50 58 L30 58 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M26 18 L54 18 L53 24 L27 24 Z" fill="${item.c2}" opacity="0.92"/>
+          <path d="M34 30 L46 30 L44 48 L36 48 Z" fill="${item.c2}" opacity="0.35"/>
+          <line x1="30" y1="53" x2="50" y2="53" stroke="${item.c2}" stroke-width="2.5"/>
+        </svg>`;
+      }
+      if (tab === 'wrist') {
+        return `<svg viewBox="0 0 80 64" class="w-16 h-14 drop-shadow-md">
+          <rect x="18" y="16" width="44" height="32" rx="10" fill="${item.c1}" stroke="#020617" stroke-width="3"/>
+          <rect x="20" y="28" width="40" height="8" fill="${item.c2}"/>
+          <line x1="28" y1="18" x2="28" y2="46" stroke="#020617" stroke-width="1.2" opacity="0.25"/>
+          <line x1="52" y1="18" x2="52" y2="46" stroke="#020617" stroke-width="1.2" opacity="0.25"/>
+        </svg>`;
+      }
+      if (item.id === 'shades') {
+        return `<svg viewBox="0 0 84 56" class="w-16 h-14 drop-shadow-md">
+          <path d="M8 22 Q42 14 76 22 L72 38 Q56 42 45 32 L39 32 Q28 42 12 38 Z" fill="${item.c1}" stroke="#020617" stroke-width="3"/>
+          <path d="M16 25 L34 23 L26 33 Z" fill="#ffffff" opacity="0.45"/>
+          <path d="M50 23 L68 25 L60 33 Z" fill="#ffffff" opacity="0.45"/>
+        </svg>`;
+      }
+      if (item.id === 'crown') {
+        return `<svg viewBox="0 0 80 64" class="w-16 h-14 drop-shadow-md">
+          <path d="M12 48 L8 20 L26 32 L40 12 L54 32 L72 20 L68 48 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+          <circle cx="40" cy="36" r="4.5" fill="${item.c3}"/>
+          <circle cx="24" cy="39" r="3" fill="#38bdf8"/>
+          <circle cx="56" cy="39" r="3" fill="#38bdf8"/>
+        </svg>`;
+      }
+      return `<svg viewBox="0 0 80 60" class="w-16 h-14 drop-shadow-md">
+        <rect x="12" y="22" width="56" height="14" rx="7" fill="${item.c1}" stroke="#020617" stroke-width="3"/>
+        <rect x="16" y="27" width="48" height="4" rx="2" fill="${item.c2}" opacity="0.85"/>
+        <path d="M58 34 L68 48 L60 50 L52 36 Z" fill="${item.c1}" stroke="#020617" stroke-width="2"/>
+      </svg>`;
+    }
+    let activeShopTab = 'outfit';
+
+    function getLocalGearSet(overrideOutfitId) {
+      return {
+        charId: userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun'),
+        outfit: overrideOutfitId || userProfile.equippedOutfit || 'default',
+        shoe: userProfile.equippedShoe || 'default',
+        acc: userProfile.equippedAcc || 'none',
+        sleeve: userProfile.equippedSleeve || 'none',
+        legsleeve: userProfile.equippedLegSleeve || 'none',
+        wrist: userProfile.equippedWrist || 'default',
+      };
+    }
+
+    function applyGearSetToPlayer(p, gear) {
+      if (!p || !p.rig || !p.rig.mats || !gear) return;
+      const m = p.rig.mats;
+      const cp = CHAR_PRESETS[gear.charId || (p.isFemale ? 'seoyeon' : 'minjun')] || CHAR_PRESETS.minjun;
+      if (m.hairMat) m.hairMat.color.setHex(cp.hair);
+      if (m.skinMat) m.skinMat.color.setHex(cp.skin);
+
+      const out = SHOP_ITEMS.outfit.find((x) => x.id === gear.outfit) || SHOP_ITEMS.outfit[0];
+      if (out.top !== null) {
+        m.topMat.color.setHex(out.top);
+        m.sleeveMat.color.setHex(out.sleeve);
+        m.shortsMat.color.setHex(out.shorts);
+        m.trimMat.color.setHex(out.trim);
+      } else {
+        m.topMat.color.setHex(cp.defTop);
+        m.sleeveMat.color.setHex(cp.defSleeve);
+        m.shortsMat.color.setHex(cp.defShorts);
+        m.trimMat.color.setHex(cp.defTrim);
+      }
+      const sh = SHOP_ITEMS.shoe.find((x) => x.id === gear.shoe) || SHOP_ITEMS.shoe[0];
+      m.shoeMat.color.setHex(sh.color !== null ? sh.color : cp.defShoe);
+
+      const acc = gear.acc || 'none';
+      if (p.rig.accs) {
+        p.rig.accs.shades.visible = (acc === 'shades');
+        p.rig.accs.crown.visible = (acc === 'crown');
+      }
+      if (acc === 'gold_band') {
+        m.bandMat.color.setHex(0xfacc15);
+        m.trimMat.color.setHex(0xfde047);
+      } else if (acc === 'kor_band') {
+        m.bandMat.color.setHex(0xdc2626);
+        m.trimMat.color.setHex(0xf8fafc);
+      } else {
+        m.bandMat.color.setHex(cp.defBand);
+      }
+      // 3D Compression Arm Sleeve on both arms!
+      const slv = SHOP_ITEMS.sleeve.find((x) => x.id === gear.sleeve) || SHOP_ITEMS.sleeve[0];
+      [p.rig.rArm, p.rig.lArm].forEach((arm) => {
+        if (!arm || !arm.armSleeveUpper) return;
+        const showSlv = slv.color !== null;
+        arm.armSleeveUpper.visible = showSlv;
+        arm.armSleeveFore.visible = showSlv;
+        if (showSlv) arm.armSleeveMat.color.setHex(slv.color);
+      });
+      // 3D Leg / Calf / Knee Compression Sleeve on both legs!
+      const legSlv = SHOP_ITEMS.legsleeve.find((x) => x.id === gear.legsleeve) || SHOP_ITEMS.legsleeve[0];
+      [p.rig.rLeg, p.rig.lLeg].forEach((leg) => {
+        if (!leg || !leg.legSleeveCalf) return;
+        const showKnee = legSlv.color !== null && (legSlv.style === 'knee' || legSlv.style === 'full');
+        const showCalf = legSlv.color !== null && (legSlv.style === 'calf' || legSlv.style === 'full');
+        leg.legSleeveKnee.visible = showKnee;
+        leg.legSleeveKneeTrim.visible = showKnee;
+        leg.legSleeveCalf.visible = showCalf;
+        leg.legSleeveCalfTrim.visible = showCalf;
+        if (legSlv.color !== null) {
+          leg.legSleeveMat.color.setHex(legSlv.color);
+          leg.legSleeveAccentMat.color.setHex(legSlv.accent || legSlv.color);
+        }
+      });
+      // 3D Wrist Guard / Sweatband on racket wrist!
+      const wbItem = SHOP_ITEMS.wrist.find((x) => x.id === gear.wrist) || SHOP_ITEMS.wrist[0];
+      [p.rig.rArm, p.rig.lArm].forEach((arm) => {
+        if (arm && arm.wbMat) arm.wbMat.color.setHex(wbItem.color !== null ? wbItem.color : cp.defBand);
+      });
+    }
+
+    function applyCosmeticsToPlayer(p) {
+      if (!p || !p.rig || !p.rig.mats || p.id !== 1) return;
+      applyGearSetToPlayer(p, getLocalGearSet());
+    }
+
+    function applyOutfitIdToPlayer(p, outfitId) {
+      if (!p || !p.rig || !p.rig.mats) return;
+      const m = p.rig.mats;
+      const out = SHOP_ITEMS.outfit.find((x) => x.id === outfitId) || SHOP_ITEMS.outfit[0];
+      if (out.top !== null) {
+        m.topMat.color.setHex(out.top);
+        m.sleeveMat.color.setHex(out.sleeve);
+        m.shortsMat.color.setHex(out.shorts);
+        m.trimMat.color.setHex(out.trim);
+      } else {
+        m.topMat.color.setHex(0xffffff);
+        m.sleeveMat.color.setHex(p.isFemale ? 0x0f172a : 0xf8fafc);
+        m.shortsMat.color.setHex(p.isFemale ? 0x1e293b : 0x1d4ed8);
+        m.trimMat.color.setHex(p.isFemale ? 0xfacc15 : 0xf97316);
+      }
+    }
+
+    function getActiveP2PRacketId() {
+      const sel = document.getElementById('p2pRacketSelect');
+      return (sel && sel.value && RACKETS[sel.value]) ? sel.value : selectedRacketId;
+    }
+
+    function getActiveP2POutfitId() {
+      const sel = document.getElementById('p2pOutfitSelect');
+      return (sel && sel.value) ? sel.value : (userProfile.equippedOutfit || 'default');
+    }
+
+    function populateP2PLoadoutSelectors() {
+      const rSel = document.getElementById('p2pRacketSelect');
+      const oSel = document.getElementById('p2pOutfitSelect');
+      if (rSel && rSel.options.length === 0) {
+        Object.values(RACKETS).forEach((rk) => {
+          const opt = document.createElement('option');
+          opt.value = rk.id;
+          opt.textContent = `${rk.balance.split(' ')[0]} ${rk.short} (${rk.pwr}/${rk.ctrl}/${rk.spd})`;
+          rSel.appendChild(opt);
+        });
+      }
+      if (rSel) rSel.value = selectedRacketId;
+      if (oSel && oSel.options.length === 0) {
+        SHOP_ITEMS.outfit.forEach((o) => {
+          const opt = document.createElement('option');
+          opt.value = o.id;
+          opt.textContent = o.name;
+          oSel.appendChild(opt);
+        });
+      }
+      if (oSel) oSel.value = userProfile.equippedOutfit || 'default';
+    }
+
+    function renderStorySheet() {
+      const wrap = document.getElementById('storyStageList');
+      if (!wrap) return;
+      wrap.innerHTML = '';
+      const cleared = userProfile.storyCleared || 0;
+      STORY_STAGES.forEach((st) => {
+        const unlocked = st.idx <= cleared;
+        const isDone = st.idx < cleared;
+        const card = document.createElement('div');
+        card.className = unlocked
+          ? 'brawl-card rounded-2xl p-3 bg-slate-900/95 flex items-center justify-between gap-2.5'
+          : 'rounded-2xl p-3 bg-slate-950/75 border border-slate-800 opacity-60 flex items-center justify-between gap-2.5';
+        card.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5">
+              <span class="text-base">${st.icon}</span>
+              <span class="text-xs sm:text-sm font-black text-white truncate">${st.name}</span>
+              ${isDone ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/25 border border-emerald-400/60 text-[9px] font-black text-emerald-300 shrink-0">클리어</span>' : ''}
+            </div>
+            <div class="text-[10px] text-slate-300 mt-0.5">${st.desc}</div>
+            <div class="text-[10px] text-amber-300 font-bold mt-0.5">라이벌: ${st.rival} · ${st.pts}점제 · 보상 🪙 ${isDone ? Math.round(st.reward * 0.4) : st.reward} P</div>
+          </div>
+          <button type="button" ${unlocked ? '' : 'disabled'} class="${unlocked ? 'arcade-btn px-3 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-black shrink-0' : 'px-3 py-2 rounded-xl bg-slate-800 text-slate-500 text-xs font-black shrink-0'}">
+            ${unlocked ? (isDone ? '재도전' : '도전!') : '🔒 잠김'}
+          </button>`;
+        if (unlocked) {
+          card.querySelector('button').onclick = () => {
+            audio.ensure();
+            startStoryStage(st.idx);
+          };
+        }
+        wrap.appendChild(card);
+      });
+    }
+
+    function startStoryStage(idx) {
+      const st = STORY_STAGES[idx];
+      if (!st) return;
+      state.storyStageIdx = idx;
+      state.storyRivalName = st.rival;
+      state.storySpeedMul = st.spd;
+      state.aiDiff = st.diff;
+      state.winPoints = st.pts;
+      startMatch('ai');
+      const stageAccents = ['#38bdf8', '#22c55e', '#a855f7', '#ef4444', '#f97316', '#06b6d4', '#eab308', '#facc15'];
+      updateArenaBoardBanner(`${st.icon} ${st.name.replace(/^\d+\.\s*/, '')}   •   HIGH CLEAR`, stageAccents[idx] || '#f59e0b');
+      showCallout(`${st.icon} ${st.short} · vs ${st.rival}!`, 'bg-amber-400 border-slate-950 text-slate-950');
+    }
+
+    function renderShopSheet() {
+      const coinsEl = document.getElementById('shopCoinsBadge');
+      if (coinsEl) coinsEl.textContent = `🪙 ${userProfile.coins || 0} P`;
+      document.querySelectorAll('.shop-tab-btn').forEach((b) => {
+        b.className = b.dataset.shopTab === activeShopTab
+          ? 'shop-tab-btn py-1.5 rounded-xl text-xs font-black border bg-amber-400 text-slate-950 border-amber-300'
+          : 'shop-tab-btn py-1.5 rounded-xl text-xs font-black border bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700';
+      });
+      const grid = document.getElementById('shopItemGrid');
+      if (!grid) return;
+      grid.innerHTML = '';
+      const list = SHOP_ITEMS[activeShopTab] || [];
+      if (!userProfile.ownedSleeves) userProfile.ownedSleeves = ['none'];
+      if (!userProfile.ownedLegSleeves) userProfile.ownedLegSleeves = ['none'];
+      if (!userProfile.ownedWrists) userProfile.ownedWrists = ['default'];
+      const ownedMap = {
+        outfit: userProfile.ownedOutfits || ['default'],
+        shoe: userProfile.ownedShoes || ['default'],
+        racket: userProfile.ownedRackets || ['bs12', 'arc11pro'],
+        acc: userProfile.ownedAccs || ['none'],
+        sleeve: userProfile.ownedSleeves,
+        legsleeve: userProfile.ownedLegSleeves,
+        wrist: userProfile.ownedWrists,
+      };
+      const eqMap = {
+        outfit: userProfile.equippedOutfit || 'default',
+        shoe: userProfile.equippedShoe || 'default',
+        racket: selectedRacketId,
+        acc: userProfile.equippedAcc || 'none',
+        sleeve: userProfile.equippedSleeve || 'none',
+        legsleeve: userProfile.equippedLegSleeve || 'none',
+        wrist: userProfile.equippedWrist || 'default',
+      };
+      const owned = ownedMap[activeShopTab];
+      const equipped = eqMap[activeShopTab];
+
+      list.forEach((item) => {
+        const isOwned = item.price === 0 || owned.includes(item.id);
+        const isEq = equipped === item.id;
+        const canBuy = (userProfile.coins || 0) >= item.price;
+        const card = document.createElement('div');
+        card.className = isEq
+          ? 'rounded-2xl p-2.5 bg-amber-500/15 border-2 border-amber-400 flex flex-col items-center gap-1.5 text-center'
+          : 'rounded-2xl p-2.5 bg-slate-900/90 border border-slate-700 flex flex-col items-center gap-1.5 text-center';
+        const bCol = item.brand === 'YONEX' ? 'bg-sky-500/25 text-sky-300 border-sky-400/50' : (item.brand === 'VICTOR' ? 'bg-emerald-500/25 text-emerald-300 border-emerald-400/50' : (item.brand === 'ENERSKIN' ? 'bg-rose-500/25 text-rose-300 border-rose-400/50' : (item.brand === 'ZAMST' ? 'bg-violet-500/25 text-violet-300 border-violet-400/50' : 'bg-amber-500/25 text-amber-300 border-amber-400/50')));
+        card.innerHTML = `
+          <div class="w-full flex items-center justify-between">
+            <span class="px-1.5 py-0.5 rounded text-[9px] font-black border ${bCol}">${item.brand || 'PRO'}</span>
+            ${isEq ? '<span class="text-[9px] font-black text-emerald-300">장착됨</span>' : ''}
+          </div>
+          <div class="py-0.5 flex items-center justify-center">${makeShopItemSVG(activeShopTab, item)}</div>
+          <div class="text-[11px] font-black text-white leading-tight min-h-[26px] flex items-center justify-center">${item.name}</div>
+          ${activeShopTab === 'racket' && RACKETS[item.id] ? (() => {
+            const rs = RACKETS[item.id];
+            return `<div class="w-full space-y-0.5 text-[9px] text-left bg-slate-950/75 rounded-lg p-1.5 border border-slate-800">
+              <div class="text-center font-black text-amber-300 mb-0.5">${rs.balance}</div>
+              <div class="flex items-center gap-1"><span class="w-7 text-rose-300">파워</span><div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-rose-500" style="width:${rs.pwr * 10}%"></div></div></div>
+              <div class="flex items-center gap-1"><span class="w-7 text-emerald-300">컨트롤</span><div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-emerald-400" style="width:${rs.ctrl * 10}%"></div></div></div>
+              <div class="flex items-center gap-1"><span class="w-7 text-sky-300">스피드</span><div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-sky-400" style="width:${rs.spd * 10}%"></div></div></div>
+            </div>`;
+          })() : ''}
+          <button type="button" class="w-full py-1.5 rounded-xl text-[11px] font-black ${isEq ? 'bg-emerald-400 text-slate-950' : (isOwned ? 'bg-sky-400 text-slate-950' : (canBuy ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-400'))}">
+            ${isEq ? '✓ 장착 중' : (isOwned ? '장착하기' : `🪙 ${item.price} P`)}
+          </button>`;
+        card.querySelector('button').onclick = () => {
+          audio.ensure();
+          if (isEq) return;
+          if (!isOwned) {
+            if ((userProfile.coins || 0) < item.price) {
+              showCallout('🪙 포인트가 부족해요! 스토리 대회를 클리어해보세요!', 'bg-rose-950/95 border-rose-400 text-rose-200');
+              return;
+            }
+            userProfile.coins -= item.price;
+            owned.push(item.id);
+            audio.playWin();
+            showCallout(`🛍️ [${item.name}] 구매 완료!`, 'bg-emerald-400 border-slate-950 text-slate-950');
+          }
+          if (activeShopTab === 'outfit') userProfile.equippedOutfit = item.id;
+          else if (activeShopTab === 'shoe') userProfile.equippedShoe = item.id;
+          else if (activeShopTab === 'acc') userProfile.equippedAcc = item.id;
+          else if (activeShopTab === 'sleeve') userProfile.equippedSleeve = item.id;
+          else if (activeShopTab === 'legsleeve') userProfile.equippedLegSleeve = item.id;
+          else if (activeShopTab === 'wrist') userProfile.equippedWrist = item.id;
+          else if (activeShopTab === 'racket') {
+            selectedRacketId = item.id;
+            userProfile.racketId = item.id;
+            applyRacketToPlayer(p1, item.id);
+            renderRacketSelector();
+          }
+          applyCosmeticsToPlayer(p1);
+          saveProfile();
+          renderShopSheet();
+        };
+        grid.appendChild(card);
+      });
+    }
+
+    let activeEquipSlot = 'racket';
+    function renderEquipSheet() {
+      const cp = CHAR_PRESETS[userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun')] || CHAR_PRESETS.minjun;
+      const emojiMap = { minjun: '👦', seoyeon: '👧', taeo: '🧑', jia: '👩' };
+      document.getElementById('equipCharAvatar').textContent = emojiMap[cp.id] || '👦';
+      document.getElementById('equipCharName').textContent = `${getDisplayNickname()} (${cp.name})`;
+      document.getElementById('equipCharTier').textContent = `${getRankTier()} · 🏆 ${userProfile.trophies || 0}`;
+      document.getElementById('equipRecordMini').textContent = `최고 ${userProfile.recordSpeedKmh || 0}km/h · 스토리 ${userProfile.storyCleared || 0}/${STORY_STAGES.length}`;
+
+      const eqOut = SHOP_ITEMS.outfit.find((x) => x.id === userProfile.equippedOutfit) || SHOP_ITEMS.outfit[0];
+      const eqShoe = SHOP_ITEMS.shoe.find((x) => x.id === userProfile.equippedShoe) || SHOP_ITEMS.shoe[0];
+      const eqAcc = SHOP_ITEMS.acc.find((x) => x.id === userProfile.equippedAcc) || SHOP_ITEMS.acc[0];
+      const eqSlv = SHOP_ITEMS.sleeve.find((x) => x.id === userProfile.equippedSleeve) || SHOP_ITEMS.sleeve[0];
+      const eqLeg = SHOP_ITEMS.legsleeve.find((x) => x.id === userProfile.equippedLegSleeve) || SHOP_ITEMS.legsleeve[0];
+      const eqWb  = SHOP_ITEMS.wrist.find((x) => x.id === userProfile.equippedWrist) || SHOP_ITEMS.wrist[0];
+      const eqRkItem = SHOP_ITEMS.racket.find((x) => x.id === selectedRacketId) || SHOP_ITEMS.racket[0];
+      const rkSpec = RACKETS[selectedRacketId] || RACKETS.bs12;
+
+      document.getElementById('slotImgOutfit').innerHTML = makeShopItemSVG('outfit', eqOut);
+      document.getElementById('slotNameOutfit').textContent = eqOut.name;
+      document.getElementById('slotImgSleeve').innerHTML = makeShopItemSVG('sleeve', eqSlv);
+      document.getElementById('slotNameSleeve').textContent = eqSlv.name;
+      document.getElementById('slotImgLegSleeve').innerHTML = makeShopItemSVG('legsleeve', eqLeg);
+      document.getElementById('slotNameLegSleeve').textContent = eqLeg.name;
+      document.getElementById('slotImgShoe').innerHTML = makeShopItemSVG('shoe', eqShoe);
+      document.getElementById('slotNameShoe').textContent = eqShoe.name;
+      document.getElementById('slotImgAcc').innerHTML = makeShopItemSVG('acc', eqAcc);
+      document.getElementById('slotNameAcc').textContent = eqAcc.name;
+      document.getElementById('slotImgWrist').innerHTML = makeShopItemSVG('wrist', eqWb);
+      document.getElementById('slotNameWrist').textContent = eqWb.name;
+      document.getElementById('slotImgRacket').innerHTML = makeShopItemSVG('racket', eqRkItem);
+      document.getElementById('slotNameRacket').textContent = rkSpec.short;
+      document.getElementById('slotBalRacket').textContent = rkSpec.balance;
+
+      // Update live stat bars
+      document.getElementById('statBarPwr').style.width = `${rkSpec.pwr * 10}%`;
+      document.getElementById('statValPwr').textContent = `${rkSpec.pwr} / 10`;
+      document.getElementById('statBarCtrl').style.width = `${rkSpec.ctrl * 10}%`;
+      document.getElementById('statValCtrl').textContent = `${rkSpec.ctrl} / 10`;
+      document.getElementById('statBarSpd').style.width = `${rkSpec.spd * 10}%`;
+      document.getElementById('statValSpd').textContent = `${rkSpec.spd} / 10`;
+
+      // Highlight active slot
+      document.querySelectorAll('.eq-slot-btn').forEach((b) => {
+        const on = b.dataset.eqSlot === activeEquipSlot;
+        b.classList.toggle('border-amber-400', on);
+        b.classList.toggle('bg-amber-500/15', on);
+        b.classList.toggle('border-slate-700', !on);
+      });
+
+      // Populate owned inventory bag for selected slot
+      const labelMap = { outfit: '유니폼', shoe: '배드민턴화', racket: '라켓', acc: '헤어밴드', sleeve: '암 슬리브', legsleeve: '레그 슬리브', wrist: '손목 보호대' };
+      const ownedMap = {
+        outfit: userProfile.ownedOutfits || ['default'],
+        shoe: userProfile.ownedShoes || ['default'],
+        racket: userProfile.ownedRackets || ['bs12', 'arc11pro'],
+        acc: userProfile.ownedAccs || ['none'],
+        sleeve: userProfile.ownedSleeves || ['none'],
+        legsleeve: userProfile.ownedLegSleeves || ['none'],
+        wrist: userProfile.ownedWrists || ['default'],
+      };
+      const curIdMap = {
+        outfit: userProfile.equippedOutfit || 'default',
+        shoe: userProfile.equippedShoe || 'default',
+        racket: selectedRacketId,
+        acc: userProfile.equippedAcc || 'none',
+        sleeve: userProfile.equippedSleeve || 'none',
+        legsleeve: userProfile.equippedLegSleeve || 'none',
+        wrist: userProfile.equippedWrist || 'default',
+      };
+      const ownedIds = ownedMap[activeEquipSlot];
+      const curId = curIdMap[activeEquipSlot];
+      const ownedItems = (SHOP_ITEMS[activeEquipSlot] || []).filter((it) => it.price === 0 || ownedIds.includes(it.id));
+
+      document.getElementById('equipBagTitle').textContent = `🎒 보유 중인 ${labelMap[activeEquipSlot]} (클릭해 장착)`;
+      document.getElementById('equipBagCount').textContent = `${ownedItems.length}개 보유`;
+      const bag = document.getElementById('equipBagGrid');
+      bag.innerHTML = '';
+      ownedItems.forEach((it) => {
+        const isEq = it.id === curId;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isEq
+          ? 'rounded-xl p-1.5 bg-emerald-500/20 border-2 border-emerald-400 flex flex-col items-center gap-0.5 text-center transition'
+          : 'rounded-xl p-1.5 bg-slate-900/90 border border-slate-700 hover:border-amber-400 flex flex-col items-center gap-0.5 text-center transition';
+        btn.innerHTML = `<div class="scale-75 -my-2">${makeShopItemSVG(activeEquipSlot, it)}</div><div class="text-[10px] font-bold text-white truncate w-full">${it.name}</div><div class="text-[9px] font-black ${isEq ? 'text-emerald-300' : 'text-slate-400'}">${isEq ? '✓ 장착 중' : '장착'}</div>`;
+        btn.onclick = () => {
+          audio.ensure();
+          if (activeEquipSlot === 'outfit') userProfile.equippedOutfit = it.id;
+          else if (activeEquipSlot === 'shoe') userProfile.equippedShoe = it.id;
+          else if (activeEquipSlot === 'acc') userProfile.equippedAcc = it.id;
+          else if (activeEquipSlot === 'sleeve') userProfile.equippedSleeve = it.id;
+          else if (activeEquipSlot === 'legsleeve') userProfile.equippedLegSleeve = it.id;
+          else if (activeEquipSlot === 'wrist') userProfile.equippedWrist = it.id;
+          else if (activeEquipSlot === 'racket') {
+            selectedRacketId = it.id;
+            userProfile.racketId = it.id;
+            applyRacketToPlayer(p1, it.id);
+            renderRacketSelector();
+          }
+          applyCosmeticsToPlayer(p1);
+          saveProfile();
+          renderEquipSheet();
+        };
+        bag.appendChild(btn);
+      });
+    }
 
     const RANK_TIERS = [
       { min: 0,   next: 75,  name: '🥉 루키' },
@@ -4988,6 +6143,15 @@
           const parsed = JSON.parse(raw);
           Object.assign(userProfile, parsed);
           if (typeof parsed.trophies !== 'number') userProfile.trophies = (userProfile.wins || 0) * 25;
+          if (!Array.isArray(userProfile.ownedOutfits)) userProfile.ownedOutfits = ['default'];
+          if (!Array.isArray(userProfile.ownedShoes)) userProfile.ownedShoes = ['default'];
+          if (!Array.isArray(userProfile.ownedRackets)) userProfile.ownedRackets = ['bs12', 'arc11pro'];
+          if (!Array.isArray(userProfile.ownedAccs)) userProfile.ownedAccs = ['none'];
+          if (!Array.isArray(userProfile.ownedSleeves)) userProfile.ownedSleeves = ['none'];
+          if (!Array.isArray(userProfile.ownedLegSleeves)) userProfile.ownedLegSleeves = ['none'];
+          if (!Array.isArray(userProfile.ownedWrists)) userProfile.ownedWrists = ['default'];
+          if (!userProfile.equippedLegSleeve) userProfile.equippedLegSleeve = 'none';
+          if (typeof userProfile.boardBannerText !== 'string') userProfile.boardBannerText = '';
         }
       } catch (_) {}
     }
@@ -5015,6 +6179,7 @@
       const nick = getDisplayNickname();
       const hb = document.getElementById('homeRankBadge'); if (hb) hb.textContent = `${tier} · ${nick}`;
       const hr = document.getElementById('homeRecordText'); if (hr) hr.textContent = `🏆 ${userProfile.trophies || 0} · ${userProfile.wins}승 ${userProfile.losses}패`;
+      const hc = document.getElementById('homeCoinsText'); if (hc) hc.textContent = `${userProfile.coins || 0} P`;
       const sni = document.getElementById('settingsNickInput'); if (sni && document.activeElement !== sni) sni.value = userProfile.nickname || '';
       const st = document.getElementById('settingsRankTier'); if (st) st.textContent = tier;
       const rw = document.getElementById('recWinLoss'); if (rw) rw.textContent = `${userProfile.wins}승 ${userProfile.losses}패`;
@@ -5043,47 +6208,289 @@
       saveProfile();
     }
 
-    const TUT_STEPS = [
-      { badge: 'STEP 1 / 3', title: '1. 조이스틱 조준 후 서브하기', desc: '왼쪽 조이스틱을 움직여 코트 노란 원(◎)을 조준한 채 오른쪽 🏸 서브 버튼을 누르세요!' },
-      { badge: 'STEP 2 / 3', title: '2. 타이밍 맞춰 리시브·스매시', desc: '날아오는 셔틀콕에 맞춰 오른쪽 🔥스매시·☁️클리어·🍃드롭 버튼을 눌러보세요!' },
-      { badge: 'STEP 3 / 3', title: '3. 속임수 페인트 샷 써보기', desc: '⬆ 점프 중 🍃드롭을 누르거나, 🍃드롭을 살짝 길게(PC는 E키) 눌러 상대를 속여보세요!' },
+    const ACADEMY_LESSONS = [
+      {
+        id: 'footwork', title: '1. 기본 풋워크 & 홈 복귀', goal: 4, defaultDir: 'center',
+        desc: '초록 목표(좌전위→중앙→우후위→중앙)를 차례대로 밟으며 중앙 복귀 감각을 익히세요!',
+        tip: '💡 기초 핵심: 발 속도보다 치고 즉시 중앙(홈 포지션)으로 돌아오는 습관이 먼저입니다.',
+      },
+      {
+        id: 'clear', title: '2. 하이 클리어 [기초]', goal: 3, defaultDir: 'center',
+        desc: '중앙으로 일정하게 오는 공을 ☁️ 클리어(G)로 타이밍 맞춰 3번 넘겨보세요!',
+        tip: '💡 기초 핵심: 방향은 신경 쓰지 말고, 노란 타이밍에 머리 앞쪽에서 길게 치는 감각에 집중하세요.',
+      },
+      {
+        id: 'drop', title: '3. 컷 드롭 [기초]', goal: 3, defaultDir: 'center',
+        desc: '중앙으로 오는 공을 🍃 드롭(H)으로 네트 바로 뒤에 3번 부드럽게 떨어뜨리세요!',
+        tip: '💡 기초 핵심: 클리어와 같은 타이밍으로 들어가 부드럽게 톡 끊어 넘기는 느낌을 익히세요.',
+      },
+      {
+        id: 'smash', title: '4. 점프 스매시 [기초]', goal: 3, defaultDir: 'center',
+        desc: '높게 뜬 찬스볼에 맞춰 ⬆ 점프(Space) 후 공중에서 🔥 스매시(F)로 3번 꽂아 넣으세요!',
+        tip: '💡 기초 핵심: 공이 최고점에서 떨어지기 직전 점프해서 때리면 300km/h+ 강스매시가 터집니다.',
+      },
+      {
+        id: 'feint', title: '5. 속임수 페인트 [기초]', goal: 2, defaultDir: 'center',
+        desc: '점프 중 🍃 드롭 또는 지상에서 🍃 드롭 길게(PC E키)로 2번 속여 넘기세요!',
+        tip: '💡 기초 핵심: 강스매시 자세로 속인 뒤 네트 앞에 뚝 떨어뜨리는 고급 기술입니다.',
+      },
+      {
+        id: 'course', title: '6. [심화] 좌·중·우 코스 공략', goal: 3, defaultDir: 'center',
+        courses: [{ name: '왼쪽 코스', x: -1.75, z: -4.85 }, { name: '가운데 코스', x: 0, z: -5.15 }, { name: '오른쪽 코스', x: 1.75, z: -4.85 }],
+        desc: '이제 방향키로 조준해 원하는 샷으로 상대 코트 노란 타깃(좌→중→우)을 3번 맞히세요!',
+        tip: '💡 심화 핵심: 타격 순간 방향키를 왼쪽·가운데·오른쪽으로 누르면 원하는 코너로 꺾입니다.',
+      },
+      {
+        id: 'multi', title: '7. [실전] 끝선 6코너 & 홈 복귀', goal: 5, defaultDir: 'edge',
+        desc: '머신이 아웃라인 끝선까지 보내는 공을 5번 인(IN)으로 받아내고 즉시 중앙 복귀하세요!',
+        tip: '💡 실전 핵심: 코너로 이동해 치자마자 파란 홈 포지션 원으로 돌아와 다음 공을 준비하세요.',
+      },
+    ];
+    const FOOTWORK_TARGETS = [
+      { x: -1.85, z: 1.75 },
+      { x: 0.0,   z: 3.35 },
+      { x: 1.95,  z: 5.55 },
+      { x: 0.0,   z: 3.35 },
     ];
 
-    function startTutorial() {
-      state.tutorialActive = true;
-      state.tutorialStep = 0;
-      startMatch('ai');
-      renderTutorialStep();
+    function planNextMachineFeed() {
+      const L = ACADEMY_LESSONS[state.lessonIdx] || ACADEMY_LESSONS[0];
+      if (L.id === 'footwork') { shuttleMachine.nextFeed = null; return; }
+      state.machineCycle++;
+      let tx = 0, tz = 3.35, apexY = 4.6, flightT = 1.32;
+      const dir = state.machineDir;
+      if (dir === 'front') {
+        tx = (Math.random() - 0.5) * 1.15;
+        tz = 1.65 + Math.random() * 0.55;
+        apexY = 3.55; flightT = 1.06;
+      } else if (dir === 'back') {
+        tx = (Math.random() - 0.5) * 1.75;
+        tz = 5.45 + Math.random() * 0.85;
+        apexY = 5.35; flightT = 1.58;
+      } else if (dir === 'edge') {
+        // Pro Out-Line Edge Drill: kisses sidelines (±2.34m) & deep back boundary (6.28m) / tight front corners!
+        const corners = [
+          { x: -2.32, z: 6.28, a: 5.45, ft: 1.62 },
+          { x:  2.32, z: 6.28, a: 5.45, ft: 1.62 },
+          { x: -2.28, z: 1.85, a: 3.65, ft: 1.12 },
+          { x:  2.28, z: 1.85, a: 3.65, ft: 1.12 },
+          { x: -2.36, z: 4.15, a: 4.55, ft: 1.36 },
+          { x:  2.36, z: 4.15, a: 4.55, ft: 1.36 },
+        ];
+        const pick = corners[(state.machineCycle - 1) % corners.length];
+        tx = pick.x; tz = pick.z; apexY = pick.a; flightT = pick.ft;
+      } else if (dir === 'lr') {
+        tx = (state.machineCycle % 2 === 1 ? -1 : 1) * 2.15;
+        tz = 3.65;
+      } else if (dir === 'fb') {
+        const isFront = (state.machineCycle % 2 === 1);
+        tx = (Math.random() - 0.5) * 1.45;
+        tz = isFront ? 1.75 : 6.05;
+        apexY = isFront ? 3.60 : 5.35;
+        flightT = isFront ? 1.06 : 1.58;
+      } else if (dir === 'random') {
+        tx = (Math.random() * 2 - 1) * 2.28;
+        tz = 1.75 + Math.random() * 4.50;
+        apexY = 3.60 + ((tz - 1.75) / 4.50) * 1.80;
+        flightT = 1.06 + (tz - 1.75) * 0.12;
+      } else {
+        tx = (Math.random() - 0.5) * 0.45;
+        tz = (L.id === 'smash' || L.id === 'feint') ? 3.15 : (L.id === 'drop' ? 2.85 : 3.55);
+      }
+      if (L.id === 'smash' && dir === 'center') { apexY = 5.1; flightT = 1.45; }
+      else if (L.id === 'drop' && dir === 'center') { apexY = 3.9; flightT = 1.24; }
+
+      const startX = shuttleMachine.group.position.x;
+      const startZ = shuttleMachine.group.position.z + 0.35;
+      shuttleMachine.targetYaw = Math.atan2(tx - startX, tz - startZ);
+      // Natural barrel elevation pitch: tilts slightly higher for deep backcourt feeds, flatter for front net feeds!
+      shuttleMachine.targetPitch = Math.PI / 2 - (0.22 + Math.min(0.32, (apexY - 3.3) * 0.14));
+      shuttleMachine.nextFeed = { tx, tz, apexY, flightT };
     }
 
-    function renderTutorialStep() {
+    function setMachineDir(dir) {
+      state.machineDir = dir;
+      document.querySelectorAll('.mdir-btn').forEach((b) => {
+        b.className = b.dataset.mdir === dir
+          ? 'mdir-btn flex-1 py-1 rounded-md text-[11px] font-bold border bg-amber-400 text-slate-950 border-amber-300'
+          : 'mdir-btn flex-1 py-1 rounded-md text-[11px] font-bold border bg-slate-800 text-slate-200 border-slate-600 hover:bg-slate-700';
+      });
+      if (state.mode === 'practice' && !shuttle.inPlay) planNextMachineFeed();
+    }
+
+    function renderLessonHUD() {
       const ov = document.getElementById('tutorialOverlay');
       if (!ov) return;
-      if (!state.tutorialActive || state.tutorialStep >= TUT_STEPS.length) {
-        ov.classList.add('hidden');
-        return;
+      if (state.mode !== 'practice') { ov.classList.add('hidden'); return; }
+      const L = ACADEMY_LESSONS[state.lessonIdx] || ACADEMY_LESSONS[0];
+      document.getElementById('tutStepBadge').textContent = `L${state.lessonIdx + 1}/${ACADEMY_LESSONS.length}`;
+      document.getElementById('tutProgressBadge').textContent = `${Math.min(state.lessonHits, L.goal)}/${L.goal}`;
+      const ts = document.getElementById('tutTitleShort'); if (ts) ts.textContent = L.title;
+      document.getElementById('tutTitle').textContent = L.title;
+      const crs = L.courses ? L.courses[Math.min(state.lessonHits, L.courses.length - 1)] : null;
+      state.shotCourseTarget = crs;
+      if (crs) {
+        shotTargetZone.visible = true;
+        shotTargetZone.position.set(crs.x, 0.026, crs.z);
+        document.getElementById('tutDesc').textContent = `🎯 목표 코스: [${crs.name}] — ${L.desc}`;
+      } else {
+        shotTargetZone.visible = false;
+        document.getElementById('tutDesc').textContent = L.desc;
       }
-      const s = TUT_STEPS[state.tutorialStep];
-      document.getElementById('tutStepBadge').textContent = s.badge;
-      document.getElementById('tutTitle').textContent = s.title;
-      document.getElementById('tutDesc').textContent = s.desc;
+      homePosPad.visible = (state.mode === 'practice');
+      document.getElementById('tutCoachTip').textContent = L.tip;
+      const dirRow = document.getElementById('machineDirRow');
+      if (dirRow) dirRow.classList.toggle('hidden', L.id === 'footwork');
+      updateTutorialButtonHighlights();
       ov.classList.remove('hidden');
     }
 
-    function advanceTutorial(nextStep) {
-      if (!state.tutorialActive || state.tutorialStep >= nextStep) return;
-      state.tutorialStep = nextStep;
-      if (state.tutorialStep >= TUT_STEPS.length) {
-        state.tutorialActive = false;
-        userProfile.tutorialDone = true;
-        saveProfile();
-        document.getElementById('tutorialOverlay')?.classList.add('hidden');
-        showCallout('🎉 조작 마스터 완료! 이제 실전 경기입니다!', 'bg-emerald-950/95 border-emerald-400 text-emerald-200');
-      } else {
-        renderTutorialStep();
-        showCallout('✅ 잘했어요! 다음 단계로 넘어갑니다', 'bg-emerald-950/95 border-emerald-400 text-emerald-200');
+    function updateTutorialButtonHighlights() {
+      const joyEl = document.getElementById('joyZone');
+      const btnJump = document.getElementById('btnJumpTouch');
+      const btnClear = document.querySelector('#touchControls button[data-act="clear"]');
+      const btnDrop = document.querySelector('#touchControls button[data-act="drop"]');
+      const btnSmash = document.querySelector('#touchControls button[data-act="smash"]');
+      [joyEl, btnJump, btnClear, btnDrop, btnSmash].forEach((el) => el?.classList.remove('tut-blink'));
+      if (state.mode !== 'practice') return;
+      const L = ACADEMY_LESSONS[state.lessonIdx];
+      if (!L) return;
+      if (L.id === 'footwork' || L.id === 'course') joyEl?.classList.add('tut-blink');
+      else if (L.id === 'clear') btnClear?.classList.add('tut-blink');
+      else if (L.id === 'drop' || L.id === 'feint') btnDrop?.classList.add('tut-blink');
+      else if (L.id === 'smash') {
+        btnJump?.classList.add('tut-blink');
+        btnSmash?.classList.add('tut-blink');
       }
     }
+
+    function selectLesson(idx) {
+      state.lessonIdx = Math.max(0, Math.min(ACADEMY_LESSONS.length - 1, idx));
+      state.lessonHits = 0;
+      state.footworkIdx = 0;
+      state.machineTimer = 1.15;
+      state.machineCycle = 0;
+      const L = ACADEMY_LESSONS[state.lessonIdx];
+      setMachineDir(L.defaultDir);
+      p1.x = 0; p1.y = 0; p1.z = 3.2; p1.vx = 0; p1.vz = 0; p1.onGround = true; p1.emote = null;
+      shuttle.inPlay = false; shuttle.x = 0; shuttle.y = 1.25; shuttle.z = -3.5; shuttle.vx = 0; shuttle.vy = 0; shuttle.vz = 0;
+      state.shuttleTrail = [];
+      state.phase = 'rally';
+      footworkPad.visible = (L.id === 'footwork');
+      if (L.id === 'footwork') {
+        const ft = FOOTWORK_TARGETS[0];
+        footworkPad.position.set(ft.x, 0.025, ft.z);
+      } else {
+        planNextMachineFeed();
+      }
+      renderLessonHUD();
+      showCallout(`🎓 ${L.title}`, 'bg-amber-400 border-slate-950 text-slate-950');
+    }
+
+    function launchMachineShuttle() {
+      const L = ACADEMY_LESSONS[state.lessonIdx] || ACADEMY_LESSONS[0];
+      if (L.id === 'footwork') return;
+      if (!shuttleMachine.nextFeed) planNextMachineFeed();
+      const { tx, tz, apexY, flightT } = shuttleMachine.nextFeed;
+      shuttleMachine.nextFeed = null;
+
+      const startX = shuttleMachine.group.position.x;
+      const startZ = shuttleMachine.group.position.z + 0.35;
+      shuttleMachine.recoil = 1.0;
+      shuttleMachine.ledMat.color.setHex(0x34d399);
+
+      shuttle.x = startX; shuttle.y = 1.32; shuttle.z = startZ;
+      const vel = aimVelocityToTarget(startX, startZ, tx, tz, flightT, 'normal');
+      shuttle.vx = vel.vx; shuttle.vz = vel.vz;
+      shuttle.vy = Math.max(7.2, Math.min(10.8, (apexY - 1.32) * 2.15 + 1.8));
+      shuttle.inPlay = true; shuttle.lastHitter = 2; shuttle.hitLockTimer = 0.20;
+      shuttle.isSmash = false; shuttle.shotStyle = 'clear'; shuttle.hitGrade = 'good';
+      shuttle.isChanceBall = (L.id === 'smash'); shuttle.chanceNotified = false;
+      state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
+      state.rallyCount = 1;
+      audio.playMachineFeed();
+    }
+
+    function handlePracticePoint(winnerId, reasonText) {
+      const L = ACADEMY_LESSONS[state.lessonIdx] || ACADEMY_LESSONS[0];
+      shuttle.inPlay = false;
+      state.machineTimer = 1.25;
+      planNextMachineFeed();
+      if (L.id === 'footwork') return;
+      if (winnerId === 1) {
+        let matched = false, hint = '';
+        if (L.id === 'clear') {
+          matched = (state.lastP1ShotType === 'clear' || state.lastP1ShotType === 'under');
+          if (!matched) hint = '인(IN) 성공! 이번엔 ☁️ 클리어(G)로 쳐보세요!';
+        } else if (L.id === 'drop') {
+          matched = (state.lastP1ShotType === 'drop' || state.lastP1ShotType === 'hairpin');
+          if (!matched) hint = '인(IN) 성공! 이번엔 🍃 드롭(H)으로 쳐보세요!';
+        } else if (L.id === 'smash') {
+          matched = (state.lastP1ShotType === 'jumpSmash' || (state.lastP1ShotType === 'smash' && state.lastP1WasJump));
+          if (!matched) hint = '좋아요! ⬆ 점프(Space) 후 공중에서 🔥 스매시(F)를 눌러보세요!';
+        } else if (L.id === 'feint') {
+          matched = (state.lastP1ShotType === 'feint');
+          if (!matched) hint = '점프 중 🍃 드롭 또는 🍃 드롭 길게(PC E키)로 페인트를 써보세요!';
+        } else {
+          matched = true;
+        }
+        if (matched && state.shotCourseTarget) {
+          const dCourse = Math.hypot(shuttle.x - state.shotCourseTarget.x, shuttle.z - state.shotCourseTarget.z);
+          if (dCourse > 1.75) {
+            matched = false;
+            hint = `인(IN) 성공! 이번엔 방향키로 [${state.shotCourseTarget.name}] 노란 원 쪽을 노려보세요!`;
+          }
+        }
+        if (matched) {
+          state.lessonHits++;
+          audio.playScore(true);
+          renderLessonHUD();
+          if (state.lessonHits >= L.goal) {
+            if (state.lessonIdx < ACADEMY_LESSONS.length - 1) {
+              audio.playWin(); spawnConfetti(28);
+              showCallout(`🎉 ${L.title} 클리어! 다음 레슨으로 이동!`, 'bg-emerald-400 border-slate-950 text-slate-950');
+              setTimeout(() => { if (state.mode === 'practice') selectLesson(state.lessonIdx + 1); }, 1350);
+              state.machineTimer = 2.6;
+            } else {
+              audio.playWin(); spawnConfetti(55);
+              if (!userProfile.tutorialDone) {
+                userProfile.tutorialDone = true;
+                userProfile.trophies = (userProfile.trophies || 0) + 30;
+                saveProfile();
+                showCallout('🎓 아카데미 전체 수료! 보너스 +30 🏆 (계속 자유 연습 가능!)', 'bg-amber-400 border-slate-950 text-slate-950');
+              } else {
+                showCallout('🔥 종합 훈련 완벽 달성! 머신 방향을 바꿔가며 계속 연습해보세요!', 'bg-amber-400 border-slate-950 text-slate-950');
+              }
+            }
+          } else {
+            showCallout(`✅ 나이스 샷! (${state.lessonHits}/${L.goal})`, 'bg-emerald-950/95 border-emerald-400 text-emerald-200');
+          }
+        } else {
+          showCallout(hint, 'bg-amber-950/95 border-amber-400 text-amber-200');
+        }
+      } else {
+        audio.playShuttleFloorBounce();
+        showCallout(`${reasonText} · 다시 머신이 올려줍니다!`, 'bg-slate-900/95 border-slate-500 text-slate-200');
+      }
+    }
+
+    function startTutorial() {
+      state.mode = 'practice';
+      state.tutorialActive = true;
+      state.paused = false;
+      p2.root.visible = false; p2.groundRing.visible = false;
+      shuttleMachine.group.visible = true;
+      document.getElementById('menuModal').classList.add('hidden');
+      document.getElementById('resultModal').classList.add('hidden');
+      document.getElementById('p2pPingPill')?.classList.add('hidden');
+      document.getElementById('btnChallenge')?.classList.add('hidden');
+      document.getElementById('reviewOverlay')?.classList.add('hidden');
+      document.getElementById('emoteBar')?.classList.add('hidden');
+      updateHud();
+      selectLesson(0);
+    }
+
+    function advanceTutorial() { /* Handled by selectLesson & handlePracticePoint */ }
 
     function showResultModal(winnerId) {
       const localId = getLocalControlledPlayer().id;
@@ -5103,6 +6510,22 @@
           trophyDelta = 5;
         }
         userProfile.trophies = (userProfile.trophies || 0) + trophyDelta;
+        let coinDelta = 0;
+        if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
+          const stObj = STORY_STAGES[state.storyStageIdx];
+          if (didWin) {
+            const firstClear = state.storyStageIdx >= (userProfile.storyCleared || 0);
+            coinDelta = firstClear ? stObj.reward : Math.round(stObj.reward * 0.4);
+            if (firstClear) userProfile.storyCleared = state.storyStageIdx + 1;
+          } else {
+            coinDelta = 25;
+          }
+        } else {
+          coinDelta = didWin ? 50 : 15;
+        }
+        userProfile.coins = (userProfile.coins || 0) + coinDelta;
+        const cEl = document.getElementById('resCoinDelta');
+        if (cEl) { cEl.textContent = `+${coinDelta} P`; cEl.classList.remove('hidden'); }
         userProfile.totalPerfects += state.perfectCount;
         if (state.maxSpeedKmh > userProfile.recordSpeedKmh) {
           userProfile.recordSpeedKmh = state.maxSpeedKmh;
@@ -5132,7 +6555,32 @@
     }
 
     function startMatch(mode = state.mode) {
-      state.mode = mode; state.p1Score = 0; state.p2Score = 0; state.p1Sets = 0; state.p2Sets = 0;
+      state.mode = mode;
+      if (mode !== 'ai') {
+        // Prevent Story Mode stage, rival name, or speed overrides from leaking into Friend 1:1 / Local / Practice!
+        state.storyStageIdx = null;
+        state.storyRivalName = '';
+        state.storySpeedMul = null;
+        if (mode !== 'p2p' || state.p2pRole === 'host') state.winPoints = userProfile.winPoints || 11;
+        updateArenaBoardBanner('', '#f59e0b');
+      }
+      if (mode === 'p2p') {
+        const myP2p = getLocalControlledPlayer();
+        applyRacketToPlayer(myP2p, getActiveP2PRacketId());
+        applyGearSetToPlayer(myP2p, getLocalGearSet(getActiveP2POutfitId()));
+      } else {
+        // Restore clean profile gear on p1 and strip any leftover P2P friend gear from p2!
+        if (p1.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale));
+        applyRacketToPlayer(p1, selectedRacketId);
+        applyCosmeticsToPlayer(p1);
+        applyGearSetToPlayer(p2, { charId: p2.isFemale ? 'seoyeon' : 'minjun', outfit: 'default', shoe: 'default', acc: 'none', sleeve: 'none', legsleeve: 'none', wrist: 'default' });
+        applyRacketToPlayer(p2, 'arc11pro');
+      }
+      p2.root.visible = true; p2.groundRing.visible = true;
+      shuttleMachine.group.visible = false; footworkPad.visible = false; shotTargetZone.visible = false; homePosPad.visible = false; state.needHomeReturn = false;
+      if (typeof updateTutorialButtonHighlights === 'function') updateTutorialButtonHighlights();
+      document.getElementById('mainScoreboard')?.classList.remove('hidden');
+      document.getElementById('tutorialOverlay')?.classList.add('hidden'); state.p1Score = 0; state.p2Score = 0; state.p1Sets = 0; state.p2Sets = 0;
       state.bestRally = 0; state.maxSpeedKmh = 0; state.perfectCount = 0; state.smashWinners = 0; state.speedRadarTimer = 0; state.server = 1; state.paused = false; document.getElementById('icoPause').textContent = '⏸'; document.getElementById('lblPause').textContent = '정지'; state.p1Challenges = 2; state.p2Challenges = 2; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden');
       document.getElementById('menuModal').classList.add('hidden');
       document.getElementById('resultModal').classList.add('hidden');
@@ -5145,6 +6593,14 @@
       document.getElementById('homeView').classList.toggle('hidden', view !== 'home');
       document.getElementById('p2pSheet').classList.toggle('hidden', view !== 'p2p');
       document.getElementById('settingsSheet').classList.toggle('hidden', view !== 'settings');
+      document.getElementById('storySheet').classList.toggle('hidden', view !== 'story');
+      document.getElementById('shopSheet').classList.toggle('hidden', view !== 'shop');
+      document.getElementById('equipSheet').classList.toggle('hidden', view !== 'equip');
+      if (view === 'p2p') populateP2PLoadoutSelectors();
+      if (view === 'story') renderStorySheet();
+      if (view === 'shop') renderShopSheet();
+      if (view === 'equip') renderEquipSheet();
+      if (view === 'home') { applyRacketToPlayer(p1, selectedRacketId); applyCosmeticsToPlayer(p1); }
       updateHomeSummary();
     }
 
@@ -5157,12 +6613,25 @@
       el.textContent = `${rk} · ${handKr} · ${state.winPoints}점제 · AI ${diffKr}`;
     }
 
-    document.getElementById('btnPlayAi').onclick = () => { audio.ensure(); startMatch('ai'); };
-    document.getElementById('btnPlayLocal').onclick = () => { audio.ensure(); startMatch('local'); };
+    document.getElementById('btnPlayAi').onclick = () => { audio.ensure(); state.storyStageIdx = null; state.storyRivalName = ''; state.storySpeedMul = null; state.aiDiff = userProfile.aiDiff || 'normal'; state.winPoints = userProfile.winPoints || 11; updateArenaBoardBanner('', '#f59e0b'); startMatch('ai'); };
+    document.getElementById('btnPlayLocal').onclick = () => { audio.ensure(); state.storyStageIdx = null; state.storyRivalName = ''; state.storySpeedMul = null; startMatch('local'); };
+    document.getElementById('btnOpenStory').onclick = () => { audio.ensure(); showLobbyScreen('story'); };
+    document.getElementById('btnCloseStory').onclick = () => showLobbyScreen('home');
+    document.getElementById('btnOpenShop').onclick = () => { audio.ensure(); showLobbyScreen('shop'); };
+    document.getElementById('btnCloseShop').onclick = () => showLobbyScreen('home');
+    document.querySelectorAll('.shop-tab-btn').forEach((b) => {
+      b.onclick = () => { activeShopTab = b.dataset.shopTab; renderShopSheet(); };
+    });
     document.getElementById('btnOpenP2p').onclick = () => { audio.ensure(); state.mode = 'p2p'; showLobbyScreen('p2p'); };
     document.getElementById('btnCloseP2p').onclick = () => { cleanupP2P(); document.getElementById('roomCodeBox')?.classList.add('hidden'); showLobbyScreen('home'); };
     document.getElementById('btnOpenSettings').onclick = () => showLobbyScreen('settings');
-    document.getElementById('btnQuickSummary').onclick = () => showLobbyScreen('settings');
+    document.getElementById('btnQuickSummary').onclick = () => showLobbyScreen('equip');
+    document.getElementById('btnCloseEquip').onclick = () => showLobbyScreen('home');
+    document.getElementById('btnEquipToShop').onclick = () => showLobbyScreen('shop');
+    document.getElementById('btnShopToEquip').onclick = () => showLobbyScreen('equip');
+    document.querySelectorAll('.eq-slot-btn').forEach((b) => {
+      b.onclick = () => { activeEquipSlot = b.dataset.eqSlot; renderEquipSheet(); };
+    });
     document.getElementById('btnCloseSettings').onclick = () => showLobbyScreen('home');
 
     function applyDiffSelection(diff) {
@@ -5185,11 +6654,16 @@
     document.querySelectorAll('.pts-btn').forEach((b) => { b.onclick = () => { applyPtsSelection(b.dataset.pts); saveProfile(); }; });
     document.getElementById('btnOpenRecord').onclick = () => showLobbyScreen('settings');
     document.getElementById('btnStartTutorial').onclick = () => { audio.ensure(); startTutorial(); };
+    document.getElementById('btnLessonPrev').onclick = () => { if (state.mode === 'practice') selectLesson(state.lessonIdx - 1); };
+    document.getElementById('btnLessonNext').onclick = () => { if (state.mode === 'practice') selectLesson(state.lessonIdx + 1); };
+    document.querySelectorAll('.mdir-btn').forEach((b) => {
+      b.onclick = () => {
+        setMachineDir(b.dataset.mdir);
+        showCallout(`🤖 머신 코스: ${b.textContent}`, 'bg-amber-950/95 border-amber-400 text-amber-200');
+      };
+    });
     document.getElementById('btnSkipTutorial').onclick = () => {
-      state.tutorialActive = false;
-      userProfile.tutorialDone = true;
-      saveProfile();
-      document.getElementById('tutorialOverlay')?.classList.add('hidden');
+      document.getElementById('btnMenu').click();
     };
     document.getElementById('btnGfxHigh').onclick = () => applyGraphicsQuality('high');
     document.getElementById('btnGfxEco').onclick = () => applyGraphicsQuality('eco');
@@ -5260,8 +6734,14 @@
         btn.className = active
           ? 'p-1.5 rounded-xl border-2 border-amber-400 bg-amber-500/15 flex flex-col items-center gap-1 transition-all scale-[1.03]'
           : 'p-1.5 rounded-xl border border-slate-700 bg-slate-950/70 hover:bg-slate-800 flex flex-col items-center gap-1 opacity-80 hover:opacity-100 transition-all';
-        btn.innerHTML = `<div class="w-6 h-6 rounded-full bg-gradient-to-br ${rk.swatch} border border-white/40 shadow"></div><span class="text-[9px] font-black text-white leading-none">${rk.short}</span>`;
+        const ownedRks = userProfile.ownedRackets || ['bs12', 'arc11pro'];
+        const isOwnedRk = rk.id === 'bs12' || rk.id === 'arc11pro' || ownedRks.includes(rk.id);
+        btn.innerHTML = `<div class="w-6 h-6 rounded-full bg-gradient-to-br ${rk.swatch} border border-white/40 shadow flex items-center justify-center text-[10px]">${isOwnedRk ? '' : '🔒'}</div><span class="text-[9px] font-black ${isOwnedRk ? 'text-white' : 'text-slate-400'} leading-none">${rk.short}</span>`;
         btn.onclick = () => {
+          if (!isOwnedRk) {
+            showCallout('🔒 상점에서 구매 후 스토리·AI전에서 장착할 수 있습니다! (친구대전은 무료 개방)', 'bg-amber-950/95 border-amber-400 text-amber-200');
+            return;
+          }
           selectedRacketId = rk.id;
           userProfile.racketId = rk.id;
           applyRacketToPlayer(p1, rk.id);
@@ -5303,6 +6783,7 @@
       applyHandednessToPlayer(p, p.handedness);
       applyRacketToPlayer(p, p.id === 1 ? selectedRacketId : (isFemale ? 'arc11pro' : 'bs12'));
       if (p.groundRing) p.groundRing.material.color.setHex(isFemale ? 0xf43f5e : 0x38bdf8);
+      if (p.id === 1 && typeof applyCosmeticsToPlayer === 'function') applyCosmeticsToPlayer(p);
     }
 
     function selectCharacterGender(isFemale) {
@@ -5312,16 +6793,32 @@
       const bF = document.getElementById('btnCharFemale');
       if (bM && bF) {
         bM.className = !isFemale
-          ? 'py-2 px-3 rounded-xl bg-sky-500/30 border-2 border-sky-400 text-white font-black text-xs flex items-center justify-center gap-2 transition'
-          : 'py-2 px-3 rounded-xl bg-slate-900/60 border-2 border-transparent hover:border-sky-400/50 text-slate-300 font-black text-xs flex items-center justify-center gap-2 transition';
+          ? 'px-2.5 py-1 rounded-lg bg-sky-500/35 border border-sky-400 text-white text-xs font-black flex items-center gap-1 transition'
+          : 'px-2.5 py-1 rounded-lg bg-transparent border border-transparent hover:border-sky-400/50 text-slate-300 text-xs font-black flex items-center gap-1 transition';
         bF.className = isFemale
-          ? 'py-2 px-3 rounded-xl bg-rose-500/30 border-2 border-rose-400 text-white font-black text-xs flex items-center justify-center gap-2 transition'
-          : 'py-2 px-3 rounded-xl bg-slate-900/60 border-2 border-transparent hover:border-rose-400/50 text-slate-300 font-black text-xs flex items-center justify-center gap-2 transition';
+          ? 'px-2.5 py-1 rounded-lg bg-rose-500/35 border border-rose-400 text-white text-xs font-black flex items-center gap-1 transition'
+          : 'px-2.5 py-1 rounded-lg bg-transparent border border-transparent hover:border-rose-400/50 text-slate-300 text-xs font-black flex items-center gap-1 transition';
       }
       updateHomeSummary();
     }
-    document.getElementById('btnCharMale').onclick = () => { selectCharacterGender(false); userProfile.isFemale = false; saveProfile(); };
-    document.getElementById('btnCharFemale').onclick = () => { selectCharacterGender(true); userProfile.isFemale = true; saveProfile(); };
+    function selectCharacterPreset(charId) {
+      const cp = CHAR_PRESETS[charId] || CHAR_PRESETS.minjun;
+      userProfile.charId = cp.id;
+      userProfile.isFemale = cp.isFemale;
+      swapPlayerCharacter(p1, cp.isFemale);
+      swapPlayerCharacter(p2, !cp.isFemale);
+      applyCosmeticsToPlayer(p1);
+      document.querySelectorAll('.char-pick-btn').forEach((btn) => {
+        const active = btn.dataset.char === cp.id;
+        btn.className = active
+          ? `char-pick-btn px-2 py-1 rounded-lg ${cp.borderCls} border text-white text-[11px] font-black transition`
+          : 'char-pick-btn px-2 py-1 rounded-lg bg-transparent border border-transparent hover:border-slate-500 text-slate-300 text-[11px] font-black transition';
+      });
+      updateHomeSummary();
+    }
+    document.querySelectorAll('.char-pick-btn').forEach((btn) => {
+      btn.onclick = () => { selectCharacterPreset(btn.dataset.char); saveProfile(); };
+    });
 
     renderRacketSelector();
     applyRacketToPlayer(p1, selectedRacketId);
@@ -5357,6 +6854,12 @@
       state.tutorialActive = false; document.getElementById('tutorialOverlay')?.classList.add('hidden'); document.getElementById('p2pPingPill')?.classList.add('hidden');
       document.getElementById('resultModal').classList.add('hidden');
       document.getElementById('menuModal').classList.remove('hidden');
+      state.storyStageIdx = null; state.storyRivalName = ''; state.storySpeedMul = null;
+      if (p1.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale));
+      applyRacketToPlayer(p1, selectedRacketId);
+      applyCosmeticsToPlayer(p1);
+      applyGearSetToPlayer(p2, { charId: p2.isFemale ? 'seoyeon' : 'minjun', outfit: 'default', shoe: 'default', acc: 'none', sleeve: 'none', legsleeve: 'none', wrist: 'default' });
+      updateArenaBoardBanner('', '#f59e0b');
       p1.x = 0; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vz = 0; p1.emote = null;
       showLobbyScreen('home');
       state.phase = 'menu';
@@ -5365,6 +6868,10 @@
     document.getElementById('btnPause').onclick = () => { state.paused = !state.paused; document.getElementById('icoPause').textContent = state.paused ? '▶' : '⏸'; document.getElementById('lblPause').textContent = state.paused ? '재개' : '정지'; };
     document.getElementById('btnMenu').onclick = () => {
       if (state.mode === 'p2p') cleanupP2P();
+      p2.root.visible = true; p2.groundRing.visible = true;
+      shuttleMachine.group.visible = false; footworkPad.visible = false; shotTargetZone.visible = false; homePosPad.visible = false; state.needHomeReturn = false;
+      if (typeof updateTutorialButtonHighlights === 'function') updateTutorialButtonHighlights();
+      document.getElementById('mainScoreboard')?.classList.remove('hidden');
       state.paused = false; state.tutorialActive = false; document.getElementById('tutorialOverlay')?.classList.add('hidden'); document.getElementById('p2pPingPill')?.classList.add('hidden'); document.getElementById('icoPause').textContent = '⏸'; document.getElementById('lblPause').textContent = '정지'; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden'); document.getElementById('menuModal').classList.remove('hidden'); p1.x = 0; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vz = 0; p1.emote = null; showLobbyScreen('home'); state.phase = 'menu';
     };
     window.addEventListener('pagehide', cleanupP2P);
@@ -5496,13 +7003,68 @@
           // 120Hz Fixed-Timestep Physics Engine Sub-Stepping (zero net-tunneling, frame-rate independent!)
           const FIXED_DT = 1 / 120;
           state.physAccum = Math.min(0.05, (state.physAccum || 0) + dt);
-          const aiSpd = state.mode === 'ai' ? ({ easy: 0.62, normal: 0.76, hard: 0.90 }[state.aiDiff]) : 1.0;
+          const baseAiSpd = state.storySpeedMul || ({ easy: 0.46, normal: 0.68, hard: 0.88 }[state.aiDiff]); const aiSpd = state.mode === 'ai' ? (state.rallyCount === 1 ? Math.max(baseAiSpd, 0.58) : baseAiSpd) : 1.0;
           let steps = 0;
           while (state.physAccum >= FIXED_DT && steps < 6) {
             if (state.mode === 'ai') updateAI(FIXED_DT);
             updatePlayerPhysics(p1, FIXED_DT, 1.0);
-            updatePlayerPhysics(p2, FIXED_DT, aiSpd);
-            updateShuttlePhysics(FIXED_DT);
+            if (state.mode !== 'practice') updatePlayerPhysics(p2, FIXED_DT, aiSpd);
+            if (state.mode === 'practice') {
+              const curL = ACADEMY_LESSONS[state.lessonIdx] || ACADEMY_LESSONS[0];
+              if (curL.id === 'footwork') {
+                const ft = FOOTWORK_TARGETS[state.footworkIdx % FOOTWORK_TARGETS.length];
+                const pulse = 1.0 + Math.sin(now * 0.009) * 0.14;
+                footworkPad.scale.setScalar(pulse);
+                if (Math.hypot(p1.x - ft.x, p1.z - ft.z) < 0.62) {
+                  state.lessonHits++;
+                  state.footworkIdx++;
+                  audio.playScore(true);
+                  renderLessonHUD();
+                  if (state.lessonHits >= curL.goal) {
+                    audio.playWin(); spawnConfetti(24);
+                    showCallout('🎉 기본 풋워크 완료! 이제 머신 타격 레슨으로 갑니다!', 'bg-emerald-400 border-slate-950 text-slate-950');
+                    selectLesson(1);
+                  } else {
+                    const nxt = FOOTWORK_TARGETS[state.footworkIdx % FOOTWORK_TARGETS.length];
+                    footworkPad.position.set(nxt.x, 0.025, nxt.z);
+                    showCallout(`✅ 도달! 다음 목표 원으로 이동 (${state.lessonHits}/${curL.goal})`, 'bg-emerald-950/95 border-emerald-400 text-emerald-200');
+                  }
+                }
+              } else {
+                if (shuttle.inPlay) {
+                  updateShuttlePhysics(FIXED_DT);
+                } else {
+                  landingRing.visible = false; shuttleFloorShadow.visible = false;
+                  state.machineTimer -= FIXED_DT;
+                  if (state.machineTimer < 0.48 && state.machineTimer > 0) {
+                    shuttleMachine.ledMat.color.setHex(Math.floor(now / 90) % 2 === 0 ? 0xfacc15 : 0xf97316);
+                  }
+                  if (state.machineTimer <= 0) launchMachineShuttle();
+                }
+              }
+              if (shotTargetZone.visible) {
+                shotTargetZone.scale.setScalar(1.0 + Math.sin(now * 0.008) * 0.12);
+              }
+              if (state.needHomeReturn) {
+                homePosPad.material.opacity = 0.65 + Math.sin(now * 0.014) * 0.30;
+                homePosPad.scale.setScalar(1.08 + Math.sin(now * 0.014) * 0.14);
+                if (Math.hypot(p1.x, p1.z - 3.35) < 0.65) {
+                  state.needHomeReturn = false;
+                  homePosPad.material.opacity = 0.42;
+                  homePosPad.scale.setScalar(1.0);
+                  showCallout('✅ 중앙(홈 포지션) 복귀 완료! 다음 공 준비!', 'bg-emerald-950/95 border-emerald-400 text-emerald-200');
+                }
+              }
+              // Smoothly swivel machine head yaw & barrel pitch toward upcoming target!
+              shuttleMachine.head.rotation.y = damp(shuttleMachine.head.rotation.y, shuttleMachine.targetYaw, 5.5, FIXED_DT);
+              shuttleMachine.barrel.rotation.x = damp(shuttleMachine.barrel.rotation.x, shuttleMachine.targetPitch, 5.5, FIXED_DT);
+              if (shuttleMachine.recoil > 0) {
+                shuttleMachine.recoil = Math.max(0, shuttleMachine.recoil - FIXED_DT * 6.0);
+                shuttleMachine.barrel.position.z = 0.28 - Math.sin(shuttleMachine.recoil * Math.PI) * 0.09;
+              }
+            } else {
+              updateShuttlePhysics(FIXED_DT);
+            }
             state.physAccum -= FIXED_DT;
             steps++;
           }
@@ -5710,13 +7272,14 @@
       renderRacketSelector();
     }
     selectHand(userProfile.handedness === 'left' ? 'left' : 'right');
-    if (userProfile.isFemale) selectCharacterGender(true);
+    selectCharacterPreset(userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun'));
     applyDiffSelection(userProfile.aiDiff || 'normal');
     applyPtsSelection(userProfile.winPoints || 11);
     audio.muted = Boolean(userProfile.muted);
     document.getElementById('icoMute').textContent = audio.muted ? '🔇' : '🔊';
     state.camMode = userProfile.camMode === 'wide' ? 'wide' : 'hero';
     applyGraphicsQuality(userProfile.gfxQuality || 'high');
+    applyCosmeticsToPlayer(p1);
     refreshProfileUI();
 
     const nickModal = document.getElementById('nicknameModal');
@@ -5734,6 +7297,19 @@
       const btn = document.getElementById('btnSaveNick');
       if (btn) { btn.textContent = '완료!'; setTimeout(() => { btn.textContent = '저장'; }, 1200); }
     };
+    const boardInput = document.getElementById('settingsBoardInput');
+    if (boardInput) boardInput.value = userProfile.boardBannerText || '';
+    updateArenaBoardBanner('', '#f59e0b');
+    const saveBoardBanner = () => {
+      const val = (document.getElementById('settingsBoardInput')?.value || '').trim();
+      userProfile.boardBannerText = val;
+      saveProfile();
+      updateArenaBoardBanner('', '#f59e0b');
+      const btn = document.getElementById('btnSaveBoard');
+      if (btn) { btn.textContent = '적용됨!'; setTimeout(() => { btn.textContent = '적용'; }, 1200); }
+    };
+    document.getElementById('btnSaveBoard')?.addEventListener('click', saveBoardBanner);
+    boardInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveBoardBanner(); });
 
     const urlRoom = new URLSearchParams(window.location.search).get('room');
     if (!userProfile.nickname && !urlRoom) {
