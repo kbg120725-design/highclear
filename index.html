@@ -175,7 +175,7 @@
       </div>
 
       <!-- Brawl Stars Labeled Top-Right Utility Bar -->
-      <div class="pointer-events-auto absolute right-0 top-0 flex flex-col sm:flex-row items-center gap-1 brawl-card bg-slate-900/92 rounded-2xl p-1">
+      <div id="topRightHudBar" class="pointer-events-auto absolute right-0 top-0 flex flex-col sm:flex-row items-center gap-1 brawl-card bg-slate-900/92 rounded-2xl p-1">
         <button id="btnMute" type="button" class="min-w-[36px] px-1.5 py-1 rounded-xl hover:bg-white/15 text-slate-100 flex flex-col items-center justify-center leading-none">
           <span id="icoMute" class="text-xs">🔊</span><span class="text-[8px] font-extrabold text-slate-300 mt-0.5">소리</span>
         </button>
@@ -508,7 +508,7 @@
           <div id="shopPreviewPill" class="px-3 py-1 rounded-full bg-slate-950/85 border border-cyan-400/60 text-[11px] font-black text-cyan-200 shadow-lg truncate">✨ 카드를 누르면 3D 캐릭터에 미리 입어볼 수 있어요!</div>
           <button id="btnShopResetPreview" type="button" class="hidden shrink-0 px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-600 text-[10px] font-black text-slate-200 hover:border-amber-400">↺ 원래대로</button>
         </div>
-        <div class="glass rounded-3xl p-3.5 sm:p-4 shadow-2xl border border-amber-400/30 space-y-2.5 max-h-[54dvh] flex flex-col">
+        <div class="glass rounded-3xl p-3 sm:p-3.5 shadow-2xl border border-amber-400/30 space-y-2 max-h-[46dvh] flex flex-col">
           <div class="flex items-center justify-between gap-2 shrink-0">
             <div class="min-w-0">
               <h2 class="brawl-title text-lg sm:text-xl text-amber-300 leading-none">🛍️ 커스텀 상점</h2>
@@ -534,109 +534,104 @@
         </div>
       </div>
 
-      <!-- DIABLO-STYLE CHARACTER EQUIPMENT & STATUS SHEET (#equipSheet) -->
-      <div id="equipSheet" class="hidden glass w-full max-w-md rounded-3xl p-4 sm:p-5 shadow-2xl my-auto space-y-3 max-h-[90dvh] overflow-y-auto">
-        <div class="flex items-center justify-between gap-2">
-          <div>
-            <h2 class="brawl-title text-xl text-amber-300 leading-none">🎒 내 장비 · 상태창</h2>
-            <p id="equipSubTitle" class="text-[11px] text-slate-300 mt-1">슬롯을 눌러 보유 장비를 즉시 교체하세요</p>
+      <!-- INTUITIVE LIVE 3D CHARACTER LOCKER & EQUIPMENT SHEET (#equipSheet) -->
+      <div id="equipSheet" class="hidden w-full max-w-md h-full flex flex-col justify-between pointer-events-none gap-2">
+        <!-- Top Translucent Header Bar -->
+        <div class="pointer-events-auto flex items-center justify-between gap-2 bg-slate-950/75 backdrop-blur-md border border-amber-400/35 rounded-2xl px-3 py-2 shadow-lg">
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="equipCharAvatar" class="text-2xl leading-none shrink-0">👦</span>
+            <div class="min-w-0 leading-tight">
+              <div id="equipCharName" class="text-xs font-black text-amber-300 truncate">플레이어</div>
+              <div id="equipCharTier" class="text-[10px] font-bold text-sky-300 truncate">🥉 루키 · 🏆 0</div>
+            </div>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <button id="btnEquipToShop" type="button" class="arcade-btn px-2.5 py-1.5 rounded-xl bg-amber-300 text-slate-950 text-[11px] font-black">🛍️ 상점</button>
-            <button id="btnCloseEquip" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200">← 홈</button>
+            <button id="btnCloseEquip" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200">← 홈</button>
           </div>
         </div>
 
-        <!-- Diablo 7-Slot Pro Paper-Doll Equipment Layout -->
-        <div class="relative rounded-2xl bg-gradient-to-b from-slate-950 via-slate-900/95 to-slate-950 border-2 border-amber-400/40 p-2.5 shadow-inner">
-          <div class="grid grid-cols-3 gap-1.5 items-center">
-            <!-- Left 3 Slots: Outfit / Arm Sleeve / Shoes -->
-            <div class="flex flex-col gap-1.5">
-              <button id="slotBtnOutfit" type="button" data-eq-slot="outfit" class="eq-slot-btn rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 p-1.5 flex flex-col items-center gap-0.5 transition">
-                <span class="text-[9px] font-black text-sky-300">👕 유니폼</span>
-                <div id="slotImgOutfit" class="h-9 flex items-center justify-center scale-75"></div>
-                <span id="slotNameOutfit" class="text-[9px] font-bold text-white truncate w-full text-center">기본 팀복</span>
-              </button>
-              <button id="slotBtnSleeve" type="button" data-eq-slot="sleeve" class="eq-slot-btn rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 p-1.5 flex flex-col items-center gap-0.5 transition">
-                <span class="text-[9px] font-black text-cyan-300">💪 암 슬리브</span>
-                <div id="slotImgSleeve" class="h-9 flex items-center justify-center scale-75"></div>
-                <span id="slotNameSleeve" class="text-[9px] font-bold text-white truncate w-full text-center">미착용</span>
-              </button>
-              <button id="slotBtnShoe" type="button" data-eq-slot="shoe" class="eq-slot-btn rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 p-1.5 flex flex-col items-center gap-0.5 transition">
-                <span class="text-[9px] font-black text-emerald-300">👟 신발</span>
-                <div id="slotImgShoe" class="h-9 flex items-center justify-center scale-75"></div>
-                <span id="slotNameShoe" class="text-[9px] font-bold text-white truncate w-full text-center">기본 코트화</span>
-              </button>
-            </div>
+        <!-- Middle Open Live 3D Stage with Floating Left/Right Diablo Gear Slots (Swipe Center to Rotate 360°!) -->
+        <div class="flex-1 min-h-0 flex items-center justify-between gap-2 py-1">
+          <!-- Left 4 Floating Slots -->
+          <div class="pointer-events-auto flex flex-col gap-1.5 w-[62px] shrink-0">
+            <button id="slotBtnOutfit" type="button" data-eq-slot="outfit" class="eq-slot-btn rounded-xl bg-slate-950/80 backdrop-blur-md border-2 border-slate-700 hover:border-amber-400 p-1 flex flex-col items-center transition shadow-md">
+              <span class="text-[8px] font-black text-sky-300 leading-none">👕 유니폼</span>
+              <div id="slotImgOutfit" class="h-7 flex items-center justify-center scale-[0.55] -my-0.5"></div>
+              <span id="slotNameOutfit" class="text-[8px] font-bold text-white truncate w-full text-center leading-none">기본</span>
+            </button>
+            <button id="slotBtnSleeve" type="button" data-eq-slot="sleeve" class="eq-slot-btn rounded-xl bg-slate-950/80 backdrop-blur-md border-2 border-slate-700 hover:border-amber-400 p-1 flex flex-col items-center transition shadow-md">
+              <span class="text-[8px] font-black text-cyan-300 leading-none">💪 암슬리브</span>
+              <div id="slotImgSleeve" class="h-7 flex items-center justify-center scale-[0.55] -my-0.5"></div>
+              <span id="slotNameSleeve" class="text-[8px] font-bold text-white truncate w-full text-center leading-none">미착용</span>
+            </button>
+            <button id="slotBtnLegSleeve" type="button" data-eq-slot="legsleeve" class="eq-slot-btn rounded-xl bg-slate-950/80 backdrop-blur-md border-2 border-slate-700 hover:border-amber-400 p-1 flex flex-col items-center transition shadow-md">
+              <span class="text-[8px] font-black text-violet-300 leading-none">🦵 레그</span>
+              <div id="slotImgLegSleeve" class="h-7 flex items-center justify-center scale-[0.55] -my-0.5"></div>
+              <span id="slotNameLegSleeve" class="text-[8px] font-bold text-white truncate w-full text-center leading-none">미착용</span>
+            </button>
+            <button id="slotBtnShoe" type="button" data-eq-slot="shoe" class="eq-slot-btn rounded-xl bg-slate-950/80 backdrop-blur-md border-2 border-slate-700 hover:border-amber-400 p-1 flex flex-col items-center transition shadow-md">
+              <span class="text-[8px] font-black text-emerald-300 leading-none">👟 신발</span>
+              <div id="slotImgShoe" class="h-7 flex items-center justify-center scale-[0.55] -my-0.5"></div>
+              <span id="slotNameShoe" class="text-[8px] font-bold text-white truncate w-full text-center leading-none">기본</span>
+            </button>
+          </div>
 
-            <!-- Center Column: Character Portrait Card + Lower-Body Leg Sleeve Slot -->
-            <div class="flex flex-col items-center justify-between gap-1.5 h-full">
-              <div class="w-full flex-1 rounded-2xl bg-slate-950/90 border-2 border-amber-400/45 py-2.5 px-1.5 text-center shadow-lg flex flex-col items-center justify-center">
-                <div id="equipCharAvatar" class="text-3xl leading-none">👦</div>
-                <div id="equipCharName" class="text-xs font-black text-amber-300 mt-1.5 truncate w-full">플레이어</div>
-                <div id="equipCharTier" class="text-[10px] font-bold text-sky-300 mt-0.5">🥉 루키</div>
-                <div id="slotBalRacket" class="mt-1.5 inline-block px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-400/50 text-[9px] font-black text-amber-300">⚖️ 이븐밸런스</div>
+          <!-- Center Open 3D Viewport Hint -->
+          <div class="flex-1 h-full flex flex-col items-center justify-end pb-1">
+            <span class="px-2.5 py-0.5 rounded-full bg-slate-950/60 border border-slate-700/70 text-[9px] font-bold text-slate-300">↔ 좌우로 드래그해 360° 회전</span>
+          </div>
+
+          <!-- Right 3 Floating Slots -->
+          <div class="pointer-events-auto flex flex-col gap-1.5 w-[62px] shrink-0">
+            <button id="slotBtnAcc" type="button" data-eq-slot="acc" class="eq-slot-btn rounded-xl bg-slate-950/80 backdrop-blur-md border-2 border-slate-700 hover:border-amber-400 p-1 flex flex-col items-center transition shadow-md">
+              <span class="text-[8px] font-black text-amber-300 leading-none">🎀 밴드</span>
+              <div id="slotImgAcc" class="h-7 flex items-center justify-center scale-[0.55] -my-0.5"></div>
+              <span id="slotNameAcc" class="text-[8px] font-bold text-white truncate w-full text-center leading-none">기본</span>
+            </button>
+            <button id="slotBtnWrist" type="button" data-eq-slot="wrist" class="eq-slot-btn rounded-xl bg-slate-950/80 backdrop-blur-md border-2 border-slate-700 hover:border-amber-400 p-1 flex flex-col items-center transition shadow-md">
+              <span class="text-[8px] font-black text-purple-300 leading-none">🩹 손목</span>
+              <div id="slotImgWrist" class="h-7 flex items-center justify-center scale-[0.55] -my-0.5"></div>
+              <span id="slotNameWrist" class="text-[8px] font-bold text-white truncate w-full text-center leading-none">기본</span>
+            </button>
+            <button id="slotBtnRacket" type="button" data-eq-slot="racket" class="eq-slot-btn rounded-xl bg-slate-950/80 backdrop-blur-md border-2 border-amber-400 p-1 flex flex-col items-center transition shadow-md">
+              <span class="text-[8px] font-black text-rose-300 leading-none">🏸 라켓</span>
+              <div id="slotImgRacket" class="h-7 flex items-center justify-center scale-[0.55] -my-0.5"></div>
+              <span id="slotNameRacket" class="text-[8px] font-bold text-white truncate w-full text-center leading-none">브소12</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Bottom Compact Stats + Owned Inventory Drawer (Instant 3D Equip!) -->
+        <div class="pointer-events-auto glass rounded-3xl p-3 shadow-2xl border border-amber-400/35 space-y-2 max-h-[41dvh] flex flex-col">
+          <!-- Compact Combat Stats Strip -->
+          <div class="rounded-xl bg-slate-950/85 border border-slate-800 px-2.5 py-1.5 space-y-1 shrink-0">
+            <div class="flex items-center justify-between gap-2">
+              <span id="slotBalRacket" class="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/50 text-[9px] font-black text-amber-300">⚖️ 이븐밸런스</span>
+              <span id="equipRecordMini" class="text-[9px] font-bold text-slate-400">최고 0km/h · 스토리 0/8</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-[9px]">
+              <div class="space-y-0.5">
+                <div class="flex justify-between font-black"><span class="text-rose-300">🔥 파워</span><span id="statValPwr" class="text-white tabular-nums">8/10</span></div>
+                <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden"><div id="statBarPwr" class="h-full bg-rose-500 transition-all duration-300" style="width:80%"></div></div>
               </div>
-              <button id="slotBtnLegSleeve" type="button" data-eq-slot="legsleeve" class="eq-slot-btn w-full rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 p-1.5 flex flex-col items-center gap-0.5 transition">
-                <span class="text-[9px] font-black text-violet-300">🦵 레그 슬리브</span>
-                <div id="slotImgLegSleeve" class="h-9 flex items-center justify-center scale-75"></div>
-                <span id="slotNameLegSleeve" class="text-[9px] font-bold text-white truncate w-full text-center">미착용</span>
-              </button>
-            </div>
-
-            <!-- Right 3 Slots: Headband / Wrist Guard / Racket -->
-            <div class="flex flex-col gap-1.5">
-              <button id="slotBtnAcc" type="button" data-eq-slot="acc" class="eq-slot-btn rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 p-1.5 flex flex-col items-center gap-0.5 transition">
-                <span class="text-[9px] font-black text-amber-300">🎀 헤어밴드</span>
-                <div id="slotImgAcc" class="h-9 flex items-center justify-center scale-75"></div>
-                <span id="slotNameAcc" class="text-[9px] font-bold text-white truncate w-full text-center">기본 밴드</span>
-              </button>
-              <button id="slotBtnWrist" type="button" data-eq-slot="wrist" class="eq-slot-btn rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 p-1.5 flex flex-col items-center gap-0.5 transition">
-                <span class="text-[9px] font-black text-purple-300">🩹 손목 보호대</span>
-                <div id="slotImgWrist" class="h-9 flex items-center justify-center scale-75"></div>
-                <span id="slotNameWrist" class="text-[9px] font-bold text-white truncate w-full text-center">기본 아대</span>
-              </button>
-              <button id="slotBtnRacket" type="button" data-eq-slot="racket" class="eq-slot-btn rounded-xl bg-slate-900/90 border-2 border-amber-400 p-1.5 flex flex-col items-center gap-0.5 transition">
-                <span class="text-[9px] font-black text-rose-300">🏸 라켓</span>
-                <div id="slotImgRacket" class="h-9 flex items-center justify-center scale-75"></div>
-                <span id="slotNameRacket" class="text-[9px] font-bold text-white truncate w-full text-center">브소12</span>
-              </button>
+              <div class="space-y-0.5">
+                <div class="flex justify-between font-black"><span class="text-emerald-300">🎯 컨트롤</span><span id="statValCtrl" class="text-white tabular-nums">8/10</span></div>
+                <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden"><div id="statBarCtrl" class="h-full bg-emerald-400 transition-all duration-300" style="width:80%"></div></div>
+              </div>
+              <div class="space-y-0.5">
+                <div class="flex justify-between font-black"><span class="text-sky-300">⚡ 스피드</span><span id="statValSpd" class="text-white tabular-nums">8/10</span></div>
+                <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden"><div id="statBarSpd" class="h-full bg-sky-400 transition-all duration-300" style="width:80%"></div></div>
+              </div>
             </div>
           </div>
-        </div>
 
-        <!-- Diablo Character Combat Stats Panel -->
-        <div class="rounded-2xl bg-slate-950/90 border border-slate-700/80 p-3 space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-black text-amber-300">📊 선수 능력치 (장비 반영)</span>
-            <span id="equipRecordMini" class="text-[10px] font-bold text-slate-300">최고 0km/h · 스토리 0/8</span>
-          </div>
-          <div class="space-y-1.5 text-[11px]">
-            <div class="flex items-center gap-2">
-              <span class="w-16 font-black text-rose-300 shrink-0">🔥 파워</span>
-              <div class="flex-1 h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700"><div id="statBarPwr" class="h-full bg-gradient-to-r from-rose-500 to-orange-400 transition-all duration-300" style="width:80%"></div></div>
-              <span id="statValPwr" class="w-10 text-right font-black text-white tabular-nums">8 / 10</span>
-            </div>
-            <div class="flex items-center gap-2">
-              <span class="w-16 font-black text-emerald-300 shrink-0">🎯 컨트롤</span>
-              <div class="flex-1 h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700"><div id="statBarCtrl" class="h-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-300" style="width:80%"></div></div>
-              <span id="statValCtrl" class="w-10 text-right font-black text-white tabular-nums">8 / 10</span>
-            </div>
-            <div class="flex items-center gap-2">
-              <span class="w-16 font-black text-sky-300 shrink-0">⚡ 스피드</span>
-              <div class="flex-1 h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700"><div id="statBarSpd" class="h-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all duration-300" style="width:80%"></div></div>
-              <span id="statValSpd" class="w-10 text-right font-black text-white tabular-nums">8 / 10</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Owned Inventory Bag for Selected Slot -->
-        <div class="space-y-1.5">
-          <div class="flex items-center justify-between">
-            <span id="equipBagTitle" class="text-xs font-black text-sky-300">🎒 보유 중인 라켓 (클릭해 장착)</span>
+          <!-- Owned Gear Bag -->
+          <div class="flex items-center justify-between shrink-0">
+            <span id="equipBagTitle" class="text-[11px] font-black text-sky-300">🎒 보유 중인 라켓 (터치하면 바로 착용)</span>
             <span id="equipBagCount" class="text-[10px] font-bold text-slate-400">2개 보유</span>
           </div>
-          <div id="equipBagGrid" class="grid grid-cols-3 gap-1.5"></div>
+          <div id="equipBagGrid" class="grid grid-cols-3 gap-1.5 overflow-y-auto flex-1 min-h-0 pr-0.5"></div>
         </div>
       </div>
 
@@ -5821,6 +5816,118 @@
       };
     }
 
+    // Cached Procedural 3D Pattern Textures so Shop/Locker patterns appear identically on the 3D character!
+    const gearTexCache = new Map();
+    function hexNumToCss(n) {
+      return '#' + Number(n).toString(16).padStart(6, '0');
+    }
+
+    function getJerseyPatternTexture(out, cp) {
+      const key = `jersey_${out.id}_${cp.id}`;
+      if (gearTexCache.has(key)) return gearTexCache.get(key);
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      const baseCol = out.top !== null ? out.c1 : hexNumToCss(cp.defTop);
+      const accCol  = out.top !== null ? out.c2 : hexNumToCss(cp.defSleeve);
+      const strCol  = out.top !== null ? out.c3 : hexNumToCss(cp.defTrim);
+      // Base jersey fabric
+      g.fillStyle = baseCol; g.fillRect(0, 0, 256, 256);
+      // Subtle athletic mesh dots
+      g.fillStyle = 'rgba(255,255,255,0.06)';
+      for (let y = 0; y < 256; y += 10) for (let x = (y % 20 === 0 ? 0 : 5); x < 256; x += 10) g.fillRect(x, y, 2, 2);
+      // Bold Pro V-Chevron chest & back graphic matching Shop SVG!
+      g.fillStyle = strCol;
+      g.beginPath(); g.moveTo(0, 72); g.lineTo(128, 138); g.lineTo(256, 72); g.lineTo(256, 108); g.lineTo(128, 174); g.lineTo(0, 108); g.closePath(); g.fill();
+      // Secondary accent speed-chevron
+      g.fillStyle = accCol;
+      g.beginPath(); g.moveTo(0, 114); g.lineTo(128, 180); g.lineTo(256, 114); g.lineTo(256, 128); g.lineTo(128, 194); g.lineTo(0, 128); g.closePath(); g.fill();
+      // Shoulder & collar pro trim bands
+      g.fillStyle = accCol; g.fillRect(0, 0, 256, 24);
+      g.fillStyle = strCol; g.fillRect(0, 24, 256, 8);
+      // Side torso vertical pro stripes
+      g.fillStyle = accCol; g.fillRect(0, 0, 14, 256); g.fillRect(242, 0, 14, 256);
+      // Chest micro-emblem bar
+      g.fillStyle = '#ffffff'; g.globalAlpha = 0.85; g.fillRect(154, 48, 34, 8); g.globalAlpha = 1.0;
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
+      gearTexCache.set(key, tex);
+      return tex;
+    }
+
+    function getSleevePatternTexture(item, isLeg = false) {
+      const key = `slv_${isLeg ? 'leg' : 'arm'}_${item.id}`;
+      if (gearTexCache.has(key)) return gearTexCache.get(key);
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = item.c1 || '#111827'; g.fillRect(0, 0, 256, 256);
+      const pat = item.c2 || '#38bdf8';
+      if (item.brand === 'ENERSKIN') {
+        // Signature ENERSKIN E75 Geometric Silicone Taping Ribs!
+        g.strokeStyle = pat; g.lineWidth = 10; g.lineCap = 'round';
+        for (let y = 26; y <= 230; y += 34) {
+          g.beginPath(); g.moveTo(12, y); g.lineTo(128, y - 16); g.lineTo(244, y); g.stroke();
+        }
+        g.strokeStyle = pat; g.lineWidth = 5; g.setLineDash([12, 8]);
+        g.beginPath(); g.moveTo(64, 10); g.lineTo(64, 246); g.moveTo(192, 10); g.lineTo(192, 246); g.stroke();
+        g.setLineDash([]);
+      } else {
+        // Signature ZAMST Dual Compression Bands + Patella / Knit Accent!
+        g.fillStyle = pat;
+        g.fillRect(0, 18, 256, 16);
+        g.fillRect(0, 222, 256, 14);
+        g.globalAlpha = 0.35; g.fillRect(0, 112, 256, 32); g.globalAlpha = 1.0;
+        if (isLeg && (item.style === 'knee' || item.style === 'full')) {
+          // 3D Patella Support Ring (ZK-MOTION style)
+          g.strokeStyle = pat; g.lineWidth = 12;
+          g.beginPath(); g.ellipse(128, 128, 44, 34, 0, 0, Math.PI * 2); g.stroke();
+        } else {
+          // Sleek vertical compression seam stripe
+          g.fillStyle = pat; g.fillRect(118, 34, 20, 188);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
+      gearTexCache.set(key, tex);
+      return tex;
+    }
+
+    function getShoePatternTexture(sh, cp) {
+      const key = `shoe_${sh.id}_${cp.id}`;
+      if (gearTexCache.has(key)) return gearTexCache.get(key);
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      const base = sh.color !== null ? sh.c1 : hexNumToCss(cp.defShoe);
+      const acc  = sh.color !== null ? sh.c2 : '#ffffff';
+      const trim = sh.color !== null ? sh.c3 : hexNumToCss(cp.defTrim);
+      g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+      // Aerodynamic Yonex/Victor side speed slashes
+      g.fillStyle = acc;
+      g.beginPath(); g.moveTo(0, 150); g.lineTo(256, 86); g.lineTo(256, 118); g.lineTo(0, 182); g.closePath(); g.fill();
+      g.fillStyle = trim;
+      g.beginPath(); g.moveTo(0, 188); g.lineTo(256, 124); g.lineTo(256, 142); g.lineTo(0, 206); g.closePath(); g.fill();
+      // Toe & heel reinforcement band
+      g.fillStyle = trim; g.fillRect(0, 0, 256, 26); g.fillRect(0, 226, 256, 30);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
+      gearTexCache.set(key, tex);
+      return tex;
+    }
+
+    function getWristPatternTexture(wb, cp) {
+      const key = `wrist_${wb.id}_${cp.id}`;
+      if (gearTexCache.has(key)) return gearTexCache.get(key);
+      const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+      const g = c.getContext('2d');
+      g.fillStyle = wb.color !== null ? wb.c1 : hexNumToCss(cp.defBand);
+      g.fillRect(0, 0, 128, 128);
+      // Bold center athletic stripe matching Shop SVG!
+      g.fillStyle = wb.color !== null ? wb.c2 : '#ffffff';
+      g.fillRect(0, 48, 128, 32);
+      // Subtle terry-cloth vertical weave lines
+      g.fillStyle = 'rgba(0,0,0,0.14)';
+      for (let x = 0; x < 128; x += 12) g.fillRect(x, 0, 2, 128);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
+      gearTexCache.set(key, tex);
+      return tex;
+    }
+
     function applyGearSetToPlayer(p, gear) {
       if (!p || !p.rig || !p.rig.mats || !gear) return;
       const m = p.rig.mats;
@@ -5829,19 +5936,24 @@
       if (m.skinMat) m.skinMat.color.setHex(cp.skin);
 
       const out = SHOP_ITEMS.outfit.find((x) => x.id === gear.outfit) || SHOP_ITEMS.outfit[0];
+      // Apply patterned jersey CanvasTexture to torso so V-chevrons & stripes show vividly in 3D!
+      m.topMat.map = getJerseyPatternTexture(out, cp);
+      m.topMat.color.setHex(0xffffff);
+      m.topMat.needsUpdate = true;
       if (out.top !== null) {
-        m.topMat.color.setHex(out.top);
         m.sleeveMat.color.setHex(out.sleeve);
         m.shortsMat.color.setHex(out.shorts);
         m.trimMat.color.setHex(out.trim);
       } else {
-        m.topMat.color.setHex(cp.defTop);
         m.sleeveMat.color.setHex(cp.defSleeve);
         m.shortsMat.color.setHex(cp.defShorts);
         m.trimMat.color.setHex(cp.defTrim);
       }
+
       const sh = SHOP_ITEMS.shoe.find((x) => x.id === gear.shoe) || SHOP_ITEMS.shoe[0];
-      m.shoeMat.color.setHex(sh.color !== null ? sh.color : cp.defShoe);
+      m.shoeMat.map = getShoePatternTexture(sh, cp);
+      m.shoeMat.color.setHex(0xffffff);
+      m.shoeMat.needsUpdate = true;
 
       const acc = gear.acc || 'none';
       if (p.rig.accs) {
@@ -5857,16 +5969,22 @@
       } else {
         m.bandMat.color.setHex(cp.defBand);
       }
-      // 3D Compression Arm Sleeve on both arms!
+
+      // 3D Compression Arm Sleeve with ENERSKIN Silicone Taping / ZAMST Band Pattern!
       const slv = SHOP_ITEMS.sleeve.find((x) => x.id === gear.sleeve) || SHOP_ITEMS.sleeve[0];
       [p.rig.rArm, p.rig.lArm].forEach((arm) => {
         if (!arm || !arm.armSleeveUpper) return;
         const showSlv = slv.color !== null;
         arm.armSleeveUpper.visible = showSlv;
         arm.armSleeveFore.visible = showSlv;
-        if (showSlv) arm.armSleeveMat.color.setHex(slv.color);
+        if (showSlv) {
+          arm.armSleeveMat.map = getSleevePatternTexture(slv, false);
+          arm.armSleeveMat.color.setHex(0xffffff);
+          arm.armSleeveMat.needsUpdate = true;
+        }
       });
-      // 3D Leg / Calf / Knee Compression Sleeve on both legs!
+
+      // 3D Leg / Calf / Knee Sleeve with ENERSKIN Taping / ZAMST ZK-MOTION Patella Ring Pattern!
       const legSlv = SHOP_ITEMS.legsleeve.find((x) => x.id === gear.legsleeve) || SHOP_ITEMS.legsleeve[0];
       [p.rig.rLeg, p.rig.lLeg].forEach((leg) => {
         if (!leg || !leg.legSleeveCalf) return;
@@ -5877,14 +5995,21 @@
         leg.legSleeveCalf.visible = showCalf;
         leg.legSleeveCalfTrim.visible = showCalf;
         if (legSlv.color !== null) {
-          leg.legSleeveMat.color.setHex(legSlv.color);
+          leg.legSleeveMat.map = getSleevePatternTexture(legSlv, true);
+          leg.legSleeveMat.color.setHex(0xffffff);
+          leg.legSleeveMat.needsUpdate = true;
           leg.legSleeveAccentMat.color.setHex(legSlv.accent || legSlv.color);
         }
       });
-      // 3D Wrist Guard / Sweatband on racket wrist!
+
+      // 3D Wrist Guard with Center Athletic Stripe Pattern!
       const wbItem = SHOP_ITEMS.wrist.find((x) => x.id === gear.wrist) || SHOP_ITEMS.wrist[0];
       [p.rig.rArm, p.rig.lArm].forEach((arm) => {
-        if (arm && arm.wbMat) arm.wbMat.color.setHex(wbItem.color !== null ? wbItem.color : cp.defBand);
+        if (arm && arm.wbMat) {
+          arm.wbMat.map = getWristPatternTexture(wbItem, cp);
+          arm.wbMat.color.setHex(0xffffff);
+          arm.wbMat.needsUpdate = true;
+        }
       });
     }
 
@@ -6669,6 +6794,8 @@
       shuttleMachine.group.visible = false; footworkPad.visible = false; shotTargetZone.visible = false; homePosPad.visible = false; state.needHomeReturn = false;
       if (typeof updateTutorialButtonHighlights === 'function') updateTutorialButtonHighlights();
       document.getElementById('mainScoreboard')?.classList.remove('hidden');
+      document.getElementById('topRightHudBar')?.classList.remove('hidden');
+      if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = true;
       document.getElementById('tutorialOverlay')?.classList.add('hidden'); state.p1Score = 0; state.p2Score = 0; state.p1Sets = 0; state.p2Sets = 0;
       state.bestRally = 0; state.maxSpeedKmh = 0; state.perfectCount = 0; state.smashWinners = 0; state.speedRadarTimer = 0; state.server = 1; state.paused = false; document.getElementById('icoPause').textContent = '⏸'; document.getElementById('lblPause').textContent = '정지'; state.p1Challenges = 2; state.p2Challenges = 2; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden');
       document.getElementById('menuModal').classList.add('hidden');
@@ -6792,23 +6919,34 @@
       document.getElementById('shopSheet').classList.toggle('hidden', view !== 'shop');
       document.getElementById('equipSheet').classList.toggle('hidden', view !== 'equip');
       document.getElementById('missionSheet')?.classList.toggle('hidden', view !== 'missions');
-      // Keep top half crystal-clear for 3D character showroom when Shop is open!
+      // Keep 3D character crystal-clear in both Shop & Equipment Locker!
+      const isShowroom = (view === 'shop' || view === 'equip');
       const mm = document.getElementById('menuModal');
       if (mm) {
-        if (view === 'shop') {
+        if (isShowroom) {
           mm.classList.remove('from-slate-950/60', 'via-slate-950/15', 'to-slate-950/80');
-          mm.classList.add('from-slate-950/20', 'via-transparent', 'to-slate-950/85');
+          mm.classList.add('from-slate-950/15', 'via-transparent', 'to-slate-950/75');
         } else {
-          mm.classList.remove('from-slate-950/20', 'via-transparent', 'to-slate-950/85');
+          mm.classList.remove('from-slate-950/15', 'via-transparent', 'to-slate-950/75');
           mm.classList.add('from-slate-950/60', 'via-slate-950/15', 'to-slate-950/80');
         }
       }
       if (view !== 'shop') {
         clearShopPreview();
-        p1.root.rotation.y = 0;
       } else {
-        state.shopSpinAngle = 0;
         renderShopSheet();
+      }
+      document.getElementById('mainScoreboard')?.classList.toggle('hidden', isShowroom);
+      document.getElementById('topRightHudBar')?.classList.toggle('hidden', isShowroom);
+      if (typeof p2 !== 'undefined' && p2.root) {
+        p2.root.visible = !isShowroom;
+        if (p2.groundRing) p2.groundRing.visible = !isShowroom;
+      }
+      if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = !isShowroom;
+      if (isShowroom) {
+        state.shopSpinAngle = 0;
+      } else {
+        p1.root.rotation.y = 0;
       }
       if (view === 'p2p') populateP2PLoadoutSelectors();
       if (view === 'story') renderStorySheet();
@@ -7090,6 +7228,8 @@
       shuttleMachine.group.visible = false; footworkPad.visible = false; shotTargetZone.visible = false; homePosPad.visible = false; state.needHomeReturn = false;
       if (typeof updateTutorialButtonHighlights === 'function') updateTutorialButtonHighlights();
       document.getElementById('mainScoreboard')?.classList.remove('hidden');
+      document.getElementById('topRightHudBar')?.classList.remove('hidden');
+      if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = true;
       state.paused = false; state.tutorialActive = false; document.getElementById('tutorialOverlay')?.classList.add('hidden'); document.getElementById('p2pPingPill')?.classList.add('hidden'); document.getElementById('icoPause').textContent = '⏸'; document.getElementById('lblPause').textContent = '정지'; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden'); document.getElementById('menuModal').classList.remove('hidden'); p1.x = 0; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vz = 0; p1.emote = null; showLobbyScreen('home'); state.phase = 'menu';
     };
     window.addEventListener('pagehide', cleanupP2P);
@@ -7438,16 +7578,32 @@
           camera.position.y = damp(camera.position.y, 1.35, 4.5, rawDt);
           camera.position.z = damp(camera.position.z, zoomZ, 4.5, rawDt);
           camera.lookAt(tx, 0.06, tz);
-        } else if (state.phase === 'menu' && state.lobbyView === 'shop') {
-          // Live 360° 3D Character Try-On Showroom Camera (character stands crisply in upper half above shop drawer!)
-          state.shopSpinAngle = (state.shopSpinAngle || 0) + rawDt * 0.65;
-          p1.root.rotation.y = state.shopSpinAngle;
+        } else if (state.phase === 'menu' && (state.lobbyView === 'shop' || state.lobbyView === 'equip')) {
+          // Crystal-Clear Showroom Camera on SAME SIDE OF NET (z = p1.z + dist -> ZERO net obstruction!)
+          // Plus Smart Category Auto-Focus (Shoes/Legs -> lower body, Headband -> face/head, Others -> full body!)
+          if (!state.isDraggingShowroom) {
+            state.shopSpinAngle = (state.shopSpinAngle || 0) + rawDt * 0.38;
+          }
+          // Face camera cleanly (+Z direction = Math.PI) + user 360° spin offset!
+          p1.root.rotation.y = Math.PI + state.shopSpinAngle;
           const isPortrait = window.innerWidth < window.innerHeight;
-          const dist = isPortrait ? 3.25 : 2.85;
-          camera.position.x = damp(camera.position.x, p1.x, 7.0, rawDt);
-          camera.position.y = damp(camera.position.y, 1.48, 7.0, rawDt);
-          camera.position.z = damp(camera.position.z, p1.z - dist, 7.0, rawDt);
-          camera.lookAt(p1.x, isPortrait ? 0.50 : 0.62, p1.z);
+          const focusCat = state.lobbyView === 'shop' ? activeShopTab : activeEquipSlot;
+          let dist = isPortrait ? 4.65 : 3.95;
+          let camY = isPortrait ? 1.38 : 1.32;
+          let lookY = isPortrait ? 0.28 : 0.52;
+          if (focusCat === 'shoe' || focusCat === 'legsleeve') {
+            dist = isPortrait ? 3.55 : 3.05;
+            camY = 0.88;
+            lookY = isPortrait ? -0.10 : 0.22;
+          } else if (focusCat === 'acc') {
+            dist = isPortrait ? 3.05 : 2.65;
+            camY = 1.62;
+            lookY = isPortrait ? 0.96 : 1.24;
+          }
+          camera.position.x = damp(camera.position.x, p1.x, 8.0, rawDt);
+          camera.position.y = damp(camera.position.y, camY, 8.0, rawDt);
+          camera.position.z = damp(camera.position.z, p1.z + dist, 8.0, rawDt);
+          camera.lookAt(p1.x, lookY, p1.z);
         } else {
           const isPortrait = window.innerWidth < window.innerHeight;
           if (state.camMode === 'hero') {
@@ -7564,6 +7720,28 @@
       const ji = document.getElementById('joinCodeInput');
       if (ji) ji.value = urlRoom;
       setTimeout(() => initP2P('guest', urlRoom), 450);
+    }
+
+    // Swipe/Drag horizontally on open 3D stage to spin character 360° in Shop & Equipment Locker!
+    {
+      const mm = document.getElementById('menuModal');
+      let dragLastX = 0;
+      const startDrag = (x, target) => {
+        if (state.phase !== 'menu' || (state.lobbyView !== 'shop' && state.lobbyView !== 'equip')) return;
+        if (target && target.closest('button, input, select, .glass')) return;
+        state.isDraggingShowroom = true;
+        dragLastX = x;
+      };
+      const moveDrag = (x) => {
+        if (!state.isDraggingShowroom) return;
+        state.shopSpinAngle = (state.shopSpinAngle || 0) + (x - dragLastX) * 0.013;
+        dragLastX = x;
+      };
+      const endDrag = () => { state.isDraggingShowroom = false; };
+      mm?.addEventListener('pointerdown', (e) => startDrag(e.clientX, e.target));
+      window.addEventListener('pointermove', (e) => moveDrag(e.clientX));
+      window.addEventListener('pointerup', endDrag);
+      window.addEventListener('pointercancel', endDrag);
     }
 
     updateHud();
