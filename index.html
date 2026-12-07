@@ -255,13 +255,25 @@
       PERFECT!
     </div>
 
-    <!-- Point-Only Emote Bar (Visible ONLY when a point is scored — zero rally clutter!) -->
-    <div id="emoteBar" class="hidden pointer-events-auto absolute bottom-[120px] sm:bottom-[135px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-950/85 border border-white/25 backdrop-blur-md shadow-2xl">
-      <button type="button" data-emote="🔥" class="w-9 h-9 rounded-full bg-white/10 hover:bg-amber-400/30 active:scale-90 text-lg flex items-center justify-center transition">🔥</button>
-      <button type="button" data-emote="😂" class="w-9 h-9 rounded-full bg-white/10 hover:bg-amber-400/30 active:scale-90 text-lg flex items-center justify-center transition">😂</button>
-      <button type="button" data-emote="😱" class="w-9 h-9 rounded-full bg-white/10 hover:bg-amber-400/30 active:scale-90 text-lg flex items-center justify-center transition">😱</button>
-      <button type="button" data-emote="👏" class="w-9 h-9 rounded-full bg-white/10 hover:bg-amber-400/30 active:scale-90 text-lg flex items-center justify-center transition">👏</button>
-      <button type="button" data-emote="😤" class="w-9 h-9 rounded-full bg-white/10 hover:bg-amber-400/30 active:scale-90 text-lg flex items-center justify-center transition">😤</button>
+    <!-- Brawl-Stars / Clash-Royale Style Upper-Right Emote Trigger + Compact 12-Emote Popover (ZERO Control Overlap!) -->
+    <div id="emoteDock" class="hidden pointer-events-auto absolute top-[92px] left-2.5 sm:top-20 sm:left-4 z-20 flex flex-col items-start gap-1.5">
+      <button id="btnEmoteToggle" type="button" title="이모티콘" class="w-10 h-10 rounded-2xl bg-slate-950/85 hover:bg-slate-900 active:scale-90 border-2 border-white/25 backdrop-blur-md shadow-xl flex items-center justify-center text-lg transition">
+        <span>😄</span>
+      </button>
+      <div id="emoteBar" class="hidden grid grid-cols-4 gap-1.5 p-2 rounded-2xl bg-slate-950/92 border-2 border-amber-400/45 backdrop-blur-md shadow-2xl">
+        <button type="button" data-emote="🔥" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-amber-400/30 active:scale-90 text-lg flex items-center justify-center transition">🔥</button>
+        <button type="button" data-emote="👏" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-amber-400/30 active:scale-90 text-lg flex items-center justify-center transition">👏</button>
+        <button type="button" data-emote="😂" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-amber-400/30 active:scale-90 text-lg flex items-center justify-center transition">😂</button>
+        <button type="button" data-emote="😱" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-amber-400/30 active:scale-90 text-lg flex items-center justify-center transition">😱</button>
+        <button type="button" data-emote="😤" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-amber-400/30 active:scale-90 text-lg flex items-center justify-center transition">😤</button>
+        <button type="button" data-emote="😎" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-amber-400/30 active:scale-90 text-lg flex items-center justify-center transition">😎</button>
+        <button type="button" data-emote="👍" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-amber-400/30 active:scale-90 text-lg flex items-center justify-center transition">👍</button>
+        <button type="button" data-emote="💪" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-amber-400/30 active:scale-90 text-lg flex items-center justify-center transition">💪</button>
+        <button type="button" data-emote="🙏" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-amber-400/30 active:scale-90 text-lg flex items-center justify-center transition">🙏</button>
+        <button type="button" data-emote="😭" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-amber-400/30 active:scale-90 text-lg flex items-center justify-center transition">😭</button>
+        <button type="button" data-emote="🫡" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-amber-400/30 active:scale-90 text-lg flex items-center justify-center transition">🫡</button>
+        <button type="button" data-emote="👑" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-amber-400/30 active:scale-90 text-lg flex items-center justify-center transition">👑</button>
+      </div>
     </div>
 
     <!-- BWF Official Instant Review System (Video Challenge) Button -->
@@ -330,16 +342,17 @@
     </div>
 
     <!-- Main Game Title / Home Screen (Live 3D Stadium Visible Behind!) -->
-    <div id="menuModal" class="fixed inset-0 z-30 bg-gradient-to-b from-slate-950/60 via-slate-950/15 to-slate-950/80 flex flex-col items-center justify-between p-4 sm:p-6 overflow-y-auto">
+    <div id="menuModal" class="fixed inset-0 z-30 bg-gradient-to-b from-slate-950/60 via-slate-950/15 to-slate-950/80 flex flex-col items-center justify-between p-3 sm:p-6 overflow-y-auto overflow-x-hidden">
       <!-- HOME VIEW (Clean Asymmetric Brawl Stars Game Lobby — Open Center Court!) -->
       <div id="homeView" class="w-full max-w-md flex-1 flex flex-col justify-between py-1">
         <!-- Top Lobby Header: Profile Card + Settings -->
         <div class="space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <button id="btnOpenRecord" type="button" class="brawl-pill min-w-0 px-3 py-1.5 rounded-xl bg-slate-950/90 hover:bg-slate-900 transition text-left">
-              <div class=" leading-tight min-w-0">
-                <div id="homeRankBadge" class="text-xs font-black text-amber-300 truncate">🥉 루키 · 플레이어</div>
-                <div id="homeRecordText" class="text-[11px] font-bold text-sky-300 truncate">🏆 0 · 0승 0패</div>
+            <button id="btnOpenRecord" type="button" class="brawl-pill min-w-0 px-2.5 py-1.5 rounded-xl bg-slate-950/90 hover:bg-slate-900 transition text-left flex items-center gap-2">
+              <div id="homeTierEmblem" class="w-8 h-8 shrink-0 flex items-center justify-center"></div>
+              <div class="leading-tight min-w-0">
+                <div id="homeRankBadge" class="text-xs font-black text-amber-300 truncate">지역 E조 · 플레이어</div>
+                <div id="homeRecordText" class="text-[11px] font-bold text-sky-300 truncate">0/100 RP · 0승 0패</div>
               </div>
             </button>
             <div class="flex items-center gap-1.5 shrink-0">
@@ -422,13 +435,13 @@
       </div>
 
       <!-- P2P ROOM SHEET (Create Room / Join by 4-Digit Code) -->
-      <div id="p2pSheet" class="hidden glass w-full max-w-md rounded-3xl p-5 shadow-2xl border border-sky-400/40 my-auto space-y-4">
+      <div id="p2pSheet" class="hidden glass w-full max-w-md rounded-3xl p-4 sm:p-5 shadow-2xl border border-sky-400/40 my-auto space-y-3.5 max-h-[88dvh] overflow-y-auto overflow-x-hidden">
         <div class="flex items-center justify-between">
           <div>
             <h2 class="text-lg font-black text-white">📡 친구와 1:1 온라인 대전</h2>
             <p class="text-[11px] text-slate-400">각자 내 선수 등 뒤 시점으로 실시간 대결합니다</p>
           </div>
-          <button id="btnCloseP2p" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200">← 홈으로</button>
+          <button id="btnCloseP2p" type="button" class="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200">← 홈으로</button>
         </div>
 
         <!-- Free-Pick Pro Gear Selector for Friend 1:1 Matches (All Rackets & Outfits Unlocked!) -->
@@ -465,9 +478,9 @@
 
         <div class="bg-slate-900/80 border border-emerald-500/30 rounded-2xl p-4 space-y-2.5">
           <div class="text-xs font-black text-emerald-300">2. 친구 방 참가하기 (게스트 · 2P)</div>
-          <div class="flex gap-2">
-            <input id="joinCodeInput" type="text" inputmode="numeric" maxlength="4" placeholder="4자리 코드" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-center text-lg font-black tracking-widest text-white focus:outline-none focus:border-emerald-400" />
-            <button id="btnJoinRoom" type="button" class="arcade-btn px-5 py-2.5 rounded-xl bg-gradient-to-b from-emerald-400 to-teal-500 text-slate-950 font-black text-sm">참가</button>
+          <div class="flex items-center gap-2 w-full min-w-0">
+            <input id="joinCodeInput" type="text" inputmode="numeric" maxlength="4" placeholder="4자리 코드" class="flex-1 min-w-0 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-center text-base sm:text-lg font-black tracking-widest text-white focus:outline-none focus:border-emerald-400" />
+            <button id="btnJoinRoom" type="button" class="arcade-btn shrink-0 whitespace-nowrap px-4 sm:px-5 py-2.5 rounded-xl bg-gradient-to-b from-emerald-400 to-teal-500 text-slate-950 font-black text-sm">참가</button>
           </div>
         </div>
 
@@ -541,7 +554,7 @@
             <span id="equipCharAvatar" class="text-2xl leading-none shrink-0">👦</span>
             <div class="min-w-0 leading-tight">
               <div id="equipCharName" class="text-xs font-black text-amber-300 truncate">플레이어</div>
-              <div id="equipCharTier" class="text-[10px] font-bold text-sky-300 truncate">🥉 루키 · 🏆 0</div>
+              <div id="equipCharTier" class="text-[10px] font-bold text-sky-300 truncate">지역 E조 · 0/100 RP</div>
             </div>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
@@ -643,7 +656,10 @@
       <div id="settingsSheet" class="hidden glass w-full max-w-md rounded-3xl p-5 shadow-2xl border border-amber-400/35 my-auto space-y-3">
         <div class="flex items-center justify-between">
           <h2 class="brawl-title text-xl text-amber-300 leading-none">⚙ 장비 · 경기 설정</h2>
-          <button id="btnCloseSettings" type="button" class="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black">적용 완료</button>
+          <div class="flex items-center gap-1.5">
+            <button id="btnOpenGuideFromSettings" type="button" class="px-2.5 py-1 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 text-[11px] font-black text-amber-300 border border-amber-400/50">📖 조작법</button>
+            <button id="btnCloseSettings" type="button" class="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black">적용 완료</button>
+          </div>
         </div>
 
         <!-- AI Difficulty & Match Points -->
@@ -761,7 +777,7 @@
             <div class="flex items-center gap-1.5 flex-1 justify-end">
               <input id="settingsNickInput" type="text" maxlength="10" placeholder="닉네임" class="w-28 bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-lg px-2 py-1 text-[11px] font-black text-white focus:outline-none" />
               <button id="btnSaveNick" type="button" class="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black shrink-0">저장</button>
-              <span id="settingsRankTier" class="text-[10px] font-black text-sky-300 shrink-0">🥉 루키</span>
+              <span id="settingsRankTier" class="text-[10px] font-black text-sky-300 shrink-0">지역 E조</span>
             </div>
           </div>
           <div class="grid grid-cols-4 gap-1.5 text-center">
@@ -834,30 +850,104 @@
       </div>
     </div>
 
+    <!-- Step 2 First-Time Onboarding: Controls Guide + Beginner vs Experienced Choice -->
+    <div id="onboardingGuideModal" class="hidden fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+      <div class="glass w-full max-w-md rounded-3xl p-5 shadow-2xl border-2 border-amber-400/50 space-y-3.5 my-auto">
+        <div class="text-center space-y-1">
+          <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-[10px] font-black text-amber-300">
+            🎮 시작 전 기본 조작 안내
+          </div>
+          <h2 class="brawl-title text-xl text-white">버튼 기능 한눈에 보기</h2>
+          <p class="text-[11px] font-bold text-slate-300">모바일 터치 &amp; PC 키보드 모두 지원합니다</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 text-left">
+          <div class="rounded-2xl bg-slate-900/90 border border-slate-700/90 p-2.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-black text-sky-300">🕹️ 이동 · 조준</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-black text-slate-300">WASD / 방향키</span>
+            </div>
+            <p class="text-[10px] font-bold text-slate-300 mt-1 leading-snug">코트 이동 및 샷·서브의 좌우 코스를 조준합니다.</p>
+          </div>
+          <div class="rounded-2xl bg-slate-900/90 border border-rose-500/40 p-2.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-black text-rose-300">🔥 스매시</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-black text-slate-300">F</span>
+            </div>
+            <p class="text-[10px] font-bold text-slate-300 mt-1 leading-snug">높게 뜬 공을 강하게 내려꽂는 결정타입니다.</p>
+          </div>
+          <div class="rounded-2xl bg-slate-900/90 border border-cyan-500/40 p-2.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-black text-cyan-300">🌈 클리어</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-black text-slate-300">G</span>
+            </div>
+            <p class="text-[10px] font-bold text-slate-300 mt-1 leading-snug">상대 코트 깊숙이 높고 멀리 넘기는 기본 샷입니다.</p>
+          </div>
+          <div class="rounded-2xl bg-slate-900/90 border border-emerald-500/40 p-2.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-black text-emerald-300">🪶 드롭 · 페인트</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-black text-slate-300">H / E</span>
+            </div>
+            <p class="text-[10px] font-bold text-slate-300 mt-1 leading-snug">짧게 누르면 네트 앞 드롭, 길게 누르면 속임수 페인트!</p>
+          </div>
+          <div class="rounded-2xl bg-slate-900/90 border border-amber-500/40 p-2.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-black text-amber-300">⚡ 점프</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-black text-slate-300">Space</span>
+            </div>
+            <p class="text-[10px] font-bold text-slate-300 mt-1 leading-snug">공중에서 스매시를 누르면 강력한 점프 스매시!</p>
+          </div>
+          <div class="rounded-2xl bg-slate-900/90 border border-purple-500/40 p-2.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-black text-purple-300">🎯 서브</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-black text-slate-300">조준 + 서브</span>
+            </div>
+            <p class="text-[10px] font-bold text-slate-300 mt-1 leading-snug">방향을 조준하고 황금 게이지 정중앙에서 터치하세요.</p>
+          </div>
+        </div>
+
+        <div class="pt-1 border-t border-slate-700/70 space-y-2 text-center">
+          <div class="text-xs font-black text-white">하이클리어가 처음이신가요?</div>
+          <button id="btnOnboardTutorial" type="button" class="arcade-btn w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 font-black text-sm">
+            🎓 처음이에요! 튜토리얼부터 시작하기
+          </button>
+          <button id="btnOnboardSkip" type="button" class="arcade-btn w-full py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-black text-xs">
+            ⚡ 경험자예요! 바로 게임 시작하기
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- Match Over Modal (BWF Broadcast Match Stats Report!) -->
     <div id="resultModal" class="hidden fixed inset-0 z-30 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4">
       <div class="glass w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl border border-amber-400/40">
         <div id="resultEmoji" class="text-5xl mb-2">🏆</div>
         <h2 id="resultTitle" class="text-2xl font-black text-white">경기 종료</h2>
         <p id="resultSub" class="text-xs text-slate-300 mt-1 mb-4">세트 2 : 0 · 최장 랠리 12회</p>
-        <!-- Brawl Stars Trophy & Rank Progress Bar -->
+        <!-- FC Online × Korean Badminton Official Tier & RP Progress Card -->
         <div id="trophyRewardCard" class="brawl-card bg-slate-900/95 rounded-2xl p-3 mb-4 space-y-2 text-left">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-1.5">
-              <span id="resRankTier" class="text-sm text-amber-300">🥉 루키</span>
-              <span id="resRankUpBadge" class="hidden px-2 py-0.5 rounded-lg bg-amber-400 border border-slate-950 text-[10px] text-slate-950 animate-bounce">🎉 RANK UP!</span>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <div id="resTierEmblem" class="w-11 h-11 shrink-0 flex items-center justify-center"></div>
+              <div class="min-w-0 leading-tight">
+                <div class="text-[9px] font-black text-slate-400 tracking-wider">공식경기 티어</div>
+                <div class="flex items-center gap-1.5 mt-0.5">
+                  <span id="resRankTier" class="text-sm font-black text-amber-300 truncate">지역 E조</span>
+                  <span id="resRankUpBadge" class="hidden px-2 py-0.5 rounded-lg bg-amber-400 border border-slate-950 text-[10px] font-black text-slate-950 animate-bounce">🎉 승급!</span>
+                </div>
+              </div>
             </div>
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1.5 shrink-0">
               <span id="resCoinDelta" class="hidden brawl-pill px-2 py-0.5 rounded-lg bg-emerald-400 text-slate-950 text-xs font-black">+150 P</span>
-              <span id="resTrophyDelta" class="brawl-pill px-2.5 py-0.5 rounded-lg bg-amber-400 text-slate-950 text-xs">+25 🏆</span>
+              <span id="resTrophyDelta" class="brawl-pill px-2.5 py-0.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-black">+25 RP</span>
             </div>
           </div>
           <div class="w-full h-3 bg-slate-950 rounded-full overflow-hidden border-2 border-slate-950">
             <div id="resTrophyBar" class="h-full bg-gradient-to-r from-amber-300 via-amber-400 to-orange-500 transition-all duration-700" style="width: 20%"></div>
           </div>
           <div class="flex items-center justify-between text-[10px] text-slate-300">
-            <span id="resTrophyNow">🏆 0</span>
-            <span id="resTrophyNext" class="text-amber-200">다음 랭크까지 75 🏆</span>
+            <span id="resTrophyNow" class="font-black">0 / 100 RP</span>
+            <span id="resTrophyNext" class="text-amber-200 font-bold">승급까지 100 RP</span>
           </div>
         </div>
         <div class="grid grid-cols-3 gap-2 mb-5 text-center">
@@ -1286,8 +1376,9 @@
     const mainLight = new THREE.DirectionalLight(0xfffbeb, 1.55);
     mainLight.position.set(9.5, 15.0, 5.5); // Crisp diagonal sunlight casting soft shadows across court!
     mainLight.castShadow = true;
-    mainLight.shadow.mapSize.width = 2048;
-    mainLight.shadow.mapSize.height = 2048;
+    const _shadowRes = window.innerWidth < 768 ? 1024 : 2048;
+    mainLight.shadow.mapSize.width = _shadowRes;
+    mainLight.shadow.mapSize.height = _shadowRes;
     mainLight.shadow.camera.near = 2; mainLight.shadow.camera.far = 34;
     mainLight.shadow.camera.left = -8; mainLight.shadow.camera.right = 8;
     mainLight.shadow.camera.top = 9.5; mainLight.shadow.camera.bottom = -9.5;
@@ -2571,15 +2662,15 @@
         new THREE.Vector2(0.194,  0.044),
       ];
       const headBand = new THREE.Mesh(new THREE.LatheGeometry(hbPts, 32, -Math.PI / 2, Math.PI * 2), bandMat);
-      headBand.rotation.x = -0.22;
-      headBand.position.set(0, 0.088, -0.004);
-      headBand.scale.set(isFemale ? 0.94 : 0.98, 1.0, isFemale ? 0.96 : 0.99);
+      headBand.rotation.x = -0.27;
+      headBand.position.set(0, 0.096, -0.008);
+      headBand.scale.set(isFemale ? 0.94 : 0.98, 0.92, isFemale ? 0.96 : 0.99);
       headBand.castShadow = true;
       head.add(headBand);
       const hbBadge = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.018, 0.010), new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.45, roughness: 0.25 }));
-      hbBadge.position.set(0, 0.092, 0.206); hbBadge.rotation.x = -0.22; head.add(hbBadge);
+      hbBadge.position.set(0, 0.104, 0.200); hbBadge.rotation.x = -0.27; head.add(hbBadge);
 
-      // 5 SELECTABLE STYLISH 3D HAIRSTYLES (twoblock / comma / bob / ponytail / wolf)
+      // 11 SELECTABLE STYLISH 3D HAIRSTYLES
       const hairStyles = {};
       let ponytail1 = null, ponytail2 = null, headbandTails = [];
 
@@ -2593,14 +2684,21 @@
         pivot.add(tail); head.add(pivot); headbandTails.push(pivot);
       });
 
-      // Style 1: 'twoblock' — Clean Korean Two-Block Layered Side-Swept Bangs!
+      // Style 1: 'twoblock' — Full Korean Two-Block Layered Side-Swept Bangs (sits cleanly outside forehead & frames headband!)
       const hsTwoBlock = new THREE.Group();
+      const tbZ = isFemale ? 0.0 : 0.014;
       [
-        { x: -0.085, y: 0.125, z: 0.135, rx: 0.35, ry: -0.25, rz: 0.42, s: [0.065, 0.075, 0.042] },
-        { x: -0.015, y: 0.135, z: 0.155, rx: 0.25, ry: 0.0,   rz: 0.25, s: [0.072, 0.080, 0.042] },
-        { x:  0.065, y: 0.130, z: 0.142, rx: 0.30, ry: 0.22,  rz: -0.35,s: [0.068, 0.078, 0.042] },
-        { x: -0.145, y: 0.045, z: 0.045, rx: 0.05, ry: 0.0,   rz: 0.12, s: [0.048, 0.095, 0.062] },
-        { x:  0.145, y: 0.045, z: 0.045, rx: 0.05, ry: 0.0,   rz: -0.12,s: [0.048, 0.095, 0.062] },
+        // Upper crown fluffy volume above headband
+        { x: -0.068, y: 0.165, z: 0.105 + tbZ, rx: 0.25, ry: -0.18, rz: 0.30, s: [0.075, 0.062, 0.056] },
+        { x:  0.005, y: 0.176, z: 0.118 + tbZ, rx: 0.20, ry:  0.00, rz: 0.12, s: [0.082, 0.064, 0.058] },
+        { x:  0.074, y: 0.162, z: 0.102 + tbZ, rx: 0.24, ry:  0.18, rz: -0.28,s: [0.074, 0.060, 0.055] },
+        // Crisp layered front bangs sweeping cleanly over forehead above eyebrows!
+        { x: -0.095, y: 0.104, z: 0.156 + tbZ, rx: 0.22, ry: -0.32, rz: 0.36, s: [0.058, 0.066, 0.042] },
+        { x: -0.025, y: 0.110, z: 0.172 + tbZ, rx: 0.18, ry: -0.06, rz: 0.22, s: [0.068, 0.068, 0.044] },
+        { x:  0.055, y: 0.106, z: 0.164 + tbZ, rx: 0.20, ry:  0.24, rz: -0.28,s: [0.062, 0.066, 0.042] },
+        // Clean two-block sideburns
+        { x: -0.152, y: 0.042, z: 0.048, rx: 0.05, ry: 0.0,   rz: 0.12, s: [0.048, 0.095, 0.062] },
+        { x:  0.152, y: 0.042, z: 0.048, rx: 0.05, ry: 0.0,   rz: -0.12,s: [0.048, 0.095, 0.062] },
       ].forEach((b) => {
         const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), hairMat);
         m.scale.set(b.s[0], b.s[1], b.s[2]); m.position.set(b.x, b.y, b.z); m.rotation.set(b.rx, b.ry, b.rz); hsTwoBlock.add(m);
@@ -2611,7 +2709,7 @@
       const hsComma = new THREE.Group();
       [-1, 1].forEach((s) => {
         const arc = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.032, 10, 18, Math.PI * 0.72), hairMat);
-        arc.position.set(s * 0.055, 0.115, 0.138);
+        arc.position.set(s * 0.055, 0.118, isFemale ? 0.144 : 0.156);
         arc.rotation.set(0.32, s * 0.35, s === -1 ? 0.6 : 2.1);
         hsComma.add(arc);
         const sideLock = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.08, 6, 10), hairMat);
@@ -2629,7 +2727,7 @@
       bobBack.position.set(0, -0.065, -0.02); hsBob.add(bobBack);
       [-0.075, 0, 0.075].forEach((bx) => {
         const bang = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, 0.045, 6, 10), hairMat);
-        bang.position.set(bx, 0.112, 0.155); bang.rotation.x = 0.25; hsBob.add(bang);
+        bang.position.set(bx, 0.114, isFemale ? 0.158 : 0.168); bang.rotation.x = 0.25; hsBob.add(bang);
       });
       head.add(hsBob); hairStyles.bob = hsBob;
 
@@ -2637,7 +2735,7 @@
       const hsPony = new THREE.Group();
       [-0.065, 0.065].forEach((bx) => {
         const bang = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.05, 6, 10), hairMat);
-        bang.position.set(bx, 0.118, 0.148); bang.rotation.set(0.28, 0, bx < 0 ? 0.35 : -0.35); hsPony.add(bang);
+        bang.position.set(bx, 0.118, isFemale ? 0.154 : 0.166); bang.rotation.set(0.28, 0, bx < 0 ? 0.35 : -0.35); hsPony.add(bang);
       });
       const hairTie = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.014, 8, 16), trimMat);
       hairTie.position.set(0, 0.095, -0.192); hsPony.add(hairTie);
@@ -3209,6 +3307,7 @@
     }
 
     function playTensionHeartbeat() {
+      if (audio.muted) return;
       const ctx = audio.ensure(); if (!ctx) return;
       const t = ctx.currentTime;
       [0, 0.19].forEach((delay, idx) => {
@@ -4361,8 +4460,13 @@
         shuttle.x = p.x + (-p.attackDir) * 0.22; shuttle.y = p.y + 1.10; shuttle.z = p.z + p.attackDir * 0.42;
 
         // Evaluate Serve Precision Gauge (-1..+1, 0 = exact center sweet spot!)
+        // In P2P mode, use Guest's own visual gauge error (p._p2pServeGaugeErr) so Guest's screen matches judgment 100%!
         const isHumanServer = (p.id === getLocalControlledPlayer().id) || state.mode === 'local' || state.mode === 'p2p';
-        const gaugeErr = isHumanServer ? Math.abs(Math.sin(state.serveGaugePhase)) : (0.12 + Math.random() * 0.28);
+        const guestGaugeErr = (state.mode === 'p2p' && p.id === 2 && typeof p._p2pServeGaugeErr === 'number') ? p._p2pServeGaugeErr : null;
+        if (p.id === 2) p._p2pServeGaugeErr = null;
+        const gaugeErr = guestGaugeErr !== null
+          ? Math.max(0, Math.min(1, guestGaugeErr))
+          : (isHumanServer ? Math.abs(Math.sin(state.serveGaugePhase)) : (0.12 + Math.random() * 0.28));
         const serveGrade = gaugeErr <= 0.17 ? 'perfect' : (gaugeErr <= 0.48 ? 'good' : 'bad');
 
         const srvScore = p.id === 1 ? state.p1Score : state.p2Score;
@@ -4974,9 +5078,9 @@
       }
       const len = Math.hypot(ix, iz);
       if (len > 1) { ix /= len; iz /= len; }
-      // CRITICAL FIX: In P2P mode, p2 is ALWAYS viewed from the far (-Z) side, so p2 screen inputs flip on BOTH host & guest!
-      const flip = (state.mode === 'p2p' && p.id === 2) ? -1 : 1;
-      p.moveX = ix * flip; p.moveZ = iz * flip;
+      // Note: P2P Guest sendP2PAction() already converts Guest screen input into world coords (-ix, -iy),
+      // so Host MUST NOT negate p2 input a second time (prevents double-flip inverted controls & aim!).
+      p.moveX = ix; p.moveZ = iz;
 
       // Subtle First-Step Assist ONLY in solo AI/Story mode (OFF in Friend 1:1 & Local 2P for pure manual PvP skill!)
       if (state.mode === 'ai' && p.id === 1 && userProfile.smartAssist !== false && state.phase === 'rally' && len < 0.08 && shuttle.inPlay) {
@@ -5107,11 +5211,14 @@
       if (winnerId === getLocalControlledPlayer().id && shuttle.isSmash) state.smashWinners++;
       p1.emote = winnerId === 1 ? 'win' : 'lose'; p1.emotePhase = 0;
       p2.emote = winnerId === 2 ? 'win' : 'lose'; p2.emotePhase = 0;
-      const emBar = document.getElementById('emoteBar');
-      if (emBar) emBar.classList.remove('hidden');
+      const emBtn = document.getElementById('btnEmoteToggle');
+      if (emBtn) emBtn.classList.add('border-amber-400', 'ring-2', 'ring-amber-400/50');
       // Playful occasional AI emote reaction on big rallies or smashes!
       if (state.mode === 'ai' && (state.rallyCount >= 5 || shuttle.isSmash || Math.random() < 0.35)) {
-        const aiPick = winnerId === 2 ? (Math.random() < 0.5 ? '🔥' : '😤') : (shuttle.isSmash ? '😱' : '👏');
+        const winPool = ['🔥', '😤', '😎', '💪', '👑'];
+        const losePool = shuttle.isSmash ? ['😱', '😭', '👏'] : ['👏', '👍', '🫡', '🙏'];
+        const pool = winnerId === 2 ? winPool : losePool;
+        const aiPick = pool[Math.floor(Math.random() * pool.length)];
         setTimeout(() => { if (state.phase === 'pointPause') spawnEmoteBubble(2, aiPick); }, 320);
       }
       audio.playCrowdCheer(state.rallyCount >= 6 ? 1.25 : 0.90);
@@ -5503,7 +5610,11 @@
       }
       // Subtle Live Aim Direction Pointer on court (shows exact L/R direction your joystick will send the shot!)
       if (state.phase === 'rally') {
-        const ax = Math.abs(activePlayer.moveX) > 0.14 ? activePlayer.moveX : (activePlayer.lastAimTimer > 0 ? activePlayer.lastAimX : 0);
+        const isGuestAim = (state.mode === 'p2p' && state.p2pRole === 'guest');
+        const guestAx = isGuestAim ? (-getGuestInputVec().ix) : 0;
+        const ax = isGuestAim
+          ? (Math.abs(guestAx) > 0.14 ? guestAx : 0)
+          : (Math.abs(activePlayer.moveX) > 0.14 ? activePlayer.moveX : (activePlayer.lastAimTimer > 0 ? activePlayer.lastAimX : 0));
         if (Math.abs(ax) > 0.14) {
           const curved = Math.sign(ax) * Math.pow(Math.min(1, Math.abs(ax)), 0.72);
           const pBase = worldToScreen(activePlayer.x, 0.05, activePlayer.z + activePlayer.attackDir * 0.55);
@@ -5979,6 +6090,7 @@
         }
         if (state.p2pRole === 'host' && msg.t === 'in') {
           p2.joyInput.x = msg.x || 0; p2.joyInput.y = msg.y || 0;
+          if (typeof msg.ge === 'number') p2._p2pServeGaugeErr = Math.max(0, Math.min(1, msg.ge));
           if (msg.b || msg.j) triggerJump(p2); if (msg.s) attemptHit(p2, msg.s, typeof msg.ax === 'number' ? msg.ax : null);
         } else if (state.p2pRole === 'guest' && msg.t === 'ht') {
           const hp = msg.id === 2 ? p2 : p1;
@@ -5995,6 +6107,10 @@
           if (msg.id === 2) {
             spawnTimingPopup(msg.sx, msg.sy, msg.sz, shuttle.hitGrade);
             if (shuttle.hitGrade === 'perfect') state.perfectCount++;
+            if (typeof trackDailyMission === 'function') {
+              if (shuttle.shotStyle === 'smash' || shuttle.shotStyle === 'jumpSmash') trackDailyMission('smash', 1);
+              if (shuttle.hitGrade === 'perfect') trackDailyMission('perfect', 1);
+            }
           }
           if (msg.kmh && msg.kmh > 0) {
             if (msg.kmh > state.maxSpeedKmh) state.maxSpeedKmh = msg.kmh;
@@ -6042,6 +6158,7 @@
           state.p1Score = msg.sc[0]; state.p2Score = msg.sc[1]; state.p1Sets = msg.sc[2]; state.p2Sets = msg.sc[3];
           if (typeof msg.rc === 'number') state.rallyCount = msg.rc;
           if (typeof msg.br === 'number') state.bestRally = msg.br;
+          shuttle.inPlay = (msg.ph === 'rally');
           state.phase = msg.ph; state.server = msg.sv; updateHud();
         }
       });
@@ -6156,15 +6273,16 @@
           const rp = document.createElement('span'); rp.className = 'pad-ripple'; btn.appendChild(rp); setTimeout(() => rp.remove(), 270);
           const p = getLocalControlledPlayer();
           if (act === 'jump') {
-            navigator.vibrate?.(10);
+            triggerHaptic(10);
             state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ j: 1 }) : triggerJump(p);
           } else if (act === 'serve') {
             const isP2pGuestNow = state.mode === 'p2p' && state.p2pRole === 'guest';
             if (isP2pGuestNow) {
               const { ix, iy } = getGuestInputVec();
-              navigator.vibrate?.(14);
+              triggerHaptic(14);
               const srvAct = iy < -0.25 ? 'clear' : 'drop';
-              sendP2PAction({ s: srvAct, ax: -ix });
+              const ge = Math.round(Math.abs(Math.sin(state.serveGaugePhase)) * 1000) / 1000;
+              sendP2PAction({ s: srvAct, ax: -ix, ge });
               return;
             }
             if (!p.serveJoyActive) {
@@ -6178,11 +6296,11 @@
             triggerHaptic(act === 'smash' ? 16 : 10);
             state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: act }) : attemptHit(p, act, null);
           } else if (act === 'drop') {
-            // Instant 0ms drop when shuttle is already in hittable range (eliminates 175ms touch lag!)
+            // Instant 0ms drop when shuttle is already in hittable range (for BOTH Host & P2P Guest!)
             const isGuest = state.mode === 'p2p' && state.p2pRole === 'guest';
-            if (!isGuest && canPlayerHitShuttle(p) && evaluateShuttleReach(p).hittable) {
+            if (canPlayerHitShuttle(p) && evaluateShuttleReach(p).hittable) {
               triggerHaptic(10);
-              attemptHit(p, 'drop', null);
+              isGuest ? sendP2PAction({ s: 'drop' }) : attemptHit(p, 'drop', null);
             } else {
               btn._dropDownAt = performance.now();
               btn._feintTimer = setTimeout(() => {
@@ -6232,10 +6350,13 @@
       if (moved && isP2pGuest) sendP2PAction();
 
       if (code === 'Space') { isP2pGuest ? sendP2PAction({ j: 1 }) : triggerJump(p); }
-      if (code === 'KeyF')  { isP2pGuest ? sendP2PAction({ s: 'smash' }) : attemptHit(p, 'smash'); }
-      if (code === 'KeyG')  { isP2pGuest ? sendP2PAction({ s: 'clear' }) : attemptHit(p, 'clear'); }
-      if (code === 'KeyH')  { isP2pGuest ? sendP2PAction({ s: 'drop' })  : attemptHit(p, 'drop'); }
-      if (code === 'KeyE')  { isP2pGuest ? sendP2PAction({ s: 'feint' }) : attemptHit(p, 'feint'); }
+      const kbGe = (isP2pGuest && state.phase === 'serve' && state.server === 2)
+        ? { ge: Math.round(Math.abs(Math.sin(state.serveGaugePhase)) * 1000) / 1000 }
+        : {};
+      if (code === 'KeyF')  { isP2pGuest ? sendP2PAction({ s: 'smash', ...kbGe }) : attemptHit(p, 'smash'); }
+      if (code === 'KeyG')  { isP2pGuest ? sendP2PAction({ s: 'clear', ...kbGe }) : attemptHit(p, 'clear'); }
+      if (code === 'KeyH')  { isP2pGuest ? sendP2PAction({ s: 'drop',  ...kbGe }) : attemptHit(p, 'drop'); }
+      if (code === 'KeyE')  { isP2pGuest ? sendP2PAction({ s: 'feint', ...kbGe }) : attemptHit(p, 'feint'); }
 
       if (state.mode === 'local') {
         if (code === 'ArrowLeft')  p2.keyInput.left = true;
@@ -6308,8 +6429,18 @@
       }
       document.getElementById('p1ServeDot').classList.toggle('hidden', state.server !== 1);
       document.getElementById('p2ServeDot').classList.toggle('hidden', state.server !== 2);
+      const inActiveMatch = (state.mode !== 'practice' && (state.phase === 'serve' || state.phase === 'rally' || state.phase === 'pointPause'));
+      const emDock = document.getElementById('emoteDock');
+      const emBtnHud = document.getElementById('btnEmoteToggle');
       const emBarHud = document.getElementById('emoteBar');
-      if (emBarHud) emBarHud.classList.toggle('hidden', state.phase !== 'pointPause');
+      if (emDock) emDock.classList.toggle('hidden', !inActiveMatch);
+      if (!inActiveMatch && emBarHud) emBarHud.classList.add('hidden');
+      if (emBtnHud) {
+        const isPt = (state.phase === 'pointPause');
+        emBtnHud.classList.toggle('border-amber-400', isPt);
+        emBtnHud.classList.toggle('ring-2', isPt);
+        emBtnHud.classList.toggle('ring-amber-400/50', isPt);
+      }
       const myServeNow = state.phase === 'serve' && state.server === getLocalControlledPlayer().id;
       const srvBtn = document.getElementById('btnServeOnly');
       const rlyWrap = document.getElementById('rallyButtonsWrap');
@@ -6333,10 +6464,10 @@
       const isP2pGuest = state.mode === 'p2p' && state.p2pRole === 'guest';
       const myName = getDisplayNickname();
       const oppLabel = state.p2pRemoteName
-        ? (state.p2pRemoteTier ? `${state.p2pRemoteTier.split(' ')[0]} ${state.p2pRemoteName}` : state.p2pRemoteName)
+        ? (state.p2pRemoteTier ? `[${state.p2pRemoteTier}] ${state.p2pRemoteName}` : state.p2pRemoteName)
         : (isP2pGuest ? '친구 (1P)' : '친구 (2P)');
       document.getElementById('p1NameHud').textContent = isP2pGuest ? oppLabel : myName;
-      document.getElementById('mainScoreboard')?.classList.toggle('hidden', state.mode === 'practice');
+      document.getElementById('mainScoreboard')?.classList.toggle('hidden', state.mode === 'practice' || state.isCreatingChar || (state.phase === 'menu' && (state.lobbyView === 'shop' || state.lobbyView === 'equip')));
       const aiNameLabel = state.storyRivalName ? state.storyRivalName : `AI (${diffKr})`;
       document.getElementById('p2NameHud').textContent = state.mode === 'practice' ? '🤖 피딩 머신' : (state.mode === 'ai' ? aiNameLabel : (state.mode === 'p2p' ? (isP2pGuest ? myName : oppLabel) : '2P'));
     }
@@ -6363,6 +6494,8 @@
       hapticEnabled: true,
       smartAssist: true,
       charLocked: false,
+      demotionShield: false,
+      onboardingDone: false,
     };
 
     const STORY_STAGES = [
@@ -7430,7 +7563,8 @@
       const emojiMap = { minjun: '👦', seoyeon: '👧', taeo: '🧑', jia: '👩' };
       document.getElementById('equipCharAvatar').textContent = emojiMap[cp.id] || '👦';
       document.getElementById('equipCharName').textContent = `${getDisplayNickname()} (${cp.name})`;
-      document.getElementById('equipCharTier').textContent = `${getRankTier()} · 🏆 ${userProfile.trophies || 0}`;
+      const _eqR = getRankInfo(userProfile.trophies || 0);
+      document.getElementById('equipCharTier').innerHTML = `<span class="inline-flex items-center gap-1">${makeTierEmblemSVG(_eqR.idx, 18)}<span>${_eqR.name} · ${_eqR.isMax ? `${_eqR.tierRp} RP` : `${_eqR.tierRp}/100 RP`}</span></span>`;
       document.getElementById('equipRecordMini').textContent = `최고 ${userProfile.recordSpeedKmh || 0}km/h · 스토리 ${userProfile.storyCleared || 0}/${STORY_STAGES.length}`;
 
       const eqOut = SHOP_ITEMS.outfit.find((x) => x.id === userProfile.equippedOutfit) || SHOP_ITEMS.outfit[0];
@@ -7539,18 +7673,73 @@
     }
 
     const RANK_TIERS = [
-      { min: 0,   next: 75,  name: '🥉 루키' },
-      { min: 75,  next: 200, name: '🥈 클럽 에이스' },
-      { min: 200, next: 400, name: '🥇 시대표' },
-      { min: 400, next: 700, name: '💎 국가대표' },
-      { min: 700, next: 9999, name: '👑 월드투어' },
+      { idx: 0,  min: 0,    next: 100,   name: '지역 E조', short: '지역 E', group: 'local',    letter: 'E',   c1: '#94a3b8', c2: '#475569', rim: '#cbd5e1', txt: '#f8fafc' },
+      { idx: 1,  min: 100,  next: 200,   name: '지역 D조', short: '지역 D', group: 'local',    letter: 'D',   c1: '#d97706', c2: '#78350f', rim: '#fcd34d', txt: '#fef3c7' },
+      { idx: 2,  min: 200,  next: 300,   name: '지역 C조', short: '지역 C', group: 'local',    letter: 'C',   c1: '#e2e8f0', c2: '#64748b', rim: '#ffffff', txt: '#0f172a' },
+      { idx: 3,  min: 300,  next: 400,   name: '지역 B조', short: '지역 B', group: 'local',    letter: 'B',   c1: '#34d399', c2: '#065f46', rim: '#a7f3d0', txt: '#ecfdf5' },
+      { idx: 4,  min: 400,  next: 500,   name: '지역 A조', short: '지역 A', group: 'local',    letter: 'A',   c1: '#38bdf8', c2: '#1d4ed8', rim: '#bae6fd', txt: '#f0f9ff' },
+      { idx: 5,  min: 500,  next: 600,   name: '전국 E조', short: '전국 E', group: 'national', letter: 'E',   c1: '#fb923c', c2: '#9a3412', rim: '#fed7aa', txt: '#fff7ed' },
+      { idx: 6,  min: 600,  next: 700,   name: '전국 D조', short: '전국 D', group: 'national', letter: 'D',   c1: '#facc15', c2: '#a16207', rim: '#fef08a', txt: '#422006' },
+      { idx: 7,  min: 700,  next: 800,   name: '전국 C조', short: '전국 C', group: 'national', letter: 'C',   c1: '#22d3ee', c2: '#0e7490', rim: '#a5f3fc', txt: '#ecfeff' },
+      { idx: 8,  min: 800,  next: 900,   name: '전국 B조', short: '전국 B', group: 'national', letter: 'B',   c1: '#a78bfa', c2: '#5b21b6', rim: '#ddd6fe', txt: '#f5f3ff' },
+      { idx: 9,  min: 900,  next: 1000,  name: '전국 A조', short: '전국 A', group: 'national', letter: 'A',   c1: '#fb7185', c2: '#9f1239', rim: '#fecdd3', txt: '#fff1f2' },
+      { idx: 10, min: 1000, next: 1100,  name: '준자강',   short: '준자강', group: 'semipro',  letter: '준',  c1: '#e879f9', c2: '#6d28d9', rim: '#f5d0fe', txt: '#ffffff' },
+      { idx: 11, min: 1100, next: 99999, name: '자강',     short: '자강',   group: 'pro',      letter: '자강',c1: '#fde047', c2: '#dc2626', rim: '#fef08a', txt: '#ffffff' },
     ];
+    function makeTierEmblemSVG(tierIdx = 0, size = 32) {
+      const t = RANK_TIERS[Math.max(0, Math.min(RANK_TIERS.length - 1, tierIdx))] || RANK_TIERS[0];
+      const gid = `tg_${t.idx}_${size}`;
+      const isNat = t.group === 'national';
+      const isSemi = t.group === 'semipro';
+      const isPro = t.group === 'pro';
+      const wings = (isNat || isSemi || isPro)
+        ? `<path d="M12 24 L2 18 L6 30 L2 38 L14 42 Z" fill="${t.rim}" opacity="0.92"/>
+           <path d="M52 24 L62 18 L58 30 L62 38 L50 42 Z" fill="${t.rim}" opacity="0.92"/>`
+        : '';
+      const proWings = (isSemi || isPro)
+        ? `<path d="M10 18 L1 10 L5 22 Z" fill="${t.c1}" opacity="0.95"/>
+           <path d="M54 18 L63 10 L59 22 Z" fill="${t.c1}" opacity="0.95"/>`
+        : '';
+      const crown = isPro
+        ? `<path d="M21 12 L25 4 L32 9 L39 4 L43 12 Z" fill="#fde047" stroke="#92400e" stroke-width="1.5"/>`
+        : (isSemi
+          ? `<polygon points="32,3 37,10 32,14 27,10" fill="#f5d0fe" stroke="#581c87" stroke-width="1.4"/>`
+          : (isNat
+            ? `<polygon points="32,4 34.5,9 40,9.5 35.8,13 37,18 32,15 27,18 28.2,13 24,9.5 29.5,9" fill="#fde047" stroke="#78350f" stroke-width="1"/>`
+            : `<circle cx="32" cy="10" r="3.2" fill="${t.rim}" opacity="0.9"/>`));
+      const ribbonTxt = t.group === 'local' ? '지역' : (t.group === 'national' ? '전국' : (isSemi ? 'SEMI' : 'KING'));
+      const fontSize = t.letter.length >= 2 ? 15 : 22;
+      return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" class="shrink-0 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]" aria-hidden="true">
+        <defs>
+          <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${t.c1}"/>
+            <stop offset="100%" stop-color="${t.c2}"/>
+          </linearGradient>
+        </defs>
+        ${wings}${proWings}${crown}
+        <path d="M32 11 L52 18 L49 41 L32 56 L15 41 L12 18 Z" fill="url(#${gid})" stroke="${t.rim}" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M32 16 L47 21 L44.5 39 L32 50 L19.5 39 L17 21 Z" fill="#0f172a" fill-opacity="0.34"/>
+        <text x="32" y="38" text-anchor="middle" fill="${t.txt}" font-family="'Black Han Sans','Noto Sans KR',sans-serif" font-size="${fontSize}" font-weight="900" stroke="#0f172a" stroke-width="1.2" paint-order="stroke">${t.letter}</text>
+        <rect x="20" y="45" width="24" height="10" rx="4" fill="#0f172a" stroke="${t.rim}" stroke-width="1.2"/>
+        <text x="32" y="52.5" text-anchor="middle" fill="${t.rim}" font-family="'Noto Sans KR',sans-serif" font-size="6.8" font-weight="900">${ribbonTxt}</text>
+      </svg>`;
+    }
     function getRankInfo(trophies = userProfile.trophies || 0) {
+      const rp = Math.max(0, Math.floor(trophies || 0));
       let cur = RANK_TIERS[0];
-      for (const tier of RANK_TIERS) { if (trophies >= tier.min) cur = tier; }
-      const span = Math.max(1, cur.next - cur.min);
-      const pct = cur.next >= 9999 ? 100 : Math.min(100, Math.round(((trophies - cur.min) / span) * 100));
-      return { name: cur.name, min: cur.min, next: cur.next, pct, rem: Math.max(0, cur.next - trophies) };
+      for (const tier of RANK_TIERS) { if (rp >= tier.min) cur = tier; }
+      const isMax = cur.idx === RANK_TIERS.length - 1;
+      const tierRp = rp - cur.min;
+      const span = isMax ? 100 : (cur.next - cur.min);
+      const pct = isMax ? 100 : Math.min(100, Math.round((tierRp / span) * 100));
+      const nextTier = !isMax ? RANK_TIERS[cur.idx + 1] : null;
+      return {
+        idx: cur.idx, name: cur.name, short: cur.short, group: cur.group,
+        min: cur.min, next: cur.next, isMax, tierRp, totalRp: rp,
+        pct, rem: isMax ? 0 : Math.max(0, cur.next - rp),
+        nextName: nextTier ? nextTier.name : '',
+        c1: cur.c1, rim: cur.rim,
+      };
     }
     function getRankTier() {
       return getRankInfo(userProfile.trophies || 0).name;
@@ -7597,13 +7786,16 @@
     }
 
     function refreshProfileUI() {
-      const tier = getRankTier(userProfile.wins);
+      const rInfo = getRankInfo(userProfile.trophies || 0);
       const nick = getDisplayNickname();
-      const hb = document.getElementById('homeRankBadge'); if (hb) hb.textContent = `${tier} · ${nick}`;
-      const hr = document.getElementById('homeRecordText'); if (hr) hr.textContent = `🏆 ${userProfile.trophies || 0} · ${userProfile.wins}승 ${userProfile.losses}패`;
+      const hem = document.getElementById('homeTierEmblem'); if (hem) hem.innerHTML = makeTierEmblemSVG(rInfo.idx, 32);
+      const hb = document.getElementById('homeRankBadge'); if (hb) hb.textContent = `${rInfo.name} · ${nick}`;
+      const hr = document.getElementById('homeRecordText');
+      if (hr) hr.textContent = `${rInfo.isMax ? `${rInfo.tierRp} RP` : `${rInfo.tierRp}/100 RP`} · ${userProfile.wins}승 ${userProfile.losses}패`;
       const hc = document.getElementById('homeCoinsText'); if (hc) hc.textContent = `${userProfile.coins || 0} P`;
       const sni = document.getElementById('settingsNickInput'); if (sni && document.activeElement !== sni) sni.value = userProfile.nickname || '';
-      const st = document.getElementById('settingsRankTier'); if (st) st.textContent = tier;
+      const st = document.getElementById('settingsRankTier');
+      if (st) st.innerHTML = `<span class="inline-flex items-center gap-1">${makeTierEmblemSVG(rInfo.idx, 20)}<span>${rInfo.name} (${rInfo.isMax ? `${rInfo.tierRp} RP` : `${rInfo.tierRp}/100 RP`})</span></span>`;
       const rw = document.getElementById('recWinLoss'); if (rw) rw.textContent = `${userProfile.wins}승 ${userProfile.losses}패`;
       const rs = document.getElementById('recBestStreak'); if (rs) rs.textContent = `${userProfile.bestStreak}연승`;
       const rm = document.getElementById('recMaxSpeed'); if (rm) rm.textContent = `${userProfile.recordSpeedKmh} km/h`;
@@ -7879,7 +8071,7 @@
                 userProfile.tutorialDone = true;
                 userProfile.trophies = (userProfile.trophies || 0) + 30;
                 saveProfile();
-                showCallout('🎓 아카데미 전체 수료! 보너스 +30 🏆 (계속 자유 연습 가능!)', 'bg-amber-400 border-slate-950 text-slate-950');
+                showCallout('🎓 아카데미 전체 수료! 보너스 +30 RP (계속 자유 연습 가능!)', 'bg-amber-400 border-slate-950 text-slate-950');
               } else {
                 showCallout('🔥 종합 훈련 완벽 달성! 머신 방향을 바꿔가며 계속 연습해보세요!', 'bg-amber-400 border-slate-950 text-slate-950');
               }
@@ -7907,7 +8099,7 @@
       document.getElementById('p2pPingPill')?.classList.add('hidden');
       document.getElementById('btnChallenge')?.classList.add('hidden');
       document.getElementById('reviewOverlay')?.classList.add('hidden');
-      document.getElementById('emoteBar')?.classList.add('hidden');
+      document.getElementById('emoteBar')?.classList.add('hidden'); document.getElementById('emoteDock')?.classList.add('hidden');
       updateHud();
       selectLesson(0);
     }
@@ -7918,21 +8110,49 @@
       const localId = getLocalControlledPlayer().id;
       const didWin = winnerId === localId;
       let isNewRecord = false;
-      const prevTier = getRankInfo(userProfile.trophies || 0).name;
-      let trophyDelta = 0;
+      const prevInfo = getRankInfo(userProfile.trophies || 0);
+      let rpDelta = 0;
+      let shieldUsed = false;
       if (state.mode !== 'local') {
+        const isP2pMatch = (state.mode === 'p2p');
         if (didWin) {
           userProfile.wins++;
           trackDailyMission('win', 1);
           userProfile.winStreak++;
           if (userProfile.winStreak > userProfile.bestStreak) userProfile.bestStreak = userProfile.winStreak;
-          trophyDelta = 25 + (userProfile.winStreak >= 2 ? 5 : 0) + (state.maxSpeedKmh >= 300 ? 5 : 0);
+          if (isP2pMatch) {
+            const streakBonus = userProfile.winStreak >= 3 ? 10 : (userProfile.winStreak >= 2 ? 5 : 0);
+            const speedBonus = state.maxSpeedKmh >= 300 ? 5 : 0;
+            rpDelta = 25 + streakBonus + speedBonus;
+          } else {
+            rpDelta = 10;
+          }
+          userProfile.trophies = Math.max(0, (userProfile.trophies || 0) + rpDelta);
+          const nextInfo = getRankInfo(userProfile.trophies);
+          if (nextInfo.idx > prevInfo.idx) userProfile.demotionShield = true;
         } else {
           userProfile.losses++;
           userProfile.winStreak = 0;
-          trophyDelta = 5;
+          if (isP2pMatch) {
+            const rawAfter = (userProfile.trophies || 0) - 15;
+            if (rawAfter < prevInfo.min && prevInfo.idx > 0 && userProfile.demotionShield) {
+              // FC Online style 1-match demotion shield right after promotion!
+              userProfile.trophies = prevInfo.min;
+              userProfile.demotionShield = false;
+              rpDelta = prevInfo.min - prevInfo.totalRp;
+              shieldUsed = true;
+            } else if (rawAfter < prevInfo.min && prevInfo.idx > 0) {
+              // Demote to lower tier at 75 RP (prevInfo.min - 25)
+              userProfile.trophies = Math.max(0, prevInfo.min - 25);
+              rpDelta = userProfile.trophies - prevInfo.totalRp;
+            } else {
+              userProfile.trophies = Math.max(0, rawAfter);
+              rpDelta = userProfile.trophies - prevInfo.totalRp;
+            }
+          } else {
+            rpDelta = 0;
+          }
         }
-        userProfile.trophies = (userProfile.trophies || 0) + trophyDelta;
         let coinDelta = 0;
         if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
           const stObj = STORY_STAGES[state.storyStageIdx];
@@ -7944,7 +8164,7 @@
             coinDelta = 25;
           }
         } else {
-          coinDelta = didWin ? 50 : 15;
+          coinDelta = didWin ? (isP2pMatch ? 65 : 50) : 15;
         }
         userProfile.coins = (userProfile.coins || 0) + coinDelta;
         const cEl = document.getElementById('resCoinDelta');
@@ -7957,15 +8177,43 @@
         saveProfile();
       }
       const rInfo = getRankInfo(userProfile.trophies || 0);
+      const promoted = rInfo.idx > prevInfo.idx;
+      const demoted = rInfo.idx < prevInfo.idx;
+      if (promoted) spawnConfetti(70);
       const tCard = document.getElementById('trophyRewardCard');
       if (tCard) {
         tCard.classList.toggle('hidden', state.mode === 'local');
+        const remEl = document.getElementById('resTierEmblem');
+        if (remEl) remEl.innerHTML = makeTierEmblemSVG(rInfo.idx, 44);
         document.getElementById('resRankTier').textContent = rInfo.name;
-        document.getElementById('resRankUpBadge').classList.toggle('hidden', rInfo.name === prevTier);
-        document.getElementById('resTrophyDelta').textContent = `+${trophyDelta} 🏆`;
+        const badgeEl = document.getElementById('resRankUpBadge');
+        if (badgeEl) {
+          if (promoted) {
+            badgeEl.textContent = '🎉 승급!';
+            badgeEl.className = 'px-2 py-0.5 rounded-lg bg-amber-400 border border-slate-950 text-[10px] font-black text-slate-950 animate-bounce';
+          } else if (demoted) {
+            badgeEl.textContent = '📉 강등';
+            badgeEl.className = 'px-2 py-0.5 rounded-lg bg-rose-500 border border-slate-950 text-[10px] font-black text-white';
+          } else if (shieldUsed) {
+            badgeEl.textContent = '🛡️ 강등 보호';
+            badgeEl.className = 'px-2 py-0.5 rounded-lg bg-sky-400 border border-slate-950 text-[10px] font-black text-slate-950';
+          } else {
+            badgeEl.className = 'hidden';
+          }
+        }
+        const dEl = document.getElementById('resTrophyDelta');
+        if (dEl) {
+          const sign = rpDelta > 0 ? '+' : '';
+          dEl.textContent = `${sign}${rpDelta} RP`;
+          dEl.className = rpDelta >= 0
+            ? 'brawl-pill px-2.5 py-0.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-black'
+            : 'brawl-pill px-2.5 py-0.5 rounded-lg bg-rose-500 text-white text-xs font-black';
+        }
         document.getElementById('resTrophyBar').style.width = `${rInfo.pct}%`;
-        document.getElementById('resTrophyNow').textContent = `🏆 ${userProfile.trophies || 0}`;
-        document.getElementById('resTrophyNext').textContent = rInfo.next >= 9999 ? '최고 등급 달성! 👑' : `다음 랭크까지 ${rInfo.rem} 🏆`;
+        document.getElementById('resTrophyNow').textContent = rInfo.isMax ? `👑 자강 ${rInfo.tierRp} RP` : `${rInfo.tierRp} / 100 RP`;
+        document.getElementById('resTrophyNext').textContent = rInfo.isMax
+          ? '최고 티어 달성! 👑'
+          : `${rInfo.nextName} 승급까지 ${rInfo.rem} RP`;
       }
       document.getElementById('resultModal').classList.remove('hidden');
       document.getElementById('resultEmoji').textContent = didWin ? '🏆' : '🔥';
@@ -8435,6 +8683,8 @@
           showCallout('상대 연결이 종료되어 홈으로 이동합니다.', 'bg-rose-950/95 border-rose-400 text-rose-200');
           document.getElementById('btnBackLobby').click();
         }
+      } else if (state.mode === 'ai' && state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
+        startStoryStage(state.storyStageIdx);
       } else {
         startMatch(state.mode);
       }
@@ -8455,7 +8705,15 @@
       state.phase = 'menu';
     };
     document.getElementById('btnMute').onclick = () => { audio.muted = !audio.muted; userProfile.muted = audio.muted; if (audio.muted) { try { window.speechSynthesis?.cancel(); } catch (_) {} } document.getElementById('icoMute').textContent = audio.muted ? '🔇' : '🔊'; saveProfile(); };
-    document.getElementById('btnPause').onclick = () => { state.paused = !state.paused; document.getElementById('icoPause').textContent = state.paused ? '▶' : '⏸'; document.getElementById('lblPause').textContent = state.paused ? '재개' : '정지'; };
+    document.getElementById('btnPause').onclick = () => {
+      if (state.mode === 'p2p') {
+        showCallout('🌐 온라인 친구 대전에서는 일시정지를 사용할 수 없습니다!', 'bg-slate-900/95 border-amber-400 text-amber-200');
+        return;
+      }
+      state.paused = !state.paused;
+      document.getElementById('icoPause').textContent = state.paused ? '▶' : '⏸';
+      document.getElementById('lblPause').textContent = state.paused ? '재개' : '정지';
+    };
     document.getElementById('btnMenu').onclick = () => {
       if (state.mode === 'p2p') cleanupP2P();
       p2.root.visible = true; p2.groundRing.visible = true;
@@ -8465,7 +8723,7 @@
       document.getElementById('topRightHudBar')?.classList.remove('hidden');
       if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = true;
       if (typeof showroomPodium !== 'undefined') showroomPodium.visible = false;
-      state.paused = false; state.tutorialActive = false; document.getElementById('tutorialOverlay')?.classList.add('hidden'); document.getElementById('p2pPingPill')?.classList.add('hidden'); document.getElementById('icoPause').textContent = '⏸'; document.getElementById('lblPause').textContent = '정지'; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden'); document.getElementById('menuModal').classList.remove('hidden'); p1.x = 0; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vz = 0; p1.emote = null; showLobbyScreen('home'); state.phase = 'menu';
+      state.paused = false; state.tutorialActive = false; document.getElementById('tutorialOverlay')?.classList.add('hidden'); document.getElementById('p2pPingPill')?.classList.add('hidden'); document.getElementById('icoPause').textContent = '⏸'; document.getElementById('lblPause').textContent = '정지'; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden'); document.getElementById('emoteDock')?.classList.add('hidden'); document.getElementById('menuModal').classList.remove('hidden'); p1.x = 0; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vz = 0; p1.emote = null; showLobbyScreen('home'); state.phase = 'menu';
     };
     window.addEventListener('pagehide', cleanupP2P);
     window.addEventListener('beforeunload', cleanupP2P);
@@ -8499,15 +8757,34 @@
       camera.updateProjectionMatrix();
     }
     window.addEventListener('resize', handleResize);
+    let _lastEmoteAt = 0;
+    const _emBarEl = document.getElementById('emoteBar');
+    const _emToggleBtn = document.getElementById('btnEmoteToggle');
+    if (_emToggleBtn && _emBarEl) {
+      _emToggleBtn.onclick = (e) => {
+        e.stopPropagation();
+        _emBarEl.classList.toggle('hidden');
+      };
+      window.addEventListener('pointerdown', (e) => {
+        if (!_emBarEl.classList.contains('hidden') && !e.target.closest('#emoteDock')) {
+          _emBarEl.classList.add('hidden');
+        }
+      });
+    }
     document.querySelectorAll('#emoteBar button[data-emote]').forEach((btn) => {
       btn.onclick = (e) => {
         e.stopPropagation();
-        if (state.phase !== 'pointPause') return;
+        if (state.phase !== 'pointPause' && state.phase !== 'serve' && state.phase !== 'rally') return;
+        const nowMs = performance.now();
+        if (nowMs - _lastEmoteAt < 1100) return;
+        _lastEmoteAt = nowMs;
         const emoji = btn.dataset.emote;
         const myId = getLocalControlledPlayer().id;
         spawnEmoteBubble(myId, emoji);
-        state.pointPauseTimer = Math.max(state.pointPauseTimer, 1.05);
+        if (state.phase === 'pointPause') state.pointPauseTimer = Math.max(state.pointPauseTimer, 1.05);
         if (state.mode === 'p2p') safeP2PSend(state.conn, { t: 'em', id: myId, e: emoji });
+        _emBarEl?.classList.add('hidden');
+        triggerHaptic(10);
       };
     });
     handleResize(); bindJoystick(); bindTouchControls();
@@ -8725,14 +9002,20 @@
           } else {
             landingRing.visible = false; shuttleFloorShadow.visible = false;
             serveBoxMesh.visible = (state.phase === 'serve');
+            if (state.phase === 'serve') {
+              const srvScoreAll = state.server === 1 ? state.p1Score : state.p2Score;
+              const dSgnAll = (state.server === 1 ? -1 : 1) * (srvScoreAll % 2 === 0 ? 1 : -1);
+              const zDirAll = state.server === 1 ? -1 : 1;
+              serveBoxMesh.position.set(dSgnAll * (COURT_HALF_X * 0.5), 0.016, zDirAll * ((1.98 + COURT_HALF_Z) * 0.5));
+            }
             if (state.phase === 'serve' && state.server === 2) {
               const { ix, iy } = getGuestInputVec();
               const srvScore = state.p2Score;
-              const diagSign = (srvScore % 2 === 0) ? -1 : 1; // 2P even -> right-to-right (-X on +Z receiver half)
+              const diagSign = (srvScore % 2 === 0) ? 1 : -1; // Exact match with Host L4370 / L5177!
               const activeAim = Math.hypot(ix, iy) > 0.12;
               const isLongG = iy < -0.25;
-              const boxCenterX = diagSign * (COURT_HALF_X * 0.5);
-              const aimWorldX = Math.max(-COURT_HALF_X + 0.18, Math.min(COURT_HALF_X - 0.18, boxCenterX + (-ix) * 1.12));
+              const srvNormG = Math.max(0, Math.min(1, ((-ix) * diagSign + 1) * 0.5));
+              const aimWorldX = diagSign * (0.30 + srvNormG * 1.96);
               const aimWorldZ = isLongG ? 5.85 : 2.38;
               serveTargetDot.visible = true;
               serveTargetDot.position.set(aimWorldX, 0.024, aimWorldZ);
@@ -8884,8 +9167,6 @@
         const _isTension = (state.p1Score >= _tgt - 1 || state.p2Score >= _tgt - 1);
         audio.updateAmbience(state.phase, _isTension, rawDt);
         // 8-Second Anti-Stall Serve Clock (unobtrusive radial countdown appears beside server from 5s -> 1s!)
-        const clkPill = document.getElementById('serveClockPill');
-        if (clkPill) clkPill.classList.add('hidden');
         const showServeClk = (state.phase === 'serve' && state.mode !== 'practice' && !state.paused);
         if (showServeClk) {
           const isHostOrSolo = !(state.mode === 'p2p' && state.p2pRole === 'guest');
@@ -8910,17 +9191,27 @@
         const localCtrlP = getLocalControlledPlayer();
         const isHitReady = (state.phase === 'rally' && shuttle.inPlay && canPlayerHitShuttle(localCtrlP) && evaluateShuttleReach(localCtrlP).hittable);
         if (landingRing && landingRing.visible) {
-          landingRing.material.color.setHex(isHitReady ? 0x4ade80 : 0xfacc15);
-          landingRing.material.opacity = isHitReady ? 0.95 : 0.72;
+          if (isHitReady) landingRing.material.color.setHex(0x4ade80);
+          landingRing.material.opacity = isHitReady ? 0.95 : 0.74;
         }
-        document.querySelectorAll('.shot-pad-btn').forEach((btn) => {
-          btn.style.boxShadow = isHitReady ? '0 0 18px rgba(74, 222, 128, 0.85), inset 0 0 8px rgba(255,255,255,0.45)' : '';
-        });
+        if (state._lastHitReady !== isHitReady) {
+          state._lastHitReady = isHitReady;
+          if (!state._cachedShotBtns) state._cachedShotBtns = Array.from(document.querySelectorAll('.shot-pad-btn'));
+          const glow = isHitReady ? '0 0 18px rgba(74, 222, 128, 0.85), inset 0 0 8px rgba(255,255,255,0.45)' : '';
+          for (let bi = 0; bi < state._cachedShotBtns.length; bi++) state._cachedShotBtns[bi].style.boxShadow = glow;
+        }
 
-        const sb1 = document.getElementById('p1StaminaBar');
-        const sb2 = document.getElementById('p2StaminaBar');
-        if (sb1) { sb1.style.width = `${Math.round(p1.stamina)}%`; sb1.style.backgroundColor = p1.stamina < 25 ? '#f43f5e' : (p1.stamina < 50 ? '#f59e0b' : ''); }
-        if (sb2) { sb2.style.width = `${Math.round(p2.stamina)}%`; sb2.style.backgroundColor = p2.stamina < 25 ? '#f43f5e' : (p2.stamina < 50 ? '#f59e0b' : ''); }
+        const st1 = Math.round(p1.stamina), st2 = Math.round(p2.stamina);
+        if (state._lastSt1 !== st1) {
+          state._lastSt1 = st1;
+          const sb1 = state._sb1El || (state._sb1El = document.getElementById('p1StaminaBar'));
+          if (sb1) { sb1.style.width = `${st1}%`; sb1.style.backgroundColor = st1 < 25 ? '#f43f5e' : (st1 < 50 ? '#f59e0b' : ''); }
+        }
+        if (state._lastSt2 !== st2) {
+          state._lastSt2 = st2;
+          const sb2 = state._sb2El || (state._sb2El = document.getElementById('p2StaminaBar'));
+          if (sb2) { sb2.style.width = `${st2}%`; sb2.style.backgroundColor = st2 < 25 ? '#f43f5e' : (st2 < 50 ? '#f59e0b' : ''); }
+        }
       }
 
       if (state.gfxQuality === 'eco') renderer.render(scene, camera);
@@ -8958,19 +9249,47 @@
       if (ji) ji.value = roomCode;
       setTimeout(() => initP2P('guest', roomCode), 400);
     };
+    const onboardingModal = document.getElementById('onboardingGuideModal');
+    let _guideOpenedFromSettings = false;
+    const finishOnboarding = (wantTutorial) => {
+      const fromSettings = _guideOpenedFromSettings;
+      _guideOpenedFromSettings = false;
+      userProfile.onboardingDone = true;
+      saveProfile();
+      onboardingModal?.classList.add('hidden');
+      audio.ensure();
+      if (wantTutorial) {
+        document.getElementById('menuModal')?.classList.add('hidden');
+        startTutorial();
+      } else {
+        document.getElementById('menuModal')?.classList.remove('hidden');
+        showLobbyScreen(fromSettings ? 'settings' : 'home');
+      }
+    };
+    document.getElementById('btnOnboardTutorial')?.addEventListener('click', () => finishOnboarding(true));
+    document.getElementById('btnOnboardSkip')?.addEventListener('click', () => finishOnboarding(false));
+    document.getElementById('btnOpenGuideFromSettings')?.addEventListener('click', () => {
+      _guideOpenedFromSettings = true;
+      onboardingModal?.classList.remove('hidden');
+    });
+
     const confirmNick = () => {
       state.isCreatingChar = false;
       userProfile.charLocked = true;
       applyNickname(nickModalInput?.value || '플레이어');
       updateLockedCharBadge();
       nickModal?.classList.add('hidden');
-      document.getElementById('menuModal')?.classList.remove('hidden');
       audio.ensure();
       if (pendingInviteRoom) {
+        document.getElementById('menuModal')?.classList.remove('hidden');
         const roomToJoin = pendingInviteRoom;
         pendingInviteRoom = null;
         joinInviteRoomNow(roomToJoin);
+      } else if (!userProfile.onboardingDone) {
+        // First-time players see the controls guide & choose Beginner (Tutorial) vs Experienced (Direct Play)!
+        onboardingModal?.classList.remove('hidden');
       } else {
+        document.getElementById('menuModal')?.classList.remove('hidden');
         showLobbyScreen('home');
       }
     };
