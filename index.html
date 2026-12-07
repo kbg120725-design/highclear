@@ -4526,7 +4526,7 @@
         if (state.mode === 'p2p' && state.conn && state.conn.open) {
           const r2 = (n) => Math.round((n || 0) * 100) / 100;
           if (state.p2pRole === 'host' && p.id === 1) {
-            state.p2pSendTimer = 0.020;
+            state.p2pSendTimer = 0.040;
             safeP2PSend(state.conn, {
               t: 'ht', id: 1, isSrv: 1, m: 'serve', d: 0.30,
               st: shuttle.shotStyle, gr: serveGrade, col: serveGrade === 'perfect' ? '#facc15' : '#38bdf8', pw: 0,
@@ -4888,7 +4888,7 @@
       if (state.mode === 'p2p' && state.conn && state.conn.open) {
         const r2 = (n) => Math.round((n || 0) * 100) / 100;
         if (state.p2pRole === 'host' && p.id === 1) {
-          state.p2pSendTimer = 0.020;
+          state.p2pSendTimer = 0.040;
           safeP2PSend(state.conn, {
             t: 'ht', id: 1, m: swingMotion, d: p.swingDuration,
             st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
@@ -6162,7 +6162,7 @@
               }
             }
             if (msg.lbl) showCallout(msg.lbl, 'bg-rose-950/95 border-rose-400 text-rose-200');
-            state.p2pSendTimer = 0.020;
+            state.p2pSendTimer = 0.040;
             updateHud();
           }
           return;
@@ -6244,16 +6244,31 @@
           const holdLocalHit = (state._guestLocalHitHold || 0) > 0 && msg.ph === 'rally' && msg.sh[6] !== 2;
           if (!holdLocalHit) {
             if (msg.sh[6] === 2) state._guestLocalHitHold = 0;
-            shuttle.vx = msg.sh[3]; shuttle.vy = msg.sh[4]; shuttle.vz = msg.sh[5];
+            const hitterChanged = (shuttle.lastHitter !== msg.sh[6]);
+            const shDrift = Math.hypot(shuttle.x - msg.sh[0], shuttle.y - msg.sh[1], shuttle.z - msg.sh[2]);
+            // Only overwrite shuttle velocity on phase/hitter change or real desync (>0.85m) — avoids 50Hz velocity jitter!
+            if (phaseChanged || msg.ph !== 'rally' || hitterChanged || shDrift > 0.85) {
+              shuttle.vx = msg.sh[3]; shuttle.vy = msg.sh[4]; shuttle.vz = msg.sh[5];
+              if (hitterChanged || shDrift > 1.35) {
+                shuttle.x = msg.sh[0]; shuttle.y = msg.sh[1]; shuttle.z = msg.sh[2];
+              }
+            }
             shuttle.lastHitter = msg.sh[6]; if (msg.sh[7]) shuttle.shotStyle = msg.sh[7];
             shuttle.isSmash = Boolean(msg.sm);
           }
           if (typeof msg.clk === 'number') state.serveClock = msg.clk;
+          const hudDirty = phaseChanged
+            || state.server !== msg.sv
+            || state.p1Score !== msg.sc[0] || state.p2Score !== msg.sc[1]
+            || state.p1Sets !== msg.sc[2] || state.p2Sets !== msg.sc[3]
+            || (typeof msg.rc === 'number' && state.rallyCount !== msg.rc)
+            || (typeof msg.br === 'number' && state.bestRally !== msg.br);
           state.p1Score = msg.sc[0]; state.p2Score = msg.sc[1]; state.p1Sets = msg.sc[2]; state.p2Sets = msg.sc[3];
           if (typeof msg.rc === 'number') state.rallyCount = msg.rc;
           if (typeof msg.br === 'number') state.bestRally = msg.br;
           shuttle.inPlay = (msg.ph === 'rally');
-          state.phase = msg.ph; state.server = msg.sv; updateHud();
+          state.phase = msg.ph; state.server = msg.sv;
+          if (hudDirty) updateHud();
         }
       });
     }
@@ -9078,7 +9093,7 @@
 
           if (state.mode === 'p2p' && state.p2pRole === 'host' && state.conn && state.conn.open) {
             state.p2pSendTimer += rawDt;
-            if (state.p2pSendTimer >= 0.020) {
+            if (state.p2pSendTimer >= 0.040) {
               state.p2pSendTimer = 0;
               const r2 = (n) => Math.round((n || 0) * 100) / 100;
               safeP2PSend(state.conn, {
