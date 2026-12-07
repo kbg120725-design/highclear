@@ -291,7 +291,7 @@
     </div>
 
     <!-- Unobtrusive Commercial-Style Mobile Thumb Controls (Floating Ghost Joystick + Circular Thumb-Arc Pad!) -->
-    <div id="touchControls" class="pointer-events-none fixed inset-x-0 bottom-0 z-10 h-[44%] flex items-end justify-between">
+    <div id="touchControls" class="pointer-events-none fixed inset-x-0 bottom-0 z-10 h-[44%] flex items-end justify-between select-none" style="touch-action:none;-webkit-user-select:none;-webkit-touch-callout:none;">
       <!-- Left Hand: Wide Invisible Floating Joystick Zone (Touch anywhere on bottom-left!) -->
       <div id="joyPad" class="pointer-events-auto relative w-[46%] h-full">
         <div id="joyZone" class="pointer-events-none absolute left-5 bottom-[max(1.25rem,env(safe-area-inset-bottom))] sm:left-7 sm:bottom-7 w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-white/10 border border-white/40 flex items-center justify-center opacity-35 transition-opacity duration-150">
@@ -301,7 +301,7 @@
       </div>
 
       <!-- Right Hand: High-Contrast Tactile Pro Mobile Action Pad -->
-      <div class="pointer-events-auto relative w-[176px] h-[178px] sm:w-[206px] sm:h-[206px] mr-3.5 mb-[max(1.6rem,env(safe-area-inset-bottom))] sm:mr-6 sm:mb-6">
+      <div id="rightActionPad" class="pointer-events-auto relative w-[184px] h-[186px] sm:w-[210px] sm:h-[210px] mr-3.5 mb-[max(1.6rem,env(safe-area-inset-bottom))] sm:mr-6 sm:mb-6" style="touch-action:none;">
         <!-- Single Dedicated Serve Button (Visible ONLY when it's your serve!) -->
         <button id="btnServeOnly" type="button" data-act="serve" class="hidden pad-btn absolute right-0 bottom-0 w-[88px] h-[88px] sm:w-[100px] sm:h-[100px] rounded-full bg-gradient-to-b from-amber-400/95 via-orange-500/92 to-rose-600/92 flex flex-col items-center justify-center text-white">
           <span class="text-xl leading-none drop-shadow">🏸</span>
@@ -4432,7 +4432,7 @@
         const incomingPre = state.phase === 'rally' && aiAimX === null && shuttle.lastHitter !== p.id
           && ((p.id === 1 && shuttle.vz > 0.1) || (p.id === 2 && shuttle.vz < -0.1));
         if (incomingPre) {
-          p.swingBufferTimer = 0.24;
+          p.swingBufferTimer = 0.28;
           p.swingBufferAct = buttonType;
         }
         return false;
@@ -4523,6 +4523,28 @@
         } else {
           showCallout(isLong ? 'GOOD · 롱 서브' : 'GOOD · 숏 서브', 'bg-sky-950/90 border-sky-400 text-sky-200');
         }
+        if (state.mode === 'p2p' && state.conn && state.conn.open) {
+          const r2 = (n) => Math.round((n || 0) * 100) / 100;
+          if (state.p2pRole === 'host' && p.id === 1) {
+            state.p2pSendTimer = 0.020;
+            safeP2PSend(state.conn, {
+              t: 'ht', id: 1, isSrv: 1, m: 'serve', d: 0.30,
+              st: shuttle.shotStyle, gr: serveGrade, col: serveGrade === 'perfect' ? '#facc15' : '#38bdf8', pw: 0,
+              sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
+              vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
+              lbl: '', kmh: 0,
+            });
+          } else if (state.p2pRole === 'guest' && p.id === 2) {
+            state._guestLocalHitHold = 0.28;
+            safeP2PSend(state.conn, {
+              t: 'ghit', isSrv: 1, m: 'serve', d: 0.30,
+              st: shuttle.shotStyle, gr: serveGrade, sm: 0, col: serveGrade === 'perfect' ? '#facc15' : '#38bdf8', pw: 0,
+              sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
+              vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
+              lbl: '', kmh: 0,
+            });
+          }
+        }
         return true;
       }
 
@@ -4532,7 +4554,7 @@
         const incomingToP = shuttle.lastHitter !== p.id && ((p.id === 1 && shuttle.vz > 0) || (p.id === 2 && shuttle.vz < 0));
         // 0.15s Pro Input Buffer + Auto-Lunge Assist: pressing slightly early buffers the shot instead of punishing with a whiff!
         if (aiAimX === null && incomingToP && dist < 4.2 && p.swingTimer <= 0) {
-          p.swingBufferTimer = (state.mode === 'p2p' && p.id === 2) ? 0.28 : 0.22;
+          p.swingBufferTimer = 0.28;
           p.swingBufferAct = buttonType;
           // Gentle micro-lunge nudge toward shuttle if just half a step short!
           const dxS = shuttle.x - p.x, dzS = shuttle.z - p.z, dH = Math.hypot(dxS, dzS);
@@ -4863,13 +4885,27 @@
         }
       }
       spawnHitFX(shuttle.x, shuttle.y, shuttle.z, fxColor, grade, isPowerShot);
-      if (state.mode === 'p2p' && state.p2pRole === 'host' && state.conn && state.conn.open) {
-        state.p2pSendTimer = 0.020;
-        safeP2PSend(state.conn, {
-          t: 'ht', id: p.id, m: swingMotion, d: p.swingDuration,
-          st: shotType, gr: grade, col: fxColor, pw: isPowerShot ? 1 : 0,
-          sx: shuttle.x, sy: shuttle.y, sz: shuttle.z, lbl: label, kmh: shotKmh,
-        });
+      if (state.mode === 'p2p' && state.conn && state.conn.open) {
+        const r2 = (n) => Math.round((n || 0) * 100) / 100;
+        if (state.p2pRole === 'host' && p.id === 1) {
+          state.p2pSendTimer = 0.020;
+          safeP2PSend(state.conn, {
+            t: 'ht', id: 1, m: swingMotion, d: p.swingDuration,
+            st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
+            sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
+            vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
+            lbl: label, kmh: shotKmh,
+          });
+        } else if (state.p2pRole === 'guest' && p.id === 2) {
+          state._guestLocalHitHold = 0.28;
+          safeP2PSend(state.conn, {
+            t: 'ghit', isSrv: 0, m: swingMotion, d: p.swingDuration,
+            st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
+            sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
+            vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
+            lbl: label, kmh: shotKmh,
+          });
+        }
       }
 
       const localP = getLocalControlledPlayer();
@@ -5079,9 +5115,10 @@
       }
       const len = Math.hypot(ix, iz);
       if (len > 1) { ix /= len; iz /= len; }
-      // Note: P2P Guest sendP2PAction() already converts Guest screen input into world coords (-ix, -iy),
-      // so Host MUST NOT negate p2 input a second time (prevents double-flip inverted controls & aim!).
-      p.moveX = ix; p.moveZ = iz;
+      // On Host, p2 input from Guest is ALREADY world-space (-ix, -iy).
+      // On Guest (for 0ms local Dual-Authority hits), convert Guest's own screen input to world-space (-1).
+      const guestLocalFlip = (state.mode === 'p2p' && state.p2pRole === 'guest' && p.id === 2) ? -1 : 1;
+      p.moveX = ix * guestLocalFlip; p.moveZ = iz * guestLocalFlip;
 
       // Subtle First-Step Assist ONLY in solo AI/Story mode (OFF in Friend 1:1 & Local 2P for pure manual PvP skill!)
       if (state.mode === 'ai' && p.id === 1 && userProfile.smartAssist !== false && state.phase === 'rally' && len < 0.08 && shuttle.inPlay) {
@@ -5343,7 +5380,7 @@
 
           const srvBtnEl = document.getElementById('btnServeOnly');
           const modeEl = document.getElementById('serveModeHint');
-          if (srvBtnEl) srvBtnEl.style.opacity = sp.serveJoyActive ? '1' : '0.52';
+          if (srvBtnEl) srvBtnEl.style.opacity = '1';
           if (modeEl) modeEl.textContent = sp.serveJoyActive ? (sp.serveIsLong ? '롱 서브' : '숏 서브') : '조이스틱 조준!';
 
           serveTargetDot.visible = true;
@@ -6089,6 +6126,47 @@
           spawnEmoteBubble(msg.id === 2 ? 2 : 1, String(msg.e).slice(0, 4));
           return;
         }
+        if (state.p2pRole === 'host' && msg.t === 'ghit') {
+          const validSrv = Boolean(msg.isSrv) && state.phase === 'serve' && state.server === 2;
+          const validRly = !msg.isSrv && state.phase === 'rally' && shuttle.lastHitter !== 2;
+          if (validSrv || validRly) {
+            shuttle.x = Number(msg.sx) || 0; shuttle.y = Math.max(0.15, Number(msg.sy) || 1.2); shuttle.z = Number(msg.sz) || -1.5;
+            shuttle.vx = Number(msg.vx) || 0; shuttle.vy = Number(msg.vy) || 4; shuttle.vz = Number(msg.vz) || 8;
+            shuttle.inPlay = true; shuttle.lastHitter = 2; shuttle.hitLockTimer = 0.22;
+            shuttle.shotStyle = msg.st || 'clear'; shuttle.hitGrade = msg.gr || 'good';
+            shuttle.isSmash = Boolean(msg.sm);
+            state.phase = 'rally';
+            state.rallyCount = validSrv ? 1 : (state.rallyCount + 1);
+            if (state.rallyCount > state.bestRally) state.bestRally = state.rallyCount;
+            state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
+            p2.swingMotion = msg.m || 'fhOverhead'; p2.swingDuration = msg.d || 0.33; p2.swingTimer = p2.swingDuration;
+            p2.swingArc = []; p2.swingArcColor = msg.gr === 'perfect' ? '#facc15' : (msg.col || '#38bdf8');
+            p2.hitTargetPos = { x: shuttle.x, y: shuttle.y, z: shuttle.z };
+            p1.splitStepTimer = 0.22;
+            // Advance shuttle slightly by half-RTT so Host sees Guest's return smoothly on time!
+            const halfRttH = Math.min(0.04, (state.p2pPingMs || 26) * 0.0005);
+            if (halfRttH > 0.004) {
+              shuttle.x += shuttle.vx * halfRttH;
+              shuttle.y = Math.max(0.12, shuttle.y + shuttle.vy * halfRttH - 0.5 * GRAVITY * halfRttH * halfRttH);
+              shuttle.z += shuttle.vz * halfRttH;
+            }
+            audio.playShuttleHit(validSrv ? 'serve' : shuttle.shotStyle, shuttle.hitGrade);
+            spawnHitFX(shuttle.x, shuttle.y, shuttle.z, msg.col || '#facc15', shuttle.hitGrade, Boolean(msg.pw));
+            if (msg.kmh && msg.kmh > 0) {
+              const radEl = document.getElementById('speedRadarPill');
+              if (radEl) {
+                document.getElementById('speedRadarVal').textContent = `${msg.kmh} km/h`;
+                document.getElementById('speedRadarSub').textContent = shuttle.shotStyle === 'jumpSmash' ? 'JUMP SMASH' : (shuttle.shotStyle === 'smash' ? 'SMASH SPEED' : 'DRIVE SPEED');
+                radEl.style.opacity = '1'; radEl.style.transform = 'scale(1.04)';
+                state.speedRadarTimer = 1.65;
+              }
+            }
+            if (msg.lbl) showCallout(msg.lbl, 'bg-rose-950/95 border-rose-400 text-rose-200');
+            state.p2pSendTimer = 0.020;
+            updateHud();
+          }
+          return;
+        }
         if (state.p2pRole === 'host' && msg.t === 'in') {
           p2.joyInput.x = msg.x || 0; p2.joyInput.y = msg.y || 0;
           if (typeof msg.ge === 'number') p2._p2pServeGaugeErr = Math.max(0, Math.min(1, msg.ge));
@@ -6103,6 +6181,15 @@
           hp.hitTargetPos = { x: msg.sx, y: msg.sy, z: msg.sz };
           shuttle.shotStyle = msg.st || 'clear';
           shuttle.hitGrade = msg.gr || 'good';
+          if (msg.id === 1 && typeof msg.vx === 'number') {
+            state._guestLocalHitHold = 0;
+            shuttle.x = msg.sx; shuttle.y = msg.sy; shuttle.z = msg.sz;
+            shuttle.vx = msg.vx; shuttle.vy = msg.vy; shuttle.vz = msg.vz;
+            shuttle.lastHitter = 1; shuttle.hitLockTimer = 0.20; shuttle.inPlay = true;
+            shuttle.isSmash = Boolean(msg.sm);
+            state.phase = 'rally';
+            state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
+          }
           audio.playShuttleHit(shuttle.shotStyle, shuttle.hitGrade);
           spawnHitFX(msg.sx, msg.sy, msg.sz, msg.col || '#facc15', shuttle.hitGrade, Boolean(msg.pw));
           if (msg.id === 2) {
@@ -6154,9 +6241,13 @@
           p1.vx = msg.p1[3]; p1.vz = msg.p1[4]; p1.stamina = msg.p1[5]; p1.onGround = msg.p1[1] <= 0.02;
           p2.stamina = msg.p2[5];
           if (msg.ph !== 'rally') { p2.vx = msg.p2[3]; p2.vz = msg.p2[4]; p2.onGround = msg.p2[1] <= 0.02; }
-          shuttle.vx = msg.sh[3]; shuttle.vy = msg.sh[4]; shuttle.vz = msg.sh[5];
-          shuttle.lastHitter = msg.sh[6]; if (msg.sh[7]) shuttle.shotStyle = msg.sh[7];
-          shuttle.isSmash = Boolean(msg.sm);
+          const holdLocalHit = (state._guestLocalHitHold || 0) > 0 && msg.ph === 'rally' && msg.sh[6] !== 2;
+          if (!holdLocalHit) {
+            if (msg.sh[6] === 2) state._guestLocalHitHold = 0;
+            shuttle.vx = msg.sh[3]; shuttle.vy = msg.sh[4]; shuttle.vz = msg.sh[5];
+            shuttle.lastHitter = msg.sh[6]; if (msg.sh[7]) shuttle.shotStyle = msg.sh[7];
+            shuttle.isSmash = Boolean(msg.sm);
+          }
           if (typeof msg.clk === 'number') state.serveClock = msg.clk;
           state.p1Score = msg.sc[0]; state.p2Score = msg.sc[1]; state.p1Sets = msg.sc[2]; state.p2Sets = msg.sc[3];
           if (typeof msg.rc === 'number') state.rallyCount = msg.rc;
@@ -6312,33 +6403,29 @@
               const { ix, iy } = getGuestInputVec();
               triggerHaptic(14);
               const srvAct = iy < -0.25 ? 'clear' : 'drop';
-              const ge = Math.round(Math.abs(Math.sin(state.serveGaugePhase)) * 1000) / 1000;
-              sendP2PAction({ s: srvAct, ax: -ix, ge });
+              attemptHit(p2, srvAct, -ix);
               return;
             }
-            if (!p.serveJoyActive) {
-              showCallout('◀ 왼쪽 조이스틱으로 방향을 조준하며 서브하세요!', 'bg-slate-900/95 border-amber-400 text-amber-200');
-              return;
-            }
+            // One-tap instant serve works immediately even without dragging joystick (joystick still aims left/right/long!)
             triggerHaptic(14);
             if (state.tutorialActive && state.tutorialStep === 0) advanceTutorial(1);
             attemptHit(p, 'serve', null);
           } else if (act === 'smash' || act === 'clear') {
             triggerHaptic(act === 'smash' ? 16 : 10);
-            state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: act }) : attemptHit(p, act, null);
+            attemptHit(p, act, null);
           } else if (act === 'drop') {
-            // Instant 0ms drop when shuttle is already in hittable range (for BOTH Host & P2P Guest!)
-            const isGuest = state.mode === 'p2p' && state.p2pRole === 'guest';
+            // Instant 0ms drop when shuttle is already in hittable range (0ms local execution on BOTH Host & Guest!)
             if (canPlayerHitShuttle(p) && evaluateShuttleReach(p).hittable) {
               triggerHaptic(10);
-              isGuest ? sendP2PAction({ s: 'drop' }) : attemptHit(p, 'drop', null);
+              attemptHit(p, 'drop', null);
             } else {
+              if (btn._feintTimer) clearTimeout(btn._feintTimer);
               btn._dropDownAt = performance.now();
               btn._feintTimer = setTimeout(() => {
                 if (!btn._dropDownAt) return;
                 btn._dropDownAt = 0;
                 triggerHaptic([10, 15, 10]);
-                isGuest ? sendP2PAction({ s: 'feint' }) : attemptHit(p, 'feint', null);
+                attemptHit(p, 'feint', null);
               }, 190);
             }
           }
@@ -6350,7 +6437,7 @@
             btn._dropDownAt = 0;
             const p = getLocalControlledPlayer();
             triggerHaptic(10);
-            state.mode === 'p2p' && state.p2pRole === 'guest' ? sendP2PAction({ s: 'drop' }) : attemptHit(p, 'drop', null);
+            attemptHit(p, 'drop', null);
           }
         };
         btn.addEventListener('touchstart', (e) => { btn._lastTouchAt = performance.now(); fire(e); }, { passive: false });
@@ -6359,7 +6446,29 @@
         btn.addEventListener('mousedown', (e) => { if (performance.now() - (btn._lastTouchAt || 0) < 480) return; fire(e); });
         btn.addEventListener('mouseup', onUp);
         btn.addEventListener('mouseleave', onUp);
+        btn._firePad = fire;
       });
+      // Magnetic Dead-Zone Recovery: if thumb taps slightly outside a button circle in #rightActionPad, trigger the nearest visible button!
+      const rightPad = document.getElementById('rightActionPad');
+      if (rightPad) {
+        rightPad.addEventListener('touchstart', (e) => {
+          if (e.target && e.target.closest('button[data-act]')) return;
+          if (!e.changedTouches || !e.changedTouches.length) return;
+          const t = e.changedTouches[0];
+          let bestBtn = null, bestDist = 34; // 34px generous magnetic forgiveness margin
+          rightPad.querySelectorAll('button[data-act]').forEach((b) => {
+            if (b.offsetParent === null) return;
+            const r = b.getBoundingClientRect();
+            const cx = r.left + r.width * 0.5, cy = r.top + r.height * 0.5;
+            const edgeDist = Math.max(0, Math.hypot(t.clientX - cx, t.clientY - cy) - Math.max(r.width, r.height) * 0.5);
+            if (edgeDist < bestDist) { bestDist = edgeDist; bestBtn = b; }
+          });
+          if (bestBtn && bestBtn._firePad) {
+            bestBtn._lastTouchAt = performance.now();
+            bestBtn._firePad(e);
+          }
+        }, { passive: false });
+      }
     }
 
     window.addEventListener('keydown', (e) => {
@@ -6381,13 +6490,10 @@
       if (moved && isP2pGuest) sendP2PAction();
 
       if (code === 'Space') { isP2pGuest ? sendP2PAction({ j: 1 }) : triggerJump(p); }
-      const kbGe = (isP2pGuest && state.phase === 'serve' && state.server === 2)
-        ? { ge: Math.round(Math.abs(Math.sin(state.serveGaugePhase)) * 1000) / 1000 }
-        : {};
-      if (code === 'KeyF')  { isP2pGuest ? sendP2PAction({ s: 'smash', ...kbGe }) : attemptHit(p, 'smash'); }
-      if (code === 'KeyG')  { isP2pGuest ? sendP2PAction({ s: 'clear', ...kbGe }) : attemptHit(p, 'clear'); }
-      if (code === 'KeyH')  { isP2pGuest ? sendP2PAction({ s: 'drop',  ...kbGe }) : attemptHit(p, 'drop'); }
-      if (code === 'KeyE')  { isP2pGuest ? sendP2PAction({ s: 'feint', ...kbGe }) : attemptHit(p, 'feint'); }
+      if (code === 'KeyF')  attemptHit(p, 'smash');
+      if (code === 'KeyG')  attemptHit(p, 'clear');
+      if (code === 'KeyH')  attemptHit(p, 'drop');
+      if (code === 'KeyE')  attemptHit(p, 'feint');
 
       if (state.mode === 'local') {
         if (code === 'ArrowLeft')  p2.keyInput.left = true;
@@ -8989,7 +9095,9 @@
         }
 
         if (dt > 0 && isGuest && (state.phase === 'rally' || state.phase === 'serve' || state.phase === 'pointPause')) {
-          // 0ms Client-Side Prediction for Local Guest (p2) + Smooth Host Reconciliation!
+          if (state._guestLocalHitHold > 0) state._guestLocalHitHold = Math.max(0, state._guestLocalHitHold - dt);
+          if (shuttle.hitLockTimer > 0) shuttle.hitLockTimer = Math.max(0, shuttle.hitLockTimer - dt);
+          // 0ms Solo-Grade Client-Side Physics for Local Guest (p2) + Local Swing Buffer + 60fps Shuttle Flight!
           if (state.phase === 'rally') {
             const { ix, iy } = getGuestInputVec();
             const gMoveX = -ix, gMoveZ = -iy;
@@ -9001,6 +9109,33 @@
             if (!p2.onGround) {
               p2.vy -= 19.5 * dt; p2.y += p2.vy * dt;
               if (p2.y <= 0) { p2.y = 0; p2.vy = 0; p2.onGround = true; p2.landSquash = 1.0; }
+            }
+            // Local 60fps shuttle aerodynamic flight (identical to solo play — ZERO 50Hz stepping!)
+            const gSpdSh = Math.hypot(shuttle.vx, shuttle.vy, shuttle.vz);
+            const gQuad = 0.18 + Math.min(0.72, gSpdSh * 0.036);
+            const gHoriz = shuttle.isSmash ? gQuad * 0.36 : (shuttle.shotStyle === 'drive' ? gQuad * 0.56 : gQuad);
+            const gDampH = Math.exp(-gHoriz * dt);
+            const gDampV = Math.exp(-gQuad * 0.42 * dt);
+            shuttle.vx *= gDampH; shuttle.vz *= gDampH;
+            shuttle.vy = (shuttle.vy - GRAVITY * dt) * gDampV;
+            const gMinVy = shuttle.isSmash ? -12.5 : -7.6;
+            if (shuttle.vy < gMinVy) shuttle.vy = gMinVy;
+            shuttle.x += shuttle.vx * dt;
+            shuttle.y = Math.max(0.04, shuttle.y + shuttle.vy * dt);
+            shuttle.z += shuttle.vz * dt;
+            // Local 0ms swingBufferTimer auto-fire (same 0.24s pre-net & early-press feel as solo!)
+            if (p2.swingBufferTimer > 0) {
+              p2.swingBufferTimer = Math.max(0, p2.swingBufferTimer - dt);
+              if (p2.swingBufferAct && canPlayerHitShuttle(p2) && evaluateShuttleReach(p2).hittable) {
+                const actNowG = p2.swingBufferAct;
+                p2.swingBufferTimer = 0; p2.swingBufferAct = null;
+                attemptHit(p2, actNowG, null);
+              } else if (p2.swingBufferTimer <= 0 && p2.swingBufferAct) {
+                const whActG = p2.swingBufferAct; p2.swingBufferAct = null;
+                p2.swingMotion = whActG === 'drop' ? 'fhDrop' : (whActG === 'smash' ? 'fhSmash' : 'fhOverhead');
+                p2.swingDuration = 0.20; p2.swingTimer = 0.20;
+                audio.playWhiff();
+              }
             }
           }
           const snap = state._guestSnap;
@@ -9026,12 +9161,20 @@
               if (Math.abs(p2.y - snap.p2[1]) > 0.35) p2.y = damp(p2.y, snap.p2[1], 14, dt);
             }
             if (state.phase === 'rally') {
-              const shPredX = snap.sh[0] + (snap.sh[3] || 0) * halfRtt * 0.65;
-              const shPredY = Math.max(0.08, snap.sh[1] + (snap.sh[4] || 0) * halfRtt * 0.65);
-              const shPredZ = snap.sh[2] + (snap.sh[5] || 0) * halfRtt * 0.65;
-              shuttle.x = damp(shuttle.x + shuttle.vx * dt * 0.72, shPredX, 28, dt);
-              shuttle.y = damp(shuttle.y + shuttle.vy * dt * 0.72, shPredY, 28, dt);
-              shuttle.z = damp(shuttle.z + shuttle.vz * dt * 0.72, shPredZ, 28, dt);
+              // Only gently reconcile shuttle when NOT holding a fresh local Guest hit!
+              if ((state._guestLocalHitHold || 0) <= 0) {
+                const shPredX = snap.sh[0] + (snap.sh[3] || 0) * halfRtt * 0.55;
+                const shPredY = Math.max(0.06, snap.sh[1] + (snap.sh[4] || 0) * halfRtt * 0.55);
+                const shPredZ = snap.sh[2] + (snap.sh[5] || 0) * halfRtt * 0.55;
+                const shErr = Math.hypot(shuttle.x - shPredX, shuttle.y - shPredY, shuttle.z - shPredZ);
+                if (shErr > 1.4) {
+                  shuttle.x = shPredX; shuttle.y = shPredY; shuttle.z = shPredZ;
+                } else if (shErr > 0.25) {
+                  shuttle.x = damp(shuttle.x, shPredX, 10, dt);
+                  shuttle.y = damp(shuttle.y, shPredY, 10, dt);
+                  shuttle.z = damp(shuttle.z, shPredZ, 10, dt);
+                }
+              }
               const lastTrG = state.shuttleTrail[state.shuttleTrail.length - 1];
               if (!lastTrG || Math.hypot(shuttle.x - lastTrG.x, shuttle.y - lastTrG.y, shuttle.z - lastTrG.z) > 0.045) {
                 state.shuttleTrail.push({ x: shuttle.x, y: shuttle.y, z: shuttle.z });
