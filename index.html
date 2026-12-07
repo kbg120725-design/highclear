@@ -6169,6 +6169,15 @@
         }
         if (state.p2pRole === 'host' && msg.t === 'in') {
           p2.joyInput.x = msg.x || 0; p2.joyInput.y = msg.y || 0;
+          if (state.phase === 'rally' && typeof msg.px === 'number' && typeof msg.pz === 'number') {
+            const cpx = Math.max(-PLAYER_MAX_X, Math.min(PLAYER_MAX_X, msg.px));
+            const cpz = Math.max(-PLAYER_MAX_Z, Math.min(-PLAYER_MIN_Z, msg.pz));
+            const dHostP2 = Math.hypot(p2.x - cpx, p2.z - cpz);
+            if (dHostP2 > 0.08 && dHostP2 < 2.5) {
+              p2.x += (cpx - p2.x) * 0.45;
+              p2.z += (cpz - p2.z) * 0.45;
+            }
+          }
           if (typeof msg.ge === 'number') p2._p2pServeGaugeErr = Math.max(0, Math.min(1, msg.ge));
           if (msg.b || msg.j) triggerJump(p2); if (msg.s) attemptHit(p2, msg.s, typeof msg.ax === 'number' ? msg.ax : null);
         } else if (state.p2pRole === 'guest' && msg.t === 'ht') {
@@ -6245,13 +6254,19 @@
           if (!holdLocalHit) {
             if (msg.sh[6] === 2) state._guestLocalHitHold = 0;
             const hitterChanged = (shuttle.lastHitter !== msg.sh[6]);
-            const shDrift = Math.hypot(shuttle.x - msg.sh[0], shuttle.y - msg.sh[1], shuttle.z - msg.sh[2]);
-            // Only overwrite shuttle velocity on phase/hitter change or real desync (>0.85m) — avoids 50Hz velocity jitter!
-            if (phaseChanged || msg.ph !== 'rally' || hitterChanged || shDrift > 0.85) {
+            const halfRttSt = Math.min(0.05, (state.p2pPingMs || 28) * 0.0005);
+            const targetShX = msg.sh[0] + (msg.sh[3] || 0) * halfRttSt;
+            const targetShY = Math.max(0.06, msg.sh[1] + (msg.sh[4] || 0) * halfRttSt);
+            const targetShZ = msg.sh[2] + (msg.sh[5] || 0) * halfRttSt;
+            const shDrift = Math.hypot(shuttle.x - targetShX, shuttle.y - targetShY, shuttle.z - targetShZ);
+            if (phaseChanged || msg.ph !== 'rally' || hitterChanged || shDrift > 1.25) {
+              shuttle.x = targetShX; shuttle.y = targetShY; shuttle.z = targetShZ;
               shuttle.vx = msg.sh[3]; shuttle.vy = msg.sh[4]; shuttle.vz = msg.sh[5];
-              if (hitterChanged || shDrift > 1.35) {
-                shuttle.x = msg.sh[0]; shuttle.y = msg.sh[1]; shuttle.z = msg.sh[2];
-              }
+            } else if (shDrift > 0.45) {
+              // Gentle single-shot 18% nudge on fresh packet arrival only (ZERO 60fps backward yanking!)
+              shuttle.x += (targetShX - shuttle.x) * 0.18;
+              shuttle.y += (targetShY - shuttle.y) * 0.18;
+              shuttle.z += (targetShZ - shuttle.z) * 0.18;
             }
             shuttle.lastHitter = msg.sh[6]; if (msg.sh[7]) shuttle.shotStyle = msg.sh[7];
             shuttle.isSmash = Boolean(msg.sm);
@@ -6315,7 +6330,8 @@
       }
       if (_p2pFlushTimer) { clearTimeout(_p2pFlushTimer); _p2pFlushTimer = null; }
       _p2pLastInAt = nowMs; _p2pLastInX = nx; _p2pLastInY = ny;
-      safeP2PSend(state.conn, { t: 'in', x: nx, y: ny, ...extra });
+      const r2p = (n) => Math.round((n || 0) * 100) / 100;
+      safeP2PSend(state.conn, { t: 'in', x: nx, y: ny, px: r2p(p2.x), pz: r2p(p2.z), ...extra });
     }
 
     function getLocalControlledPlayer() {
@@ -9160,36 +9176,14 @@
             p1.x = damp(p1.x + p1.vx * dt * 0.50, snap.p1[0] + (snap.p1[3] || 0) * halfRtt * 0.5, 24, dt);
             p1.y = damp(p1.y, snap.p1[1], 24, dt);
             p1.z = damp(p1.z + p1.vz * dt * 0.50, snap.p1[2] + (snap.p1[4] || 0) * halfRtt * 0.5, 24, dt);
-            // Reconcile local Guest (p2) gently without rubber-banding!
+            // Guest owns its own smooth 60fps local p2 movement during rally (ZERO backward rubber-banding!)
+            // Only snap p2 to Host during serve/pointPause!
             if (state.phase !== 'rally') {
               p2.x = damp(p2.x, snap.p2[0], 22, dt);
               p2.y = damp(p2.y, snap.p2[1], 24, dt);
               p2.z = damp(p2.z, snap.p2[2], 22, dt);
-            } else {
-              const errP2 = Math.hypot(p2.x - snap.p2[0], p2.z - snap.p2[2]);
-              if (errP2 > 1.35) {
-                p2.x = snap.p2[0]; p2.z = snap.p2[2];
-              } else if (errP2 > 0.14) {
-                p2.x = damp(p2.x, snap.p2[0], 6.5, dt);
-                p2.z = damp(p2.z, snap.p2[2], 6.5, dt);
-              }
-              if (Math.abs(p2.y - snap.p2[1]) > 0.35) p2.y = damp(p2.y, snap.p2[1], 14, dt);
             }
             if (state.phase === 'rally') {
-              // Only gently reconcile shuttle when NOT holding a fresh local Guest hit!
-              if ((state._guestLocalHitHold || 0) <= 0) {
-                const shPredX = snap.sh[0] + (snap.sh[3] || 0) * halfRtt * 0.55;
-                const shPredY = Math.max(0.06, snap.sh[1] + (snap.sh[4] || 0) * halfRtt * 0.55);
-                const shPredZ = snap.sh[2] + (snap.sh[5] || 0) * halfRtt * 0.55;
-                const shErr = Math.hypot(shuttle.x - shPredX, shuttle.y - shPredY, shuttle.z - shPredZ);
-                if (shErr > 1.4) {
-                  shuttle.x = shPredX; shuttle.y = shPredY; shuttle.z = shPredZ;
-                } else if (shErr > 0.25) {
-                  shuttle.x = damp(shuttle.x, shPredX, 10, dt);
-                  shuttle.y = damp(shuttle.y, shPredY, 10, dt);
-                  shuttle.z = damp(shuttle.z, shPredZ, 10, dt);
-                }
-              }
               const lastTrG = state.shuttleTrail[state.shuttleTrail.length - 1];
               if (!lastTrG || Math.hypot(shuttle.x - lastTrG.x, shuttle.y - lastTrG.y, shuttle.z - lastTrG.z) > 0.045) {
                 state.shuttleTrail.push({ x: shuttle.x, y: shuttle.y, z: shuttle.z });
