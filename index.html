@@ -335,7 +335,7 @@
           <button type="button" data-act="smash" class="pad-btn shot-pad-btn absolute right-0 bottom-0 w-[82px] h-[82px] sm:w-[94px] sm:h-[94px] rounded-full bg-gradient-to-b from-rose-500/95 via-red-600/92 to-orange-600/92 flex flex-col items-center justify-center text-white">
             <span class="text-sm leading-none">🔥</span>
             <span class="stroke-text text-sm sm:text-base font-black leading-none mt-0.5">스매시</span>
-            <span class="text-[9px] font-extrabold text-amber-100 mt-0.5">강타·드라이브</span>
+            <span class="text-[9px] font-extrabold text-amber-100 mt-0.5">강타·푸시</span>
           </button>
         </div>
       </div>
@@ -770,14 +770,26 @@
           </div>
         </div>
 
-        <!-- Career Stats & Nickname Card (Saved Automatically in Browser) -->
+        <!-- Career Stats, Official Tier Progress & Nickname Card (Saved Automatically in Browser) -->
         <div class="bg-slate-900/75 border border-amber-400/25 rounded-2xl p-2.5 space-y-2">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center justify-between gap-2 min-w-0">
             <span class="text-[11px] font-black text-amber-300 shrink-0">🏅 내 프로필</span>
-            <div class="flex items-center gap-1.5 flex-1 justify-end">
-              <input id="settingsNickInput" type="text" maxlength="10" placeholder="닉네임" class="w-28 bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-lg px-2 py-1 text-[11px] font-black text-white focus:outline-none" />
-              <button id="btnSaveNick" type="button" class="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black shrink-0">저장</button>
-              <span id="settingsRankTier" class="text-[10px] font-black text-sky-300 shrink-0">지역 E조</span>
+            <div class="flex items-center gap-1.5 flex-1 min-w-0 justify-end">
+              <input id="settingsNickInput" type="text" maxlength="10" placeholder="닉네임" class="w-24 sm:w-28 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-black text-white focus:outline-none focus:border-amber-400" />
+              <button id="btnSaveNick" type="button" class="shrink-0 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black">저장</button>
+            </div>
+          </div>
+          <!-- Official Match 12-Tier RP Progress Bar -->
+          <div class="bg-slate-950/85 border border-slate-800 rounded-xl p-2 flex items-center gap-2.5">
+            <div id="settingsTierEmblem" class="w-10 h-10 shrink-0 flex items-center justify-center"></div>
+            <div class="flex-1 min-w-0 space-y-1">
+              <div class="flex items-center justify-between gap-1">
+                <span id="settingsRankTier" class="text-xs font-black text-amber-300 truncate">지역 E조</span>
+                <span id="settingsTierNext" class="text-[10px] font-bold text-sky-300 shrink-0">승급까지 100 RP</span>
+              </div>
+              <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+                <div id="settingsTierBar" class="h-full bg-gradient-to-r from-amber-300 via-amber-400 to-orange-500 transition-all duration-500" style="width: 0%"></div>
+              </div>
             </div>
           </div>
           <div class="grid grid-cols-4 gap-1.5 text-center">
@@ -874,7 +886,7 @@
               <span class="text-xs font-black text-rose-300">🔥 스매시</span>
               <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-black text-slate-300">F</span>
             </div>
-            <p class="text-[10px] font-bold text-slate-300 mt-1 leading-snug">높게 뜬 공을 강하게 내려꽂는 결정타입니다.</p>
+            <p class="text-[10px] font-bold text-slate-300 mt-1 leading-snug">뜬 공은 강스매시, 네트 앞 뜬 공은 빠른 푸시·네트 킬!</p>
           </div>
           <div class="rounded-2xl bg-slate-900/90 border border-cyan-500/40 p-2.5">
             <div class="flex items-center justify-between gap-1">
@@ -4589,7 +4601,7 @@
       if (!reach.hittable) {
         const incomingToP = shuttle.lastHitter !== p.id && ((p.id === 1 && shuttle.vz > 0) || (p.id === 2 && shuttle.vz < 0));
         // 0.15s Pro Input Buffer + Auto-Lunge Assist: pressing slightly early buffers the shot instead of punishing with a whiff!
-        if (aiAimX === null && incomingToP && dist < 4.2 && p.swingTimer <= 0) {
+        if (aiAimX === null && incomingToP && dist < 4.2) {
           p.swingBufferTimer = 0.28;
           p.swingBufferAct = buttonType;
           // Gentle micro-lunge nudge toward shuttle if just half a step short!
@@ -4793,8 +4805,27 @@
           shuttle.isSmash = false;
         }
       } else if (buttonType === 'smash') {
+        const atFrontNet = distToNet < 2.70 && Math.abs(shuttle.z) < 2.55;
+        const canNetKill = atFrontNet && Math.abs(shuttle.z) < 2.05 && shuttle.y >= 1.72;
+        const canNetPush = atFrontNet && shuttle.y >= 1.18 && shuttle.y <= 2.35;
         const canSmash = shuttle.y >= 1.52 || !p.onGround;
-        if (!p.onGround && shuttle.y >= 1.62 && !isBackhand) {
+        if (canNetKill) {
+          // BWF Frontcourt NET KILL (네트 앞 뜬 공 즉시 꽂아넣기!)
+          shotType = 'smash'; swingMotion = isBackhand ? 'bhDrive' : 'fhSmash';
+          label = `⚡ ${handLabel}${aimDirWord}네트 킬!`; fxColor = '#facc15';
+          targetZ = p.attackDir * (2.25 + timingQ * 1.25);
+          flightT = 0.38 - timingQ * 0.09; // 0.29s instant downward net kill!
+          shuttle.isSmash = true;
+        } else if (canNetPush && p.onGround) {
+          // BWF Frontcourt NET PUSH (네트 앞 애매하게 뜬 공을 네트 위로 낮고 빠르게 밀어넣기!)
+          shotType = 'drive'; swingMotion = isBackhand ? 'bhDrive' : 'fhDrive';
+          label = `⚡ ${handLabel}${aimDirWord}네트 푸시!`; fxColor = '#fb923c';
+          targetZ = p.attackDir * (4.35 + timingQ * 1.50);
+          flightT = 0.58 - timingQ * 0.16; // 0.42s razor-flat fast push!
+          desiredNetY = NET_H + (0.26 - timingQ * 0.12);
+          useExactNetVy = true;
+          shuttle.isSmash = false;
+        } else if (!p.onGround && shuttle.y >= 1.62 && !isBackhand) {
           shotType = 'jumpSmash'; swingMotion = 'fhJumpSmash';
           label = `${aimDirWord}점프 스매시!`; fxColor = '#f43f5e';
           targetZ = p.attackDir * (4.10 + timingQ * 1.45);
@@ -4809,9 +4840,10 @@
         } else {
           shotType = 'drive'; swingMotion = isBackhand ? 'bhDrive' : 'fhDrive';
           label = `${handLabel}${aimDirWord}드라이브`; fxColor = '#fb923c';
-          targetZ = p.attackDir * (3.95 + timingQ * 1.98);
-          flightT = 0.86 - timingQ * 0.42; // 0.44s razor-flat on PERFECT!! -> 0.86s floaty on BAD!
-          vy = (isBad || isWeak) ? 3.5 : Math.max(1.15, Math.min(3.05, (NET_H + 0.22 - shuttle.y) * 2.8 + 1.48));
+          targetZ = p.attackDir * (3.95 + timingQ * 1.85);
+          flightT = 0.84 - timingQ * 0.38; // 0.46s razor-flat on PERFECT!! -> 0.84s floaty on BAD!
+          desiredNetY = NET_H + (0.34 - timingQ * 0.16);
+          useExactNetVy = true;
           shuttle.isSmash = false;
         }
       } else {
@@ -4872,6 +4904,35 @@
       } else {
         shuttle.vy = vy > 0 ? vy * 0.86 : vy * 0.72;
       }
+      // Exact Landing Verification Guard: when minNetVy lifts a well-timed smash/drive/push upward,
+      // gently pull horizontal velocity inward so GOOD/GREAT/PERFECT hits NEVER sail long-out or side-out!
+      if (!isBad && (shuttle.isSmash || shotType === 'drive')) {
+        let sx = shuttle.x, sy = shuttle.y, sz = shuttle.z;
+        let svx = shuttle.vx, svy = shuttle.vy, svz = shuttle.vz;
+        const simDt = 1 / 60;
+        for (let k = 0; k < 140 && sy > 0.05; k++) {
+          const sp = Math.hypot(svx, svy, svz);
+          const qd = 0.18 + Math.min(0.72, sp * 0.036);
+          const hd = shuttle.isSmash ? qd * 0.36 : qd * 0.56;
+          const dh = Math.exp(-hd * simDt), dv = Math.exp(-qd * 0.42 * simDt);
+          svx *= dh; svz *= dh; svy = Math.max(shuttle.isSmash ? -12.5 : -7.6, (svy - GRAVITY * simDt) * dv);
+          sx += svx * simDt; sy += svy * simDt; sz += svz * simDt;
+        }
+        const safeMaxZ = isPerfect ? 6.42 : 6.20;
+        const safeMaxX = isPerfect ? 2.42 : 2.30;
+        if (Math.abs(sz) > safeMaxZ) {
+          const zScale = Math.max(0.68, (safeMaxZ - Math.abs(shuttle.z) * 0.05) / Math.max(0.1, Math.abs(sz)));
+          shuttle.vz *= zScale;
+          shuttle.vx *= zScale;
+          // Re-verify net clearance after tightening depth
+          const reMinVy = solveVyForNetHeight(shuttle.y, shuttle.z, shuttle.vz, NET_H + 0.14, shuttle.isSmash);
+          if (shuttle.vy < reMinVy) shuttle.vy = reMinVy;
+        }
+        if (Math.abs(sx) > safeMaxX) {
+          const xScale = Math.max(0.65, safeMaxX / Math.max(0.1, Math.abs(sx)));
+          shuttle.vx *= xScale;
+        }
+      }
       shuttle.lastHitter = p.id; shuttle.hitLockTimer = 0.22; shuttle.isChanceBall = false; shuttle.chanceNotified = false;
       shuttle.shotStyle = shotType; shuttle.hitGrade = grade;
       if (p.id === 1) {
@@ -4905,7 +4966,6 @@
           + Math.round((rkPwr - 1.0) * 185)
         );
         if (wasChanceKill) {
-          shuttle.vx *= 1.07; shuttle.vz *= 1.07;
           state.shakeTimer = 0.24; state.shakePower = 0.22; state.camZoom = 1.25;
           audio.playCrowdCheer(1.35);
           showCallout(`💥 CHANCE KILL!! ${kmh} km/h`, 'bg-amber-400 border-slate-950 text-slate-950');
@@ -4915,7 +4975,9 @@
         if (radEl) {
           document.getElementById('speedRadarVal').textContent = `${kmh} km/h`;
           shotKmh = kmh;
-          document.getElementById('speedRadarSub').textContent = shotType === 'jumpSmash' ? 'JUMP SMASH' : (shotType === 'smash' ? 'SMASH SPEED' : 'DRIVE SPEED');
+          const radarSubTxt = label.includes('네트 킬') ? 'NET KILL' : (label.includes('네트 푸시') ? 'NET PUSH' : (shotType === 'jumpSmash' ? 'JUMP SMASH' : (shotType === 'smash' ? 'SMASH SPEED' : 'DRIVE SPEED')));
+          document.getElementById('speedRadarSub').textContent = radarSubTxt;
+          if (label.includes('네트 킬')) { state.shakeTimer = Math.max(state.shakeTimer, 0.14); state.shakePower = Math.max(state.shakePower, 0.14); state.camZoom = Math.max(state.camZoom, 0.72); }
           radEl.style.opacity = '1'; radEl.style.transform = 'scale(1.04)';
           state.speedRadarTimer = 1.65;
         }
@@ -5463,7 +5525,14 @@
       // Detect high hanging CHANCE BALL for local player!
       const localIdNow = getLocalControlledPlayer().id;
       const comingToMe = shuttle.lastHitter !== localIdNow && ((localIdNow === 1 && shuttle.vz > 0) || (localIdNow === 2 && shuttle.vz < 0));
-      if (comingToMe && predIn && shuttle.y > 2.25 && shuttle.vy < 1.8 && Math.abs(pred.z) < 4.8 && !shuttle.isSmash) {
+      if (comingToMe && predIn && Math.abs(shuttle.z) < 2.35 && shuttle.y >= 1.52 && shuttle.y <= 2.25 && Math.abs(shuttle.vz) < 7.8 && !shuttle.isSmash) {
+        shuttle.isChanceBall = true;
+        if (!shuttle.chanceNotified) {
+          shuttle.chanceNotified = true;
+          audio.playChanceChime();
+          showCallout('⚡ 네트 앞 뜬 볼! 스매시(푸시)로 처리!', 'bg-amber-400 border-slate-950 text-slate-950');
+        }
+      } else if (comingToMe && predIn && shuttle.y > 2.25 && shuttle.vy < 1.8 && Math.abs(pred.z) < 4.8 && !shuttle.isSmash) {
         shuttle.isChanceBall = true;
         if (!shuttle.chanceNotified) {
           shuttle.chanceNotified = true;
@@ -6650,18 +6719,20 @@
         rightPad.addEventListener('touchstart', (e) => {
           if (e.target && e.target.closest('button[data-act]')) return;
           if (!e.changedTouches || !e.changedTouches.length) return;
-          const t = e.changedTouches[0];
-          let bestBtn = null, bestDist = 34; // 34px generous magnetic forgiveness margin
-          rightPad.querySelectorAll('button[data-act]').forEach((b) => {
-            if (b.offsetParent === null) return;
-            const r = b.getBoundingClientRect();
-            const cx = r.left + r.width * 0.5, cy = r.top + r.height * 0.5;
-            const edgeDist = Math.max(0, Math.hypot(t.clientX - cx, t.clientY - cy) - Math.max(r.width, r.height) * 0.5);
-            if (edgeDist < bestDist) { bestDist = edgeDist; bestBtn = b; }
-          });
-          if (bestBtn && bestBtn._firePad) {
-            bestBtn._lastTouchAt = performance.now();
-            bestBtn._firePad(e);
+          for (let ti = 0; ti < e.changedTouches.length; ti++) {
+            const t = e.changedTouches[ti];
+            let bestBtn = null, bestDist = 34; // 34px generous magnetic forgiveness margin
+            rightPad.querySelectorAll('button[data-act]').forEach((b) => {
+              if (b.offsetParent === null) return;
+              const r = b.getBoundingClientRect();
+              const cx = r.left + r.width * 0.5, cy = r.top + r.height * 0.5;
+              const edgeDist = Math.max(0, Math.hypot(t.clientX - cx, t.clientY - cy) - Math.max(r.width, r.height) * 0.5);
+              if (edgeDist < bestDist) { bestDist = edgeDist; bestBtn = b; }
+            });
+            if (bestBtn && bestBtn._firePad) {
+              bestBtn._lastTouchAt = performance.now();
+              bestBtn._firePad(e);
+            }
           }
         }, { passive: false });
       }
@@ -8127,8 +8198,14 @@
       if (hr) hr.textContent = `${rInfo.isMax ? `${rInfo.tierRp} RP` : `${rInfo.tierRp}/100 RP`} · ${userProfile.wins}승 ${userProfile.losses}패`;
       const hc = document.getElementById('homeCoinsText'); if (hc) hc.textContent = `${userProfile.coins || 0} P`;
       const sni = document.getElementById('settingsNickInput'); if (sni && document.activeElement !== sni) sni.value = userProfile.nickname || '';
+      const stem = document.getElementById('settingsTierEmblem');
+      if (stem) stem.innerHTML = makeTierEmblemSVG(rInfo.idx, 40);
       const st = document.getElementById('settingsRankTier');
-      if (st) st.innerHTML = `<span class="inline-flex items-center gap-1">${makeTierEmblemSVG(rInfo.idx, 20)}<span>${rInfo.name} (${rInfo.isMax ? `${rInfo.tierRp} RP` : `${rInfo.tierRp}/100 RP`})</span></span>`;
+      if (st) st.textContent = `${rInfo.name} · ${rInfo.isMax ? `${rInfo.tierRp} RP` : `${rInfo.tierRp}/100 RP`}${userProfile.demotionShield ? ' 🛡️' : ''}`;
+      const stBar = document.getElementById('settingsTierBar');
+      if (stBar) stBar.style.width = `${rInfo.pct}%`;
+      const stNext = document.getElementById('settingsTierNext');
+      if (stNext) stNext.textContent = rInfo.isMax ? '최고 등급 👑' : `${rInfo.nextName}까지 ${rInfo.rem} RP`;
       const rw = document.getElementById('recWinLoss'); if (rw) rw.textContent = `${userProfile.wins}승 ${userProfile.losses}패`;
       const rs = document.getElementById('recBestStreak'); if (rs) rs.textContent = `${userProfile.bestStreak}연승`;
       const rm = document.getElementById('recMaxSpeed'); if (rm) rm.textContent = `${userProfile.recordSpeedKmh} km/h`;
@@ -8559,6 +8636,7 @@
     }
 
     function startMatch(mode = state.mode) {
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       state.mode = mode;
       if (mode !== 'ai') {
         // Prevent Story Mode stage, rival name, or speed overrides from leaking into Friend 1:1 / Local / Practice!
