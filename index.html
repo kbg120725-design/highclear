@@ -4532,7 +4532,7 @@
         const incomingToP = shuttle.lastHitter !== p.id && ((p.id === 1 && shuttle.vz > 0) || (p.id === 2 && shuttle.vz < 0));
         // 0.15s Pro Input Buffer + Auto-Lunge Assist: pressing slightly early buffers the shot instead of punishing with a whiff!
         if (aiAimX === null && incomingToP && dist < 4.2 && p.swingTimer <= 0) {
-          p.swingBufferTimer = (state.mode === 'p2p' && p.id === 2) ? 0.24 : 0.22;
+          p.swingBufferTimer = (state.mode === 'p2p' && p.id === 2) ? 0.28 : 0.22;
           p.swingBufferAct = buttonType;
           // Gentle micro-lunge nudge toward shuttle if just half a step short!
           const dxS = shuttle.x - p.x, dzS = shuttle.z - p.z, dH = Math.hypot(dxS, dzS);
@@ -4864,6 +4864,7 @@
       }
       spawnHitFX(shuttle.x, shuttle.y, shuttle.z, fxColor, grade, isPowerShot);
       if (state.mode === 'p2p' && state.p2pRole === 'host' && state.conn && state.conn.open) {
+        state.p2pSendTimer = 0.020;
         safeP2PSend(state.conn, {
           t: 'ht', id: p.id, m: swingMotion, d: p.swingDuration,
           st: shotType, gr: grade, col: fxColor, pw: isPowerShot ? 1 : 0,
@@ -5886,7 +5887,7 @@
       if (_p2pConnectTimeout) { clearTimeout(_p2pConnectTimeout); _p2pConnectTimeout = null; }
       if (state.conn) { try { state.conn.close(); } catch (_) {} state.conn = null; }
       if (state.peer) { try { state.peer.destroy(); } catch (_) {} state.peer = null; }
-      state.p2pRole = null; state.p2pRoomCode = ''; state.p2pPingMs = null;
+      state.p2pRole = null; state.p2pRoomCode = ''; state.p2pPingMs = null; _p2pLastInX = 9; _p2pLastInY = 9; if (_p2pFlushTimer) { clearTimeout(_p2pFlushTimer); _p2pFlushTimer = null; }
       state.p2pRemoteName = ''; state.p2pRemoteTier = '';
       updatePingUI(null);
       document.getElementById('p2pPingPill')?.classList.add('hidden');
@@ -6147,10 +6148,12 @@
             p1.x = msg.p1[0]; p1.y = msg.p1[1]; p1.z = msg.p1[2];
             p2.x = msg.p2[0]; p2.y = msg.p2[1]; p2.z = msg.p2[2];
             shuttle.x = msg.sh[0]; shuttle.y = msg.sh[1]; shuttle.z = msg.sh[2];
+            p2.vy = 0;
             if (msg.ph === 'serve') { p1.emote = null; p2.emote = null; state.shuttleTrail = []; }
           }
           p1.vx = msg.p1[3]; p1.vz = msg.p1[4]; p1.stamina = msg.p1[5]; p1.onGround = msg.p1[1] <= 0.02;
-          p2.vx = msg.p2[3]; p2.vz = msg.p2[4]; p2.stamina = msg.p2[5]; p2.onGround = msg.p2[1] <= 0.02;
+          p2.stamina = msg.p2[5];
+          if (msg.ph !== 'rally') { p2.vx = msg.p2[3]; p2.vz = msg.p2[4]; p2.onGround = msg.p2[1] <= 0.02; }
           shuttle.vx = msg.sh[3]; shuttle.vy = msg.sh[4]; shuttle.vz = msg.sh[5];
           shuttle.lastHitter = msg.sh[6]; if (msg.sh[7]) shuttle.shotStyle = msg.sh[7];
           shuttle.isSmash = Boolean(msg.sm);
@@ -6175,10 +6178,38 @@
       return { ix, iy };
     }
 
+    let _p2pLastInAt = 0, _p2pLastInX = 9, _p2pLastInY = 9, _p2pFlushTimer = null;
     function sendP2PAction(extra = {}) {
       if (state.mode !== 'p2p' || state.p2pRole !== 'guest') return;
       const { ix, iy } = getGuestInputVec();
-      safeP2PSend(state.conn, { t: 'in', x: -ix, y: -iy, ...extra });
+      const nx = Math.round((-ix) * 100) / 100;
+      const ny = Math.round((-iy) * 100) / 100;
+      const isAction = Boolean(extra.s || extra.j || extra.b);
+      const isStop = (nx === 0 && ny === 0);
+      const nowMs = performance.now();
+      // 0ms Local Client-Side Prediction for Guest Jump (exact match with triggerJump 6.85) & Swing!
+      if (extra.j && state.phase === 'rally' && p2.onGround && p2.stamina >= 8) {
+        p2.vy = 6.85 * (p2.stamina < 25 ? 0.88 : 1.0);
+        p2.onGround = false; p2.jumpStretch = 1.0;
+      }
+      if (extra.s && state.phase === 'rally' && p2.swingTimer <= 0.04) {
+        p2.swingMotion = extra.s === 'drop' ? 'fhDrop' : (extra.s === 'smash' ? 'fhSmash' : 'fhOverhead');
+        p2.swingDuration = 0.24; p2.swingTimer = 0.24;
+      }
+      // Prevent 120Hz touchmove bufferbloat while GUARANTEEING the latest direction arrives via trailing flush!
+      if (!isAction) {
+        if (Math.abs(nx - _p2pLastInX) < 0.02 && Math.abs(ny - _p2pLastInY) < 0.02) return;
+        const waitMs = 25 - (nowMs - _p2pLastInAt);
+        if (!isStop && waitMs > 0) {
+          if (!_p2pFlushTimer) {
+            _p2pFlushTimer = setTimeout(() => { _p2pFlushTimer = null; sendP2PAction(); }, waitMs + 1);
+          }
+          return;
+        }
+      }
+      if (_p2pFlushTimer) { clearTimeout(_p2pFlushTimer); _p2pFlushTimer = null; }
+      _p2pLastInAt = nowMs; _p2pLastInX = nx; _p2pLastInY = ny;
+      safeP2PSend(state.conn, { t: 'in', x: nx, y: ny, ...extra });
     }
 
     function getLocalControlledPlayer() {
@@ -8941,13 +8972,14 @@
 
           if (state.mode === 'p2p' && state.p2pRole === 'host' && state.conn && state.conn.open) {
             state.p2pSendTimer += rawDt;
-            if (state.p2pSendTimer >= 0.033) {
+            if (state.p2pSendTimer >= 0.020) {
               state.p2pSendTimer = 0;
+              const r2 = (n) => Math.round((n || 0) * 100) / 100;
               safeP2PSend(state.conn, {
                 t: 'st',
-                p1: [p1.x, p1.y, p1.z, p1.vx, p1.vz, p1.stamina],
-                p2: [p2.x, p2.y, p2.z, p2.vx, p2.vz, p2.stamina],
-                sh: [shuttle.x, shuttle.y, shuttle.z, shuttle.vx, shuttle.vy, shuttle.vz, shuttle.lastHitter, shuttle.shotStyle],
+                p1: [r2(p1.x), r2(p1.y), r2(p1.z), r2(p1.vx), r2(p1.vz), Math.round(p1.stamina)],
+                p2: [r2(p2.x), r2(p2.y), r2(p2.z), r2(p2.vx), r2(p2.vz), Math.round(p2.stamina)],
+                sh: [r2(shuttle.x), r2(shuttle.y), r2(shuttle.z), r2(shuttle.vx), r2(shuttle.vy), r2(shuttle.vz), shuttle.lastHitter, shuttle.shotStyle],
                 clk: Math.round((state.serveClock || 0) * 10) / 10,
                 sc: [state.p1Score, state.p2Score, state.p1Sets, state.p2Sets],
                 ph: state.phase, sv: state.server, rc: state.rallyCount, br: state.bestRally, sm: shuttle.isSmash ? 1 : 0,
@@ -8957,20 +8989,49 @@
         }
 
         if (dt > 0 && isGuest && (state.phase === 'rally' || state.phase === 'serve' || state.phase === 'pointPause')) {
-          // 60fps Smooth Guest Interpolation + Stride/Swing Animation + Landing Ring & Floor Shadow!
+          // 0ms Client-Side Prediction for Local Guest (p2) + Smooth Host Reconciliation!
+          if (state.phase === 'rally') {
+            const { ix, iy } = getGuestInputVec();
+            const gMoveX = -ix, gMoveZ = -iy;
+            const gSpd = 6.15 * ((p2.racketSpec && p2.racketSpec.speedMul) ? (0.5 + p2.racketSpec.speedMul * 0.5) : 1.0);
+            p2.vx = damp(p2.vx, gMoveX * gSpd, p2.onGround ? 14.5 : 10.5, dt);
+            p2.vz = damp(p2.vz, gMoveZ * gSpd, p2.onGround ? 14.5 : 10.5, dt);
+            p2.x = Math.max(-PLAYER_MAX_X, Math.min(PLAYER_MAX_X, p2.x + p2.vx * dt));
+            p2.z = Math.max(-PLAYER_MAX_Z, Math.min(-PLAYER_MIN_Z, p2.z + p2.vz * dt));
+            if (!p2.onGround) {
+              p2.vy -= 19.5 * dt; p2.y += p2.vy * dt;
+              if (p2.y <= 0) { p2.y = 0; p2.vy = 0; p2.onGround = true; p2.landSquash = 1.0; }
+            }
+          }
           const snap = state._guestSnap;
           if (snap) {
-            // Smoothly predict & blend players toward latest Host state (zero 30fps stutter!)
-            p1.x = damp(p1.x + p1.vx * dt * 0.45, snap.p1[0], 22, dt);
+            const halfRtt = Math.min(0.055, (state.p2pPingMs || 28) * 0.0005);
+            // Smoothly interpolate remote Host (p1)
+            p1.x = damp(p1.x + p1.vx * dt * 0.50, snap.p1[0] + (snap.p1[3] || 0) * halfRtt * 0.5, 24, dt);
             p1.y = damp(p1.y, snap.p1[1], 24, dt);
-            p1.z = damp(p1.z + p1.vz * dt * 0.45, snap.p1[2], 22, dt);
-            p2.x = damp(p2.x + p2.vx * dt * 0.45, snap.p2[0], 22, dt);
-            p2.y = damp(p2.y, snap.p2[1], 24, dt);
-            p2.z = damp(p2.z + p2.vz * dt * 0.45, snap.p2[2], 22, dt);
+            p1.z = damp(p1.z + p1.vz * dt * 0.50, snap.p1[2] + (snap.p1[4] || 0) * halfRtt * 0.5, 24, dt);
+            // Reconcile local Guest (p2) gently without rubber-banding!
+            if (state.phase !== 'rally') {
+              p2.x = damp(p2.x, snap.p2[0], 22, dt);
+              p2.y = damp(p2.y, snap.p2[1], 24, dt);
+              p2.z = damp(p2.z, snap.p2[2], 22, dt);
+            } else {
+              const errP2 = Math.hypot(p2.x - snap.p2[0], p2.z - snap.p2[2]);
+              if (errP2 > 1.35) {
+                p2.x = snap.p2[0]; p2.z = snap.p2[2];
+              } else if (errP2 > 0.14) {
+                p2.x = damp(p2.x, snap.p2[0], 6.5, dt);
+                p2.z = damp(p2.z, snap.p2[2], 6.5, dt);
+              }
+              if (Math.abs(p2.y - snap.p2[1]) > 0.35) p2.y = damp(p2.y, snap.p2[1], 14, dt);
+            }
             if (state.phase === 'rally') {
-              shuttle.x = damp(shuttle.x + shuttle.vx * dt * 0.65, snap.sh[0], 26, dt);
-              shuttle.y = damp(shuttle.y + shuttle.vy * dt * 0.65, snap.sh[1], 26, dt);
-              shuttle.z = damp(shuttle.z + shuttle.vz * dt * 0.65, snap.sh[2], 26, dt);
+              const shPredX = snap.sh[0] + (snap.sh[3] || 0) * halfRtt * 0.65;
+              const shPredY = Math.max(0.08, snap.sh[1] + (snap.sh[4] || 0) * halfRtt * 0.65);
+              const shPredZ = snap.sh[2] + (snap.sh[5] || 0) * halfRtt * 0.65;
+              shuttle.x = damp(shuttle.x + shuttle.vx * dt * 0.72, shPredX, 28, dt);
+              shuttle.y = damp(shuttle.y + shuttle.vy * dt * 0.72, shPredY, 28, dt);
+              shuttle.z = damp(shuttle.z + shuttle.vz * dt * 0.72, shPredZ, 28, dt);
               const lastTrG = state.shuttleTrail[state.shuttleTrail.length - 1];
               if (!lastTrG || Math.hypot(shuttle.x - lastTrG.x, shuttle.y - lastTrG.y, shuttle.z - lastTrG.z) > 0.045) {
                 state.shuttleTrail.push({ x: shuttle.x, y: shuttle.y, z: shuttle.z });
