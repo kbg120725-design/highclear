@@ -43,6 +43,7 @@ export class BadmintonAudio {
   }
   ensure() {
     if (this.muted) return null;
+    if (this.ctx && this.ctx.state === 'running') return this.ctx;
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
