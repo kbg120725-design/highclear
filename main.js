@@ -5,8 +5,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BadmintonAudio } from './audio.js?v=20261208e';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261208e';
+import { BadmintonAudio } from './audio.js?v=20261208g';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261208g';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -30,7 +30,7 @@ const fxCtx = fxCanvas.getContext('2d');
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 const isMobileViewport = window.innerWidth < 768 || ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-const initDpr = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.25 : 2);
+const initDpr = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.15 : 2);
 renderer.setPixelRatio(initDpr);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = isMobileViewport ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -3870,7 +3870,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   if (!canPlayerHitShuttle(p)) {
     // Pre-net input buffer: if player presses a shot button just before shuttle crosses net, buffer it instead of dropping!
     const incomingPre = state.phase === 'rally' && aiAimX === null && shuttle.lastHitter !== p.id
-      && ((p.id === 1 && shuttle.vz > 0.1) || (p.id === 2 && shuttle.vz < -0.1));
+      && ((p.id === 1 && (shuttle.vz > -0.25 || shuttle.z > -1.4)) || (p.id === 2 && (shuttle.vz < 0.25 || shuttle.z < 1.4)));
     if (incomingPre) {
       p.swingBufferTimer = p.onGround ? 0.30 : 0.46;
       p.swingBufferAct = buttonType;
@@ -3991,7 +3991,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   const reach = evaluateShuttleReach(p);
   const dist = reach.dist3D;
   if (!reach.hittable) {
-    const incomingToP = shuttle.lastHitter !== p.id && ((p.id === 1 && shuttle.vz > 0) || (p.id === 2 && shuttle.vz < 0));
+    const incomingToP = shuttle.lastHitter !== p.id && ((p.id === 1 && (shuttle.vz > -0.25 || shuttle.z > -1.2)) || (p.id === 2 && (shuttle.vz < 0.25 || shuttle.z < 1.2)));
     // 0.15s Pro Input Buffer + Auto-Lunge Assist: pressing slightly early buffers the shot instead of punishing with a whiff!
     if (aiAimX === null && incomingToP && dist < (p.onGround ? 4.2 : 4.8)) {
       p.swingBufferTimer = p.onGround ? 0.30 : 0.46;
@@ -5706,7 +5706,7 @@ function cleanupP2P() {
   if (state.peer) { try { state.peer.destroy(); } catch (_) {} state.peer = null; }
   state.p2pRole = null; state.p2pRoomCode = ''; state.p2pPingMs = null;
   state.p2pRemoteName = ''; state.p2pRemoteTier = '';
-  state.p2pHostReady = false; state.p2pGuestReady = false;
+  state.p2pHostReady = false; state.p2pGuestReady = false; state._p2pCourtRevealed = false;
   state.p2pGuestProfileCache = null;
   clearP2PCountdown();
   updatePingUI(null);
@@ -6932,7 +6932,8 @@ function setupConn(conn) {
       state._guestSnap = msg;
       // Snap immediately on phase change (serve reset) to avoid flying across court
       const phaseChanged = state.phase !== msg.ph;
-      if (msg.ph === 'serve' || msg.ph === 'rally') {
+      if ((phaseChanged || !state._p2pCourtRevealed) && (msg.ph === 'serve' || msg.ph === 'rally')) {
+        state._p2pCourtRevealed = true;
         state._p2pCountingDown = false;
         document.body.classList.remove('in-menu');
         document.getElementById('menuModal')?.classList.add('hidden');
@@ -6967,14 +6968,13 @@ function setupConn(conn) {
         const targetShY = Math.max(0.06, msg.sh[1] + (msg.sh[4] || 0) * halfRttSt);
         const targetShZ = msg.sh[2] + (msg.sh[5] || 0) * halfRttSt;
         const shDrift = Math.hypot(shuttle.x - targetShX, shuttle.y - targetShY, shuttle.z - targetShZ);
-        if (phaseChanged || msg.ph !== 'rally' || hitterChanged || shDrift > 1.25) {
+        if (phaseChanged || msg.ph !== 'rally' || hitterChanged || shDrift > 1.60) {
           shuttle.x = targetShX; shuttle.y = targetShY; shuttle.z = targetShZ;
           shuttle.vx = msg.sh[3]; shuttle.vy = msg.sh[4]; shuttle.vz = msg.sh[5];
-        } else if (shDrift > 0.45) {
-          // Gentle single-shot 18% nudge on fresh packet arrival only (ZERO 60fps backward yanking!)
-          shuttle.x += (targetShX - shuttle.x) * 0.18;
-          shuttle.y += (targetShY - shuttle.y) * 0.18;
-          shuttle.z += (targetShZ - shuttle.z) * 0.18;
+        } else if (shDrift > 0.65) {
+          shuttle.x += (targetShX - shuttle.x) * 0.12;
+          shuttle.y += (targetShY - shuttle.y) * 0.12;
+          shuttle.z += (targetShZ - shuttle.z) * 0.12;
         }
         shuttle.lastHitter = msg.sh[6]; if (msg.sh[7]) shuttle.shotStyle = msg.sh[7];
         shuttle.isSmash = Boolean(msg.sm);
@@ -7039,7 +7039,8 @@ function sendP2PAction(extra = {}) {
   if (!isAction) {
     const dirUnchanged = (Math.abs(nx - _p2pLastInX) < 0.02 && Math.abs(ny - _p2pLastInY) < 0.02);
     if (dirUnchanged && (isStop || (nowMs - _p2pLastInAt) < 100)) return;
-    const waitMs = 16 - (nowMs - _p2pLastInAt);
+    const _hasUdpFast = Boolean(state.fastConn && state.fastConn.open);
+    const waitMs = (_hasUdpFast ? 22 : 45) - (nowMs - _p2pLastInAt);
     if (!isStop && waitMs > 0) {
       if (!_p2pFlushTimer) {
         _p2pFlushTimer = setTimeout(() => { _p2pFlushTimer = null; sendP2PAction(); }, waitMs + 1);
@@ -7202,10 +7203,11 @@ function bindTouchControls() {
       } else if (act === 'clear' || act === 'drop') {
         if (btn._holdTimer) { clearTimeout(btn._holdTimer); btn._holdTimer = null; }
         btn._holdArmed = false;
-        // 0ms Zero-Lag Fire/Buffer: if shuttle is ALREADY in reach OR close on your court side (<2.8m), act immediately on touchstart!
-        if (state.phase === 'rally' && canPlayerHitShuttle(p)) {
+        // 0ms Zero-Lag Fire/Buffer: whenever shuttle is coming to you within 4.5m or already on your side, fire/buffer IMMEDIATELY on touchstart!
+        if (state.phase === 'rally' && shuttle.lastHitter !== p.id) {
           const rNow = evaluateShuttleReach(p);
-          if (rNow.hittable || rNow.dist3D < 2.8) {
+          const onMySide = (p.id === 1 && shuttle.z > -0.8) || (p.id === 2 && shuttle.z < 0.8);
+          if (rNow.hittable || onMySide || rNow.dist3D < 4.5) {
             btn._holdActive = false;
             triggerHaptic(10);
             attemptHit(p, act, null);
@@ -7305,7 +7307,7 @@ function bindTouchControls() {
       const btns = rightPad.querySelectorAll('button[data-act]');
       for (let ti = 0; ti < e.changedTouches.length; ti++) {
         const t = e.changedTouches[ti];
-        let bestBtn = null, bestDist = 34; // 34px generous magnetic forgiveness margin
+        let bestBtn = null, bestDist = 44; // 44px pro-grade magnetic forgiveness margin
         for (let bi = 0; bi < btns.length; bi++) {
           const b = btns[bi];
           if (b.offsetParent === null) continue;
@@ -7338,8 +7340,8 @@ function bindTouchControls() {
         }
       }
     };
-    rightPad.addEventListener('touchend', releaseMag, { passive: true });
-    rightPad.addEventListener('touchcancel', releaseMag, { passive: true });
+    window.addEventListener('touchend', releaseMag, { passive: true });
+    window.addEventListener('touchcancel', releaseMag, { passive: true });
   }
 }
 
@@ -7489,7 +7491,7 @@ function updateHud() {
   }
   document.getElementById('p1StaminaBar').style.width = `${Math.round(p1.stamina)}%`;
   document.getElementById('p2StaminaBar').style.width = `${Math.round(p2.stamina)}%`;
-  if (typeof syncTitleNamecards === 'function') syncTitleNamecards();
+  if (state.phase !== 'rally' && typeof syncTitleNamecards === 'function') syncTitleNamecards();
   const diffKr = { easy: '쉬움', normal: '보통', hard: '어려움' }[state.aiDiff];
   const isP2pGuest = state.mode === 'p2p' && (state.p2pRole === 'guest' || state.p2pRole === 'client_p1');
   const myName = getDisplayNickname();
@@ -11046,7 +11048,7 @@ function handleResize() {
   if (w < 16 || h < 16) return;
   _lastResizeW = w; _lastResizeH = h;
   const dprCap = state.gfxQuality === 'eco' ? 1.1 : 2;
-  const _mobDprCap = isMobileViewport ? Math.min(dprCap, 1.25) : dprCap;
+  const _mobDprCap = isMobileViewport ? Math.min(dprCap, 1.15) : dprCap;
   const dpr = Math.min(window.devicePixelRatio || 1, _mobDprCap);
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h);
@@ -11115,9 +11117,9 @@ function animate(now) {
   lastTime = now;
   if (!_autoShadowDown && state.phase === 'rally' && renderer.shadowMap.enabled) {
     _fpsEmaMs = _fpsEmaMs * 0.94 + frameMs * 0.06;
-    if (_fpsEmaMs > 28) {
+    if (_fpsEmaMs > 20.5) {
       _lowFpsAccum += rawDt;
-      if (_lowFpsAccum > 2.2) {
+      if (_lowFpsAccum > 1.2) {
         _autoShadowDown = true;
         mainLight.castShadow = false;
         renderer.shadowMap.enabled = false;
@@ -11193,8 +11195,10 @@ function animate(now) {
         resetServePosition();
       }
     }
-    updateOfficialsAnimation(rawDt);
-    updateSpectatorCrowd(rawDt);
+    if ((state._bgAnimTick = ((state._bgAnimTick || 0) + 1) & 1) === 0) {
+      updateOfficialsAnimation(rawDt * 2);
+      updateSpectatorCrowd(rawDt * 2);
+    }
 
     const isSpectator = state.mode === 'p2p' && state.p2pRole === 'spectator';
     const isClientP1 = state.mode === 'p2p' && state.p2pRole === 'client_p1';
@@ -11268,7 +11272,7 @@ function animate(now) {
 
       if (isP2PAuthoritativeHost() && ((state.conn && state.conn.open) || (state.p1Conn && state.p1Conn.open) || (state.p2Conn && state.p2Conn.open))) {
         state.p2pSendTimer += rawDt;
-        if (state.p2pSendTimer >= 0.033) {
+        if (state.p2pSendTimer >= 0.040) {
           state.p2pSendTimer = 0;
           const r2 = (n) => Math.round((n || 0) * 100) / 100;
           const stCh = (state.fastConn && state.fastConn.open) ? state.fastConn : state.conn;
