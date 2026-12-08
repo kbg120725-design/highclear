@@ -5,8 +5,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BadmintonAudio } from './audio.js?v=20261208d';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261208d';
+import { BadmintonAudio } from './audio.js?v=20261208h';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261208h';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -30,7 +30,7 @@ const fxCtx = fxCanvas.getContext('2d');
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 const isMobileViewport = window.innerWidth < 768 || ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-const initDpr = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.25 : 2);
+const initDpr = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.15 : 2);
 renderer.setPixelRatio(initDpr);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = isMobileViewport ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -3870,7 +3870,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   if (!canPlayerHitShuttle(p)) {
     // Pre-net input buffer: if player presses a shot button just before shuttle crosses net, buffer it instead of dropping!
     const incomingPre = state.phase === 'rally' && aiAimX === null && shuttle.lastHitter !== p.id
-      && ((p.id === 1 && shuttle.vz > 0.1) || (p.id === 2 && shuttle.vz < -0.1));
+      && ((p.id === 1 && (shuttle.vz > -0.25 || shuttle.z > -1.4)) || (p.id === 2 && (shuttle.vz < 0.25 || shuttle.z < 1.4)));
     if (incomingPre) {
       p.swingBufferTimer = p.onGround ? 0.30 : 0.46;
       p.swingBufferAct = buttonType;
@@ -3991,7 +3991,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   const reach = evaluateShuttleReach(p);
   const dist = reach.dist3D;
   if (!reach.hittable) {
-    const incomingToP = shuttle.lastHitter !== p.id && ((p.id === 1 && shuttle.vz > 0) || (p.id === 2 && shuttle.vz < 0));
+    const incomingToP = shuttle.lastHitter !== p.id && ((p.id === 1 && (shuttle.vz > -0.25 || shuttle.z > -1.2)) || (p.id === 2 && (shuttle.vz < 0.25 || shuttle.z < 1.2)));
     // 0.15s Pro Input Buffer + Auto-Lunge Assist: pressing slightly early buffers the shot instead of punishing with a whiff!
     if (aiAimX === null && incomingToP && dist < (p.onGround ? 4.2 : 4.8)) {
       p.swingBufferTimer = p.onGround ? 0.30 : 0.46;
@@ -4025,10 +4025,10 @@ function attemptHit(p, buttonType, aiAimX = null) {
               : (adjDist <= 1.48 ? 'weak' : 'bad')));
   // Timing quality scalar q in [0.0 .. 1.0]: 1.0 = PERFECT!!, 0.78 = GREAT!, 0.56 = GOOD, 0.28 = WEAK, 0.0 = BAD
   const timingQ = { perfect: 1.0, great: 0.78, good: 0.56, weak: 0.28, bad: 0.0 }[grade];
-  // Subtle natural lunge-step assist for human players only (AI must physically reach the corner!)
+  // Smooth velocity lunge impulse (ZERO instant position teleporting!)
   if (p.onGround && dist > 0.85 && !(state.mode === 'ai' && p.id === 2)) {
-    p.x += (shuttle.x - p.x) * 0.18;
-    p.z += (shuttle.z - p.z) * 0.15;
+    p.vx += Math.max(-2.4, Math.min(2.4, (shuttle.x - p.x) * 1.6));
+    p.vz += Math.max(-2.4, Math.min(2.4, (shuttle.z - p.z) * 1.4));
   }
   const isPerfect = grade === 'perfect', isGreat = grade === 'great', isWeak = grade === 'weak', isBad = grade === 'bad';
   const distToNet = Math.abs(p.z);
@@ -4767,8 +4767,8 @@ function updatePlayerPhysics(p, dt, speedScale = 1.0) {
         // Subtle athletic lunge-step in solo mode (pure manual positioning in Friend 1:1 & Local 2P!)
         const dx = shuttle.x - p.x, dz = shuttle.z - p.z, dd = Math.hypot(dx, dz);
         if (dd > 0.20) {
-          p.x += (dx / dd) * Math.min(0.24, dd * 0.22) * dt * 6.5;
-          p.z += (dz / dd) * Math.min(0.24, dd * 0.22) * dt * 6.5;
+          p.vx += (dx / dd) * 1.4 * dt * 12;
+          p.vz += (dz / dd) * 1.4 * dt * 12;
         }
       }
     }
@@ -5706,7 +5706,7 @@ function cleanupP2P() {
   if (state.peer) { try { state.peer.destroy(); } catch (_) {} state.peer = null; }
   state.p2pRole = null; state.p2pRoomCode = ''; state.p2pPingMs = null;
   state.p2pRemoteName = ''; state.p2pRemoteTier = '';
-  state.p2pHostReady = false; state.p2pGuestReady = false;
+  state.p2pHostReady = false; state.p2pGuestReady = false; state._p2pCourtRevealed = false;
   state.p2pGuestProfileCache = null;
   clearP2PCountdown();
   updatePingUI(null);
@@ -6509,6 +6509,9 @@ function setupConn(conn) {
       }
       updateP2PReadyUI();
       updateHud();
+      if (msg.p1Ready && msg.p2Ready && !state._p2pCountingDown && (state.phase === 'readyWait' || state.phase === 'menu')) {
+        launchP2PCountdown();
+      }
       return;
     }
     if (msg.t === 'hi' && state.isRoomHost && conn._memberId) {
@@ -6612,6 +6615,7 @@ function setupConn(conn) {
         if (st) st.textContent = '연결 성공!';
         startMatch('p2p');
       }
+      try {
       if (typeof msg.fem === 'boolean' && remoteP.isFemale !== msg.fem) swapPlayerCharacter(remoteP, msg.fem);
       if (msg.rk && RACKETS[msg.rk]) applyRacketToPlayer(remoteP, msg.rk);
       applyGearSetToPlayer(remoteP, {
@@ -6631,6 +6635,7 @@ function setupConn(conn) {
       applyRacketToPlayer(myP, getActiveP2PRacketId());
       applyGearSetToPlayer(myP, getLocalGearSet(getActiveP2POutfitId()));
       applyHandednessToPlayer(myP, userProfile.handedness || 'right');
+      } catch (gearErr) { console.warn('P2P gear sync warn:', gearErr); }
       if (state.p2pRole === 'guest' && (msg.wp === 7 || msg.wp === 11 || msg.wp === 21)) {
         state.winPoints = msg.wp;
       }
@@ -6747,9 +6752,11 @@ function setupConn(conn) {
       }
       return;
     }
-    if (msg.t === 'go' && (state.p2pRole === 'guest' || state.p2pRole === 'client_p1' || state.p2pRole === 'spectator')) {
+    if (msg.t === 'go' && !state.isRoomHost) {
       state.p2pHostReady = true; state.p2pGuestReady = true;
-      launchP2PCountdown();
+      if (!state._p2pCountingDown && state.phase !== 'serve' && state.phase !== 'rally') {
+        launchP2PCountdown();
+      }
       return;
     }
     if (msg.t === 'over' && (state.p2pRole === 'guest' || state.p2pRole === 'client_p1' || state.p2pRole === 'spectator')) {
@@ -6848,9 +6855,10 @@ function setupConn(conn) {
           ? Math.max(PLAYER_MIN_Z, Math.min(PLAYER_MAX_Z, msg.pz))
           : Math.max(-PLAYER_MAX_Z, Math.min(-PLAYER_MIN_Z, msg.pz));
         const dHostP = Math.hypot(inPl.x - cpx, inPl.z - cpz);
-        if (dHostP > 0.08 && dHostP < 2.5) {
-          inPl.x += (cpx - inPl.x) * 0.45;
-          inPl.z += (cpz - inPl.z) * 0.45;
+        if (dHostP > 0.16) {
+          const stepMul = Math.min(0.22, 0.28 / dHostP);
+          inPl.x += (cpx - inPl.x) * stepMul;
+          inPl.z += (cpz - inPl.z) * stepMul;
         }
       }
       if (typeof msg.ge === 'number') inPl._p2pServeGaugeErr = Math.max(0, Math.min(1, msg.ge));
@@ -6925,7 +6933,8 @@ function setupConn(conn) {
       state._guestSnap = msg;
       // Snap immediately on phase change (serve reset) to avoid flying across court
       const phaseChanged = state.phase !== msg.ph;
-      if (msg.ph === 'serve' || msg.ph === 'rally') {
+      if ((phaseChanged || !state._p2pCourtRevealed) && (msg.ph === 'serve' || msg.ph === 'rally')) {
+        state._p2pCourtRevealed = true;
         state._p2pCountingDown = false;
         document.body.classList.remove('in-menu');
         document.getElementById('menuModal')?.classList.add('hidden');
@@ -6938,12 +6947,12 @@ function setupConn(conn) {
         if (p2.root) p2.root.visible = true;
         if (shuttleMesh) shuttleMesh.visible = true;
       }
-      if (phaseChanged) {
+      if (phaseChanged && msg.ph === 'serve') {
         p1.x = msg.p1[0]; p1.y = msg.p1[1]; p1.z = msg.p1[2];
         p2.x = msg.p2[0]; p2.y = msg.p2[1]; p2.z = msg.p2[2];
         shuttle.x = msg.sh[0]; shuttle.y = msg.sh[1]; shuttle.z = msg.sh[2];
-        p2.vy = 0;
-        if (msg.ph === 'serve') { p1.emote = null; p2.emote = null; state.shuttleTrail = []; }
+        p1.vy = 0; p2.vy = 0; p1.onGround = true; p2.onGround = true;
+        p1.emote = null; p2.emote = null; state.shuttleTrail = [];
       }
       const isC1Role = state.p2pRole === 'client_p1';
       const isG2Role = state.p2pRole === 'guest';
@@ -6960,14 +6969,13 @@ function setupConn(conn) {
         const targetShY = Math.max(0.06, msg.sh[1] + (msg.sh[4] || 0) * halfRttSt);
         const targetShZ = msg.sh[2] + (msg.sh[5] || 0) * halfRttSt;
         const shDrift = Math.hypot(shuttle.x - targetShX, shuttle.y - targetShY, shuttle.z - targetShZ);
-        if (phaseChanged || msg.ph !== 'rally' || hitterChanged || shDrift > 1.25) {
+        if (phaseChanged || msg.ph !== 'rally' || hitterChanged || shDrift > 1.60) {
           shuttle.x = targetShX; shuttle.y = targetShY; shuttle.z = targetShZ;
           shuttle.vx = msg.sh[3]; shuttle.vy = msg.sh[4]; shuttle.vz = msg.sh[5];
-        } else if (shDrift > 0.45) {
-          // Gentle single-shot 18% nudge on fresh packet arrival only (ZERO 60fps backward yanking!)
-          shuttle.x += (targetShX - shuttle.x) * 0.18;
-          shuttle.y += (targetShY - shuttle.y) * 0.18;
-          shuttle.z += (targetShZ - shuttle.z) * 0.18;
+        } else if (shDrift > 0.65) {
+          shuttle.x += (targetShX - shuttle.x) * 0.12;
+          shuttle.y += (targetShY - shuttle.y) * 0.12;
+          shuttle.z += (targetShZ - shuttle.z) * 0.12;
         }
         shuttle.lastHitter = msg.sh[6]; if (msg.sh[7]) shuttle.shotStyle = msg.sh[7];
         shuttle.isSmash = Boolean(msg.sm);
@@ -7032,7 +7040,8 @@ function sendP2PAction(extra = {}) {
   if (!isAction) {
     const dirUnchanged = (Math.abs(nx - _p2pLastInX) < 0.02 && Math.abs(ny - _p2pLastInY) < 0.02);
     if (dirUnchanged && (isStop || (nowMs - _p2pLastInAt) < 100)) return;
-    const waitMs = 16 - (nowMs - _p2pLastInAt);
+    const _hasUdpFast = Boolean(state.fastConn && state.fastConn.open);
+    const waitMs = (_hasUdpFast ? 22 : 45) - (nowMs - _p2pLastInAt);
     if (!isStop && waitMs > 0) {
       if (!_p2pFlushTimer) {
         _p2pFlushTimer = setTimeout(() => { _p2pFlushTimer = null; sendP2PAction(); }, waitMs + 1);
@@ -7195,10 +7204,11 @@ function bindTouchControls() {
       } else if (act === 'clear' || act === 'drop') {
         if (btn._holdTimer) { clearTimeout(btn._holdTimer); btn._holdTimer = null; }
         btn._holdArmed = false;
-        // 0ms Zero-Lag Fire/Buffer: if shuttle is ALREADY in reach OR close on your court side (<2.8m), act immediately on touchstart!
-        if (state.phase === 'rally' && canPlayerHitShuttle(p)) {
+        // 0ms Zero-Lag Fire/Buffer: whenever shuttle is coming to you within 4.5m or already on your side, fire/buffer IMMEDIATELY on touchstart!
+        if (state.phase === 'rally' && shuttle.lastHitter !== p.id) {
           const rNow = evaluateShuttleReach(p);
-          if (rNow.hittable || rNow.dist3D < 2.8) {
+          const onMySide = (p.id === 1 && shuttle.z > -0.8) || (p.id === 2 && shuttle.z < 0.8);
+          if (rNow.hittable || onMySide || rNow.dist3D < 4.5) {
             btn._holdActive = false;
             triggerHaptic(10);
             attemptHit(p, act, null);
@@ -7298,10 +7308,10 @@ function bindTouchControls() {
       const btns = rightPad.querySelectorAll('button[data-act]');
       for (let ti = 0; ti < e.changedTouches.length; ti++) {
         const t = e.changedTouches[ti];
-        let bestBtn = null, bestDist = 34; // 34px generous magnetic forgiveness margin
+        let bestBtn = null, bestDist = 26; // 26px shot-only magnetic forgiveness (NEVER steals Smash into Jump!)
         for (let bi = 0; bi < btns.length; bi++) {
           const b = btns[bi];
-          if (b.offsetParent === null) continue;
+          if (b.offsetParent === null || b.dataset.act === 'jump') continue;
           const r = b.getBoundingClientRect();
           const cx = r.left + r.width * 0.5, cy = r.top + r.height * 0.5;
           const edgeDist = Math.max(0, Math.hypot(t.clientX - cx, t.clientY - cy) - Math.max(r.width, r.height) * 0.5);
@@ -7331,8 +7341,8 @@ function bindTouchControls() {
         }
       }
     };
-    rightPad.addEventListener('touchend', releaseMag, { passive: true });
-    rightPad.addEventListener('touchcancel', releaseMag, { passive: true });
+    window.addEventListener('touchend', releaseMag, { passive: true });
+    window.addEventListener('touchcancel', releaseMag, { passive: true });
   }
 }
 
@@ -7482,7 +7492,7 @@ function updateHud() {
   }
   document.getElementById('p1StaminaBar').style.width = `${Math.round(p1.stamina)}%`;
   document.getElementById('p2StaminaBar').style.width = `${Math.round(p2.stamina)}%`;
-  if (typeof syncTitleNamecards === 'function') syncTitleNamecards();
+  if (state.phase !== 'rally' && typeof syncTitleNamecards === 'function') syncTitleNamecards();
   const diffKr = { easy: '쉬움', normal: '보통', hard: '어려움' }[state.aiDiff];
   const isP2pGuest = state.mode === 'p2p' && (state.p2pRole === 'guest' || state.p2pRole === 'client_p1');
   const myName = getDisplayNickname();
@@ -11039,7 +11049,7 @@ function handleResize() {
   if (w < 16 || h < 16) return;
   _lastResizeW = w; _lastResizeH = h;
   const dprCap = state.gfxQuality === 'eco' ? 1.1 : 2;
-  const _mobDprCap = isMobileViewport ? Math.min(dprCap, 1.25) : dprCap;
+  const _mobDprCap = isMobileViewport ? Math.min(dprCap, 1.15) : dprCap;
   const dpr = Math.min(window.devicePixelRatio || 1, _mobDprCap);
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h);
@@ -11108,9 +11118,9 @@ function animate(now) {
   lastTime = now;
   if (!_autoShadowDown && state.phase === 'rally' && renderer.shadowMap.enabled) {
     _fpsEmaMs = _fpsEmaMs * 0.94 + frameMs * 0.06;
-    if (_fpsEmaMs > 28) {
+    if (_fpsEmaMs > 20.5) {
       _lowFpsAccum += rawDt;
-      if (_lowFpsAccum > 2.2) {
+      if (_lowFpsAccum > 1.2) {
         _autoShadowDown = true;
         mainLight.castShadow = false;
         renderer.shadowMap.enabled = false;
@@ -11186,8 +11196,10 @@ function animate(now) {
         resetServePosition();
       }
     }
-    updateOfficialsAnimation(rawDt);
-    updateSpectatorCrowd(rawDt);
+    if ((state._bgAnimTick = ((state._bgAnimTick || 0) + 1) & 1) === 0) {
+      updateOfficialsAnimation(rawDt * 2);
+      updateSpectatorCrowd(rawDt * 2);
+    }
 
     const isSpectator = state.mode === 'p2p' && state.p2pRole === 'spectator';
     const isClientP1 = state.mode === 'p2p' && state.p2pRole === 'client_p1';
@@ -11261,7 +11273,7 @@ function animate(now) {
 
       if (isP2PAuthoritativeHost() && ((state.conn && state.conn.open) || (state.p1Conn && state.p1Conn.open) || (state.p2Conn && state.p2Conn.open))) {
         state.p2pSendTimer += rawDt;
-        if (state.p2pSendTimer >= 0.033) {
+        if (state.p2pSendTimer >= 0.040) {
           state.p2pSendTimer = 0;
           const r2 = (n) => Math.round((n || 0) * 100) / 100;
           const stCh = (state.fastConn && state.fastConn.open) ? state.fastConn : state.conn;
@@ -11337,9 +11349,9 @@ function animate(now) {
       if (snap) {
         const halfRtt = Math.min(0.055, (state.p2pPingMs || 28) * 0.0005);
         if (state.phase !== 'rally' || !isClientP1) {
-          p1.x = damp(p1.x + p1.vx * dt * 0.50, snap.p1[0] + (snap.p1[3] || 0) * halfRtt * 0.5, 24, dt);
+          p1.x = damp(p1.x + p1.vx * dt * 0.40, snap.p1[0] + (snap.p1[3] || 0) * halfRtt * 0.4, 16, dt);
           p1.y = damp(p1.y, snap.p1[1], 24, dt);
-          p1.z = damp(p1.z + p1.vz * dt * 0.50, snap.p1[2] + (snap.p1[4] || 0) * halfRtt * 0.5, 24, dt);
+          p1.z = damp(p1.z + p1.vz * dt * 0.40, snap.p1[2] + (snap.p1[4] || 0) * halfRtt * 0.4, 16, dt);
         }
         if (state.phase !== 'rally' || isSpectator || isClientP1) {
           p2.x = damp(p2.x, snap.p2[0], 22, dt);
