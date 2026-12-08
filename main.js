@@ -5719,6 +5719,7 @@ let _p2pCdTimers = [];
 function clearP2PCountdown() {
   _p2pCdTimers.forEach((id) => clearTimeout(id));
   _p2pCdTimers = [];
+  state._p2pCountingDown = false;
 }
 
 // ============================================================
@@ -6138,7 +6139,17 @@ function requestMoveSlot(action, specIdx = 0) {
 
 function launchP2PCountdown() {
   clearP2PCountdown();
+  state._p2pCountingDown = true;
+  document.body.classList.remove('in-menu');
+  document.getElementById('menuModal')?.classList.add('hidden');
   document.getElementById('p2pReadyModal')?.classList.add('hidden');
+  if (state.p2pRole === 'guest' || state.p2pRole === 'client_p1' || state.p2pRole === 'host') {
+    document.getElementById('spectatorHudBar')?.classList.add('hidden');
+    document.getElementById('touchControls')?.classList.remove('hidden');
+  }
+  if (p1.root) p1.root.visible = true;
+  if (p2.root) p2.root.visible = true;
+  if (shuttleMesh) shuttleMesh.visible = true;
   state.p1Score = 0; state.p2Score = 0;
   state.p1Sets = 0; state.p2Sets = 0;
   state.server = 1; state.rallyCount = 0; state.bestRally = 0;
@@ -6164,6 +6175,7 @@ function launchP2PCountdown() {
   }, 1300));
   _p2pCdTimers.push(setTimeout(() => {
     if (state.mode !== 'p2p' || state.phase !== 'readyWait') return;
+    state._p2pCountingDown = false;
     state.phase = 'serve';
     updateSpecRoomPill();
     state.serveClock = 8.0;
@@ -6467,7 +6479,7 @@ function setupConn(conn) {
       state.p2pHostReady = Boolean(msg.p1Ready);
       state.p2pGuestReady = Boolean(msg.p2Ready);
       if (Array.isArray(msg.specs)) syncSpectatorCrowd(msg.specs);
-      if (state.phase === 'menu' || state.phase === 'readyWait') {
+      if (!state._p2pCountingDown && (state.phase === 'menu' || state.phase === 'readyWait')) {
         state.mode = 'p2p';
         state.paused = false;
         state.phase = 'readyWait';
@@ -6682,13 +6694,17 @@ function setupConn(conn) {
         const mR = (state.lobbyMembers || []).find((m) => m.id === conn._memberId);
         if (mR && (mR.slot === 'p1' || mR.slot === 'p2')) {
           mR.ready = Boolean(msg.v);
-          applyHostLobbyLayoutAndSync();
           const mp1 = state.lobbyMembers.find((m) => m.slot === 'p1');
           const mp2 = state.lobbyMembers.find((m) => m.slot === 'p2');
           if (state.phase === 'readyWait' && mp1 && mp2 && mp1.ready && mp2.ready) {
-            getAllHostMemberConns().forEach((c) => safeP2PSend(c, { t: 'go' }));
-            launchP2PCountdown();
-            updateSpecRoomPill();
+            applyHostLobbyLayoutAndSync();
+            setTimeout(() => {
+              getAllHostMemberConns().forEach((c) => safeP2PSend(c, { t: 'go' }));
+              launchP2PCountdown();
+              updateSpecRoomPill();
+            }, 60);
+          } else {
+            applyHostLobbyLayoutAndSync();
           }
         }
         return;
@@ -6893,6 +6909,19 @@ function setupConn(conn) {
       state._guestSnap = msg;
       // Snap immediately on phase change (serve reset) to avoid flying across court
       const phaseChanged = state.phase !== msg.ph;
+      if (msg.ph === 'serve' || msg.ph === 'rally') {
+        state._p2pCountingDown = false;
+        document.body.classList.remove('in-menu');
+        document.getElementById('menuModal')?.classList.add('hidden');
+        document.getElementById('p2pReadyModal')?.classList.add('hidden');
+        if (state.p2pRole === 'guest' || state.p2pRole === 'client_p1') {
+          document.getElementById('spectatorHudBar')?.classList.add('hidden');
+          document.getElementById('touchControls')?.classList.remove('hidden');
+        }
+        if (p1.root) p1.root.visible = true;
+        if (p2.root) p2.root.visible = true;
+        if (shuttleMesh) shuttleMesh.visible = true;
+      }
       if (phaseChanged) {
         p1.x = msg.p1[0]; p1.y = msg.p1[1]; p1.z = msg.p1[2];
         p2.x = msg.p2[0]; p2.y = msg.p2[1]; p2.z = msg.p2[2];
@@ -8822,15 +8851,17 @@ function renderStorySheet() {
       <span class="text-[10px] font-black text-slate-300 shrink-0">✨ 스매시 이펙트</span>
       <div class="flex items-center gap-1">
         <button type="button" data-fx="default" class="fx-pick-btn px-2 py-1 rounded-lg text-[10px] font-black border ${curFx === 'default' ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-slate-800 text-slate-300 border-slate-700'}">기본</button>
-        <button type="button" data-fx="neon" ${totalStars >= 24 ? '' : 'disabled'} class="fx-pick-btn px-2 py-1 rounded-lg text-[10px] font-black border ${curFx === 'neon' ? 'bg-cyan-400 text-slate-950 border-cyan-300' : (totalStars >= 24 ? 'bg-slate-800 text-cyan-200 border-cyan-500/40' : 'bg-slate-900 text-slate-500 border-slate-800')}">⚡ 네온${totalStars >= 24 ? '' : '🔒'}</button>
-        <button type="button" data-fx="gold" ${totalStars >= 36 ? '' : 'disabled'} class="fx-pick-btn px-2 py-1 rounded-lg text-[10px] font-black border ${curFx === 'gold' ? 'bg-amber-300 text-slate-950 border-yellow-200' : (totalStars >= 36 ? 'bg-slate-800 text-amber-200 border-amber-500/40' : 'bg-slate-900 text-slate-500 border-slate-800')}">👑 골드${totalStars >= 36 ? '' : '🔒'}</button>
+        <button type="button" data-fx="neon" ${(totalStars >= 24 || (userProfile.ownedFx || []).includes('neon') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'neon')?.storyOnly) ? '' : 'disabled'} class="fx-pick-btn px-2 py-1 rounded-lg text-[10px] font-black border ${curFx === 'neon' ? 'bg-cyan-400 text-slate-950 border-cyan-300' : ((totalStars >= 24 || (userProfile.ownedFx || []).includes('neon') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'neon')?.storyOnly) ? 'bg-slate-800 text-cyan-200 border-cyan-500/40' : 'bg-slate-900 text-slate-500 border-slate-800')}">⚡ 네온${(totalStars >= 24 || (userProfile.ownedFx || []).includes('neon') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'neon')?.storyOnly) ? '' : '🔒'}</button>
+        <button type="button" data-fx="gold" ${(totalStars >= 36 || (userProfile.ownedFx || []).includes('gold') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'gold')?.storyOnly) ? '' : 'disabled'} class="fx-pick-btn px-2 py-1 rounded-lg text-[10px] font-black border ${curFx === 'gold' ? 'bg-amber-300 text-slate-950 border-yellow-200' : ((totalStars >= 36 || (userProfile.ownedFx || []).includes('gold') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'gold')?.storyOnly) ? 'bg-slate-800 text-amber-200 border-amber-500/40' : 'bg-slate-900 text-slate-500 border-slate-800')}">👑 골드${(totalStars >= 36 || (userProfile.ownedFx || []).includes('gold') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'gold')?.storyOnly) ? '' : '🔒'}</button>
       </div>
     </div>`;
   mileCard.querySelectorAll('.fx-pick-btn').forEach((b) => {
     b.onclick = () => {
       const pick = b.dataset.fx;
-      if (pick === 'neon' && totalStars < 24) return;
-      if (pick === 'gold' && totalStars < 36) return;
+      const neonOpen = totalStars >= 24 || (userProfile.ownedFx || []).includes('neon') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'neon')?.storyOnly;
+      const goldOpen = totalStars >= 36 || (userProfile.ownedFx || []).includes('gold') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'gold')?.storyOnly;
+      if (pick === 'neon' && !neonOpen) return;
+      if (pick === 'gold' && !goldOpen) return;
       userProfile.fxSkin = pick;
       saveProfile();
       renderStorySheet();
