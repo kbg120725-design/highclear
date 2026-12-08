@@ -1179,10 +1179,15 @@ function update3DRibbonTrail() {
 
   // Apply hitter's equipped FX skin color directly onto the flying shuttlecock ribbon trail (Solo + P2P synced, Zero-P2W!)
   if (!state.fxPreviewActive && shuttle.hitGrade !== 'bad' && shuttle.lastHitter) {
-    const localId = (state.mode === 'p2p' && state.p2pRole === 'guest') ? 2 : 1;
-    const hitterFxId = (shuttle.lastHitter === localId)
-      ? (userProfile.fxSkin || 'default')
-      : (state.mode === 'p2p' ? (state.p2pPeerFxSkin || 'default') : 'default');
+    let hitterFxId = 'default';
+    if (state.mode === 'p2p' && (state.p2pRole === 'spectator' || state.p2pRole === 'spec_host')) {
+      hitterFxId = shuttle.lastHitter === 1 ? (state.p2pP1FxSkin || 'default') : (state.p2pP2FxSkin || 'default');
+    } else {
+      const localId = (state.mode === 'p2p' && state.p2pRole === 'guest') ? 2 : 1;
+      hitterFxId = (shuttle.lastHitter === localId)
+        ? (userProfile.fxSkin || 'default')
+        : (state.mode === 'p2p' ? (state.p2pPeerFxSkin || 'default') : 'default');
+    }
     if (hitterFxId && hitterFxId !== 'default') {
       const fxItem = (window._hcFxMap || (window._hcFxMap = Object.fromEntries((SHOP_ITEMS.fx || []).map((f) => [f.id, f]))))[hitterFxId];
       if (fxItem && fxItem.c1) {
@@ -5738,19 +5743,24 @@ function applyHostLobbyLayoutAndSync() {
   const hostSlot = hostM ? hostM.slot : 'lobby';
 
   state.p1Conn = null; state.p2Conn = null; state.conn = null;
+  state.p1FastConn = null; state.p2FastConn = null; state.fastConn = null;
   state.specConns = [];
 
   if (hostSlot === 'p1') {
     state.p2pRole = 'host';
     state.conn = (mP2 && mP2._conn && mP2._conn.open) ? mP2._conn : null;
+    state.fastConn = (mP2 && mP2._fastConn && mP2._fastConn.open) ? mP2._fastConn : null;
     if (state.conn) state.conn._playerSlot = 2;
+    if (state.fastConn) state.fastConn._playerSlot = 2;
     state.p2pRemoteName = mP2 ? mP2.name : '';
     document.getElementById('spectatorHudBar')?.classList.add('hidden');
     document.getElementById('touchControls')?.classList.remove('hidden');
   } else if (hostSlot === 'p2') {
     state.p2pRole = 'host';
     state.conn = (mP1 && mP1._conn && mP1._conn.open) ? mP1._conn : null;
+    state.fastConn = (mP1 && mP1._fastConn && mP1._fastConn.open) ? mP1._fastConn : null;
     if (state.conn) state.conn._playerSlot = 2;
+    if (state.fastConn) state.fastConn._playerSlot = 2;
     state.p2pRemoteName = mP1 ? mP1.name : '';
     document.getElementById('spectatorHudBar')?.classList.add('hidden');
     document.getElementById('touchControls')?.classList.remove('hidden');
@@ -5758,8 +5768,12 @@ function applyHostLobbyLayoutAndSync() {
     state.p2pRole = 'spec_host';
     state.p1Conn = (mP1 && mP1._conn && mP1._conn.open) ? mP1._conn : null;
     state.p2Conn = (mP2 && mP2._conn && mP2._conn.open) ? mP2._conn : null;
+    state.p1FastConn = (mP1 && mP1._fastConn && mP1._fastConn.open) ? mP1._fastConn : null;
+    state.p2FastConn = (mP2 && mP2._fastConn && mP2._fastConn.open) ? mP2._fastConn : null;
     if (state.p1Conn) state.p1Conn._playerSlot = 1;
     if (state.p2Conn) state.p2Conn._playerSlot = 2;
+    if (state.p1FastConn) state.p1FastConn._playerSlot = 1;
+    if (state.p2FastConn) state.p2FastConn._playerSlot = 2;
     state.specP1Name = mP1 ? mP1.name : '빈 자리';
     state.specP2Name = mP2 ? mP2.name : '빈 자리';
     document.getElementById('touchControls')?.classList.add('hidden');
@@ -5815,6 +5829,8 @@ function applyHostLobbyLayoutAndSync() {
     safeP2PSend(m._conn, lobbyPkt);
   });
 
+  if (mP1) state.p2pP1FxSkin = (mP1.id === 'host' ? userProfile.fxSkin : (mP1.profile && mP1.profile.fx)) || 'default';
+  if (mP2) state.p2pP2FxSkin = (mP2.id === 'host' ? userProfile.fxSkin : (mP2.profile && mP2.profile.fx)) || 'default';
   if (mP1 && mP2) {
     const p1Prof = mP1.id === 'host' ? buildLocalP2PProfilePayload() : mP1.profile;
     const p2Prof = mP2.id === 'host' ? buildLocalP2PProfilePayload() : mP2.profile;
@@ -6253,12 +6269,19 @@ function initP2P(role, code, retryCount = 0) {
         });
         return;
       }
-      // Accept secondary UDP-style unreliable 'fast' channel from active player(s)!
+      // Accept secondary UDP-style unreliable 'fast' channel for EVERY lobby member (ZERO TCP Head-of-Line Blocking!)
       if (conn.label === 'fast') {
-        if (state.p2pRole === 'spec_host') {
-          if (state.p1Conn && state.p1Conn.peer === conn.peer) { state.p1FastConn = conn; conn._playerSlot = 1; setupConn(conn); }
-          else if (state.p2Conn && state.p2Conn.peer === conn.peer) { state.p2FastConn = conn; conn._playerSlot = 2; setupConn(conn); }
-          else { try { conn.close(); } catch (_) {} }
+        const lm = (state.lobbyMembers || []).find((m) => m._conn && m._conn.peer === conn.peer);
+        if (lm) {
+          lm._fastConn = conn;
+          conn._memberId = lm.id;
+          conn._playerSlot = lm.slot === 'p1' ? 1 : (lm.slot === 'p2' ? 2 : 0);
+          setupConn(conn);
+          if (state.p2pRole === 'host' && state.conn && state.conn.peer === conn.peer) state.fastConn = conn;
+          else if (state.p2pRole === 'spec_host') {
+            if (state.p1Conn && state.p1Conn.peer === conn.peer) state.p1FastConn = conn;
+            else if (state.p2Conn && state.p2Conn.peer === conn.peer) state.p2FastConn = conn;
+          }
           return;
         }
         if (state.conn && state.conn.peer === conn.peer) {
@@ -6585,8 +6608,8 @@ function setupConn(conn) {
       const applySpecPlayer = (targetP, pData, fallbackName) => {
         if (!pData) return;
         const nm = String(pData.n || fallbackName).trim().slice(0, 10);
-        if (targetP.id === 1) { state.specP1Name = nm; state.specP1Title = String(pData.tl || 'rookie'); }
-        else { state.specP2Name = nm; state.specP2Title = String(pData.tl || 'rookie'); }
+        if (targetP.id === 1) { state.specP1Name = nm; state.specP1Title = String(pData.tl || 'rookie'); state.p2pP1FxSkin = String(pData.fx || 'default'); }
+        else { state.specP2Name = nm; state.specP2Title = String(pData.tl || 'rookie'); state.p2pP2FxSkin = String(pData.fx || 'default'); }
         if (typeof pData.fem === 'boolean' && targetP.isFemale !== pData.fem) swapPlayerCharacter(targetP, pData.fem);
         if (pData.rk && RACKETS[pData.rk]) applyRacketToPlayer(targetP, pData.rk);
         applyGearSetToPlayer(targetP, {
@@ -6861,12 +6884,15 @@ function setupConn(conn) {
         p2.vy = 0;
         if (msg.ph === 'serve') { p1.emote = null; p2.emote = null; state.shuttleTrail = []; }
       }
-      p1.vx = msg.p1[3]; p1.vz = msg.p1[4]; p1.stamina = msg.p1[5]; p1.onGround = msg.p1[1] <= 0.02;
-      p2.stamina = msg.p2[5];
-      if (msg.ph !== 'rally') { p2.vx = msg.p2[3]; p2.vz = msg.p2[4]; p2.onGround = msg.p2[1] <= 0.02; }
-      const holdLocalHit = (state._guestLocalHitHold || 0) > 0 && msg.ph === 'rally' && msg.sh[6] !== 2;
+      const isC1Role = state.p2pRole === 'client_p1';
+      const isG2Role = state.p2pRole === 'guest';
+      p1.stamina = msg.p1[5]; p2.stamina = msg.p2[5];
+      if (!isC1Role || msg.ph !== 'rally') { p1.vx = msg.p1[3]; p1.vz = msg.p1[4]; p1.onGround = msg.p1[1] <= 0.02; }
+      if (!isG2Role || msg.ph !== 'rally') { p2.vx = msg.p2[3]; p2.vz = msg.p2[4]; p2.onGround = msg.p2[1] <= 0.02; }
+      const myHitId = isC1Role ? 1 : 2;
+      const holdLocalHit = (state._guestLocalHitHold || 0) > 0 && msg.ph === 'rally' && msg.sh[6] !== myHitId;
       if (!holdLocalHit) {
-        if (msg.sh[6] === 2) state._guestLocalHitHold = 0;
+        if (msg.sh[6] === myHitId) state._guestLocalHitHold = 0;
         const hitterChanged = (shuttle.lastHitter !== msg.sh[6]);
         const halfRttSt = Math.min(0.05, (state.p2pPingMs || 28) * 0.0005);
         const targetShX = msg.sh[0] + (msg.sh[3] || 0) * halfRttSt;
@@ -6945,7 +6971,7 @@ function sendP2PAction(extra = {}) {
   if (!isAction) {
     const dirUnchanged = (Math.abs(nx - _p2pLastInX) < 0.02 && Math.abs(ny - _p2pLastInY) < 0.02);
     if (dirUnchanged && (isStop || (nowMs - _p2pLastInAt) < 100)) return;
-    const waitMs = 25 - (nowMs - _p2pLastInAt);
+    const waitMs = 16 - (nowMs - _p2pLastInAt);
     if (!isStop && waitMs > 0) {
       if (!_p2pFlushTimer) {
         _p2pFlushTimer = setTimeout(() => { _p2pFlushTimer = null; sendP2PAction(); }, waitMs + 1);
@@ -11170,7 +11196,7 @@ function animate(now) {
 
       if (isP2PAuthoritativeHost() && ((state.conn && state.conn.open) || (state.p1Conn && state.p1Conn.open) || (state.p2Conn && state.p2Conn.open))) {
         state.p2pSendTimer += rawDt;
-        if (state.p2pSendTimer >= 0.040) {
+        if (state.p2pSendTimer >= 0.033) {
           state.p2pSendTimer = 0;
           const r2 = (n) => Math.round((n || 0) * 100) / 100;
           const stCh = (state.fastConn && state.fastConn.open) ? state.fastConn : state.conn;

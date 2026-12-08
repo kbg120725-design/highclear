@@ -198,8 +198,8 @@ export const SHOP_ITEMS = {
     { id: 'flame',   brand: 'EFFECT',    name: '🔥 파이어 스매시 이펙트',     price: 900, c1: '#f97316', c2: '#ef4444', desc: '강렬한 주황·레드 불꽃 궤적 & 스파크' },
     { id: 'ice',     brand: 'EFFECT',    name: '❄️ 프로스트 아이스 이펙트',   price: 950, c1: '#7dd3fc', c2: '#e0f2fe', desc: '시원한 빙결 크리스탈 궤적 & 스파크' },
     { id: 'emerald', brand: 'EFFECT',    name: '🍃 에메랄드 질풍 이펙트',     price: 1000, c1: '#34d399', c2: '#a7f3d0', desc: '청량한 에메랄드 바람 스파크' },
-    { id: 'neon',    brand: 'STORY 24★', name: '⚡ 사이버 네온 레전드 (24★)', price: 0,   storyOnly: true, c1: '#22d3ee', c2: '#c084fc', desc: '스토리 24★ 한정 · 1.5배 타격 + ⚡ 득점 시 네온 빛기둥 피니시!' },
-    { id: 'gold',    brand: 'STORY 36★', name: '👑 황금 불꽃 레전드 (36★)',   price: 0,   storyOnly: true, c1: '#fde047', c2: '#f59e0b', desc: '스토리 36★ 올클리어 한정 · 1.8배 타격 + 👑 득점 시 황금 빛기둥·왕관 피니시!' },
+    { id: 'neon',    brand: 'TEST 1P',   name: '⚡ 사이버 네온 레전드 (테스트 1P)', price: 1,   storyOnly: false, c1: '#22d3ee', c2: '#c084fc', desc: '테스트용 1P 임시 개방 · 1.5배 타격 + ⚡ 득점 시 네온 빛기둥 피니시!' },
+    { id: 'gold',    brand: 'TEST 1P',   name: '👑 황금 불꽃 레전드 (테스트 1P)',   price: 1,   storyOnly: false, c1: '#fde047', c2: '#f59e0b', desc: '테스트용 1P 임시 개방 · 1.8배 타격 + 👑 득점 시 황금 빛기둥·왕관 피니시!' },
   ],
 };
 
