@@ -1,0 +1,11850 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { BadmintonAudio } from './audio.js';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js';
+
+// ============================================================
+// 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
+// ============================================================
+const audio = new BadmintonAudio();
+
+// ============================================================
+// 2. COMFORTABLE, EYE-FRIENDLY CINEMATIC LIGHTING + SUBTLE BLOOM
+// ============================================================
+const COURT_HALF_Z = 6.7;
+const COURT_HALF_X = 2.59;
+const PLAYER_MAX_X = 3.25;
+const PLAYER_MIN_Z = 0.62;
+const PLAYER_MAX_Z = 6.95;
+const NET_H = 1.55;
+const GRAVITY = 10.6;
+
+const glWrap = document.getElementById('glWrap');
+const fxCanvas = document.getElementById('fxCanvas');
+const fxCtx = fxCanvas.getContext('2d');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const isMobileViewport = window.innerWidth < 768 || ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+const initDpr = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.25 : 2);
+renderer.setPixelRatio(initDpr);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = isMobileViewport ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+glWrap.appendChild(renderer.domElement);
+renderer.domElement.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  state.paused = true;
+  try { showCallout('⚠️ WebGL 컨텍스트 손실 (모바일 메모리 부족)', 'bg-rose-950/95 border-rose-400 text-rose-200'); } catch (_) {}
+}, false);
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  state.paused = false;
+  handleResize();
+}, false);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1120); // Clean dark BWF indoor arena backdrop!
+scene.fog = null; // Crystal-clear zero-haze daylight!
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+const _envRoom = new RoomEnvironment();
+scene.environment = pmrem.fromScene(_envRoom, 0.04).texture;
+_envRoom.dispose();
+pmrem.dispose();
+
+const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 100);
+camera.position.set(0, 8.6, 15.6);
+camera.lookAt(0, 0.65, 0.25);
+
+// Desktop-only 4x MSAA + Bloom composer (skipped on mobile/foldables to save ~45MB VRAM & avoid GPU stalls!)
+let composer = null, bloomPass = null;
+if (!isMobileViewport) {
+  const msaaRT = new THREE.WebGLRenderTarget(
+    Math.max(1, Math.floor(window.innerWidth * initDpr)),
+    Math.max(1, Math.floor(window.innerHeight * initDpr)),
+    { samples: 4, type: THREE.HalfFloatType }
+  );
+  composer = new EffectComposer(renderer, msaaRT);
+  composer.setPixelRatio(initDpr);
+  composer.addPass(new RenderPass(scene, camera));
+  bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.08, 0.32, 0.98);
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+}
+
+// Bright Sunny Daylight + Warm Pastel Bounce Lighting (Badminton Clash 3D / Brawl Stars style!)
+scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.92));
+
+const mainLight = new THREE.DirectionalLight(0xfffbeb, 1.55);
+mainLight.position.set(9.5, 15.0, 5.5); // Crisp diagonal sunlight casting soft shadows across court!
+mainLight.castShadow = true;
+const _shadowRes = isMobileViewport ? 1024 : 2048;
+mainLight.shadow.mapSize.width = _shadowRes;
+mainLight.shadow.mapSize.height = _shadowRes;
+mainLight.shadow.camera.near = 2; mainLight.shadow.camera.far = 34;
+mainLight.shadow.camera.left = -8; mainLight.shadow.camera.right = 8;
+mainLight.shadow.camera.top = 9.5; mainLight.shadow.camera.bottom = -9.5;
+mainLight.shadow.bias = -0.0004;
+scene.add(mainLight);
+
+const rimCyan = new THREE.DirectionalLight(0x38bdf8, 0.42);
+rimCyan.position.set(-7, 5.2, -8);
+scene.add(rimCyan);
+
+const rimWarm = new THREE.DirectionalLight(0xfda4af, 0.35);
+rimWarm.position.set(7, 4.8, 8);
+scene.add(rimWarm);
+
+const impactLight = new THREE.PointLight(0xfef08a, 0, 7.0, 2);
+scene.add(impactLight);
+
+// ============================================================
+// 3. PBR BROADCAST STADIUM (MUTED GLARE, RICH EMERALD COURT)
+// ============================================================
+function makeCourtTextures() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 2048;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, c.height);
+  grad.addColorStop(0, '#0f6b63');
+  grad.addColorStop(0.5, '#12857a');
+  grad.addColorStop(1, '#0e665e');
+  g.fillStyle = grad; g.fillRect(0, 0, c.width, c.height);
+
+  const mx = (0.65 / 7.4) * c.width, my = (0.80 / 15.0) * c.height;
+  const cw = c.width - mx * 2, ch = c.height - my * 2;
+  const singlesInset = (0.46 / 6.10) * cw;
+  const netY = c.height / 2;
+  const shortOff = (1.98 / 6.7) * (ch / 2);
+  const backOff = (0.76 / 6.7) * (ch / 2);
+
+  g.fillStyle = 'rgba(255,255,255,0.032)';
+  g.fillRect(mx + singlesInset, my, cw - singlesInset * 2, ch);
+
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 13;
+  g.strokeRect(mx, my, cw, ch);
+  g.beginPath();
+  g.moveTo(mx + singlesInset, my); g.lineTo(mx + singlesInset, my + ch);
+  g.moveTo(mx + cw - singlesInset, my); g.lineTo(mx + cw - singlesInset, my + ch);
+  g.moveTo(mx, netY - shortOff); g.lineTo(mx + cw, netY - shortOff);
+  g.moveTo(mx, netY + shortOff); g.lineTo(mx + cw, netY + shortOff);
+  g.moveTo(mx, my + backOff); g.lineTo(mx + cw, my + backOff);
+  g.moveTo(mx, my + ch - backOff); g.lineTo(mx + cw, my + ch - backOff);
+  g.moveTo(c.width / 2, my); g.lineTo(c.width / 2, netY - shortOff);
+  g.moveTo(c.width / 2, netY + shortOff); g.lineTo(c.width / 2, my + ch);
+  g.stroke();
+
+  // Clean spotless court surface (no center decals)
+
+  const rc = document.createElement('canvas'); rc.width = 512; rc.height = 512;
+  const rg = rc.getContext('2d'); rg.fillStyle = '#aaaaaa'; rg.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 5000; i++) {
+    const v = 135 + Math.floor(Math.random() * 50);
+    rg.fillStyle = `rgb(${v},${v},${v})`; rg.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+  }
+
+  const mapTex = new THREE.CanvasTexture(c); mapTex.anisotropy = 8; mapTex.colorSpace = THREE.SRGBColorSpace;
+  const roughTex = new THREE.CanvasTexture(rc); roughTex.wrapS = roughTex.wrapT = THREE.RepeatWrapping; roughTex.repeat.set(8, 16);
+  return { mapTex, roughTex };
+}
+
+// ★ 코트 LED 전광판 기본 문구 (광고 · 스폰서 · 대회명 커스텀 가능!)
+const ARENA_BOARD_DEFAULT_TEXT = 'HIGH CLEAR   •   KOREA OPEN 2026   •   PRO SINGLES';
+let aBoardCanvas = null;
+let aBoardTexRef = null;
+
+function drawABoardCanvas(text, accentHex = '#f59e0b') {
+  if (!aBoardCanvas) {
+    aBoardCanvas = document.createElement('canvas');
+    aBoardCanvas.width = 2048;
+    aBoardCanvas.height = 160;
+  }
+  const c = aBoardCanvas;
+  const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, c.width, 0);
+  gr.addColorStop(0, '#090f20');
+  gr.addColorStop(0.5, '#172554');
+  gr.addColorStop(1, '#090f20');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, c.width, c.height);
+  // Top & bottom glowing LED trim bars
+  g.fillStyle = accentHex;
+  g.fillRect(0, 0, c.width, 10);
+  g.fillRect(0, c.height - 10, c.width, 10);
+  // Subtle stadium LED pixel scanlines
+  g.fillStyle = 'rgba(255,255,255,0.035)';
+  for (let y = 16; y < c.height - 14; y += 8) g.fillRect(0, y, c.width, 2);
+  const label = (text && String(text).trim()) ? String(text).trim() : ARENA_BOARD_DEFAULT_TEXT;
+  g.fillStyle = '#f8fafc';
+  g.font = '900 50px "Noto Sans KR", Inter, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(label, c.width / 2, c.height / 2 + 2, c.width - 120);
+  if (aBoardTexRef) aBoardTexRef.needsUpdate = true;
+}
+
+function makeABoardTexture() {
+  drawABoardCanvas(ARENA_BOARD_DEFAULT_TEXT, '#f59e0b');
+  const tex = new THREE.CanvasTexture(aBoardCanvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  aBoardTexRef = tex;
+  return tex;
+}
+
+function updateArenaBoardBanner(customText, accentHex) {
+  const savedAd = (typeof userProfile !== 'undefined' && userProfile.boardBannerText) ? userProfile.boardBannerText.trim() : '';
+  let finalText = customText || savedAd || ARENA_BOARD_DEFAULT_TEXT;
+  if (customText && savedAd) finalText = `${customText}   •   ${savedAd}`;
+  drawABoardCanvas(finalText, accentHex || '#f59e0b');
+}
+window.setArenaBoardText = (txt, accent) => { drawABoardCanvas(txt, accent || '#f59e0b'); };
+
+function makeNetTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const g = c.getContext('2d'); g.clearRect(0, 0, 256, 256);
+  g.strokeStyle = 'rgba(15, 23, 42, 0.88)'; g.lineWidth = 4;
+  for (let i = 0; i <= 256; i += 16) {
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke();
+    g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(6, 1.3); return tex;
+}
+
+const outerFloor = new THREE.Mesh(
+  new THREE.PlaneGeometry(54, 64),
+  new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.76, metalness: 0.04, envMapIntensity: 0.22 })
+);
+outerFloor.rotation.x = -Math.PI / 2; outerFloor.position.y = -0.01; outerFloor.receiveShadow = true;
+scene.add(outerFloor);
+
+const courtTex = makeCourtTextures();
+const courtMat = new THREE.Mesh(
+  new THREE.PlaneGeometry(7.4, 15.0),
+  new THREE.MeshStandardMaterial({
+    map: courtTex.mapTex, roughnessMap: courtTex.roughTex, bumpMap: courtTex.roughTex,
+    bumpScale: 0.005, roughness: 0.48, metalness: 0.04, envMapIntensity: 0.44,
+  })
+);
+courtMat.rotation.x = -Math.PI / 2; courtMat.receiveShadow = true;
+scene.add(courtMat);
+
+function applyCourtTheme(themeId = 'green') {
+  if (themeId === 'blue') {
+    courtMat.material.color.setHex(0x8fd6ff);
+    outerFloor.material.color.setHex(0x0f1c36);
+    scene.background.setHex(0x071326);
+  } else if (themeId === 'gold') {
+    courtMat.material.color.setHex(0xfde68a);
+    outerFloor.material.color.setHex(0x23111c);
+    scene.background.setHex(0x130810);
+  } else {
+    courtMat.material.color.setHex(0xffffff);
+    outerFloor.material.color.setHex(0x1e293b);
+    scene.background.setHex(0x0b1120);
+  }
+}
+
+
+
+const aBoardTex = makeABoardTexture();
+const aBoardMat = new THREE.MeshStandardMaterial({
+  map: aBoardTex, emissiveMap: aBoardTex, emissive: 0xffffff, emissiveIntensity: 0.16, roughness: 0.55, envMapIntensity: 0.2,
+});
+// Spacious International-Scale BWF A-Boards (generous run-off zone around court!)
+const farBoard = new THREE.Mesh(new THREE.BoxGeometry(18.6, 0.96, 0.14), aBoardMat);
+farBoard.position.set(0, 0.44, -11.0); farBoard.rotation.x = -0.48; scene.add(farBoard);
+const nearBoard = new THREE.Mesh(new THREE.BoxGeometry(18.6, 0.96, 0.14), aBoardMat);
+nearBoard.position.set(0, 0.44, 11.0); nearBoard.rotation.x = 0.48; scene.add(nearBoard);
+[-7.4, 7.4].forEach((xSide) => {
+  const sb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.96, 22.0), aBoardMat);
+  sb.position.set(xSide, 0.44, 0);
+  sb.rotation.z = xSide < 0 ? 0.50 : -0.50;
+  scene.add(sb);
+});
+
+// Grand 4-Sided Pastel Amphitheater Stands!
+const standMatA = new THREE.MeshStandardMaterial({ color: 0x26354d, roughness: 0.80, envMapIntensity: 0.22 });
+const standMatB = new THREE.MeshStandardMaterial({ color: 0x1d293e, roughness: 0.84, envMapIntensity: 0.22 });
+for (let tier = 0; tier < 4; tier++) {
+  const mat = tier % 2 === 0 ? standMatA : standMatB;
+  const standY = 0.55 + tier * 0.65, standZ = -13.6 - tier * 1.25;
+  const standFar = new THREE.Mesh(new THREE.BoxGeometry(32, 0.60, 1.3), mat);
+  standFar.position.set(0, standY, standZ); standFar.receiveShadow = true; scene.add(standFar);
+  const standNear = standFar.clone(); standNear.position.z = -standZ; scene.add(standNear);
+  // Left & Right Side Stands wrapping the wider arena!
+  const standX = 8.9 + tier * 1.25;
+  const standR = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.60, 26), mat);
+  standR.position.set(standX, standY, 0); standR.receiveShadow = true; scene.add(standR);
+  const standL = standR.clone(); standL.position.x = -standX; scene.add(standL);
+}
+
+// Clean, Non-Distracting BWF Indoor Arena Acoustic Wall (Zero cartoon trees/buildings -> pure shuttlecock focus!)
+function makeSunnyBackdropTexture() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+  const g = c.getContext('2d');
+  const wall = g.createLinearGradient(0, 0, 0, 512);
+  wall.addColorStop(0, '#0b1120');
+  wall.addColorStop(0.6, '#131d33');
+  wall.addColorStop(1, '#1a2640');
+  g.fillStyle = wall; g.fillRect(0, 0, 1024, 512);
+  // Subtle matte architectural acoustic panel lines
+  g.strokeStyle = 'rgba(148, 163, 184, 0.08)'; g.lineWidth = 2;
+  for (let x = 64; x < 1024; x += 64) {
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 512); g.stroke();
+  }
+  // Subtle horizontal stadium concourse accent strip
+  g.fillStyle = 'rgba(245, 158, 11, 0.14)';
+  g.fillRect(0, 396, 1024, 4);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
+}
+
+const sunnyTex = makeSunnyBackdropTexture();
+const backdropMat = new THREE.MeshBasicMaterial({ map: sunnyTex, fog: false });
+const backdropFar = new THREE.Mesh(new THREE.PlaneGeometry(34, 14.0), backdropMat);
+backdropFar.position.set(0, 9.0, -19.6);
+scene.add(backdropFar);
+// Symmetrical +Z backdrop so P2P Friend (2P) sees the exact same sunlit stadium behind 1P!
+const backdropNear = new THREE.Mesh(new THREE.PlaneGeometry(34, 14.0), backdropMat);
+backdropNear.position.set(0, 9.0, 19.6);
+backdropNear.rotation.y = Math.PI;
+scene.add(backdropNear);
+
+// Symmetrical Grand Pastel Stadium Arch Pillars on BOTH ends (-Z and +Z)
+const pillarMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.72 });
+[-17.8, 17.8].forEach((az) => {
+  [-12.6, 12.6].forEach((px) => {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(3.2, 14.0, 2.0), pillarMat);
+    pil.position.set(px, 7.0, az); scene.add(pil);
+  });
+  const arch = new THREE.Mesh(new THREE.BoxGeometry(29, 1.8, 2.0), pillarMat);
+  arch.position.set(0, 13.6, az); scene.add(arch);
+});
+
+// Clean unobstructed daylight (no volumetric light cones/beams)
+
+// Net Assembly
+const netGroup = new THREE.Group();
+const postMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.32 });
+[-3.12, 3.12].forEach((xPos) => {
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, NET_H, 14), postMat);
+  post.position.set(xPos, NET_H / 2, 0); post.castShadow = true; netGroup.add(post);
+});
+const netMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(6.24, 0.76, 12, 4),
+  new THREE.MeshStandardMaterial({ map: makeNetTexture(), transparent: true, opacity: 0.84, side: THREE.DoubleSide, roughness: 0.78 })
+);
+netMesh.position.set(0, NET_H - 0.38, 0); netGroup.add(netMesh);
+const netTapeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x000000, emissiveIntensity: 0, roughness: 0.35 });
+const netTape = new THREE.Mesh(new THREE.BoxGeometry(6.26, 0.075, 0.042), netTapeMat);
+netTape.position.set(0, NET_H - 0.02, 0); netTape.castShadow = true; netGroup.add(netTape);
+scene.add(netGroup);
+
+// Cute 3D Court Props: Shuttlecock Basket & Player Benches beside net posts!
+const benchMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 });
+const tubeMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.45 });
+[4.35].forEach((bx) => {
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.42, 1.85), benchMat);
+  bench.position.set(bx, 0.21, 0); bench.receiveShadow = true; scene.add(bench);
+  // BWF Tournament Court-Side Player Towel Boxes & Water Bottles!
+  const boxMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 });
+  const towelMat1 = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.92 });
+  const towelMat2 = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.92 });
+  [-1.55, 1.55].forEach((tz, ti) => {
+    const tBox = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.42), boxMat);
+    tBox.position.set(bx, 0.16, tz); scene.add(tBox);
+    const towel = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.30), ti === 0 ? towelMat2 : towelMat1);
+    towel.position.set(bx, 0.34, tz); scene.add(towel);
+  });
+  // Umpire High-Chair Digital Scoring Tablet (facing umpire on -X side)
+  const tablet = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.30), new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x38bdf8, emissiveIntensity: 0.25, roughness: 0.3 }));
+  tablet.position.set(-4.78, 2.08, 0); tablet.rotation.z = -0.35; scene.add(tablet);
+  const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.48, 14), tubeMat);
+  basket.position.set(bx - 0.15, 0.24, 1.25); scene.add(basket);
+});
+// ============================================================
+// 3B. SEATED 3D UMPIRE (HIGH CHAIR) & LINE JUDGES (BWF SIGNALS!)
+//     - Line Judges: IN = right arm points down at line; OUT = both arms horizontal!
+//     - Umpire: High chair beside net post, tracks shuttle, signals score & TV review!
+// ============================================================
+// 3-Step Cel/Toon Ramp Texture (shared by athletes & officials for unified pro stylized visuals!)
+const toonRamp = (() => {
+  const data = new Uint8Array([155, 155, 155, 255, 220, 220, 220, 255, 255, 255, 255, 255]);
+  const t = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
+  t.minFilter = THREE.NearestFilter; t.magFilter = THREE.NearestFilter; t.needsUpdate = true;
+  return t;
+})();
+
+function makeOfficialFaceTexture(hasGlasses = false) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#f2c5a2'; g.fillRect(0, 0, 256, 256);
+  // Warm cheeks
+  g.fillStyle = 'rgba(225, 115, 120, 0.14)';
+  g.beginPath(); g.ellipse(84, 146, 20, 12, 0, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(172, 146, 20, 12, 0, 0, Math.PI * 2); g.fill();
+  // Crisp stylized eyes & brows
+  [96, 160].forEach((ex) => {
+    g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(ex, 124, 12, 8, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#0f172a'; g.beginPath(); g.arc(ex, 124, 5.5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(ex - 2, 121, 2, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#1e293b'; g.lineWidth = 4.5; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(ex - 13, 108); g.quadraticCurveTo(ex, 103, ex + 13, 108); g.stroke();
+    if (hasGlasses) {
+      g.strokeStyle = '#0f172a'; g.lineWidth = 3.5;
+      g.strokeRect(ex - 16, 114, 32, 20);
+    }
+  });
+  if (hasGlasses) {
+    g.strokeStyle = '#0f172a'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(112, 124); g.lineTo(144, 124); g.stroke();
+  }
+  // Subtle nose & focused mouth
+  g.strokeStyle = 'rgba(138, 82, 54, 0.45)'; g.lineWidth = 2.5;
+  g.beginPath(); g.moveTo(128, 128); g.lineTo(126, 148); g.lineTo(132, 150); g.stroke();
+  g.strokeStyle = '#7c2d12'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(114, 170); g.quadraticCurveTo(128, 174, 142, 170); g.stroke();
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
+}
+
+let _officialIdx = 0;
+function createSeatedOfficial(isUmpire, x, z, lookAtX, lookAtZ) {
+  const idx = _officialIdx++;
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.lookAt(lookAtX, 0, lookAtZ);
+
+  const hairColors = [0x1e293b, 0x3f2314, 0x111827, 0x475569, 0x291a10, 0x1e293b, 0x3b2416];
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.32 });
+  const seatMat  = new THREE.MeshToonMaterial({ color: isUmpire ? 0x0f172a : 0x1e293b, gradientMap: toonRamp });
+  const suitMat  = new THREE.MeshToonMaterial({ color: isUmpire ? 0x0f172a : 0x1d4ed8, gradientMap: toonRamp });
+  const pantsMat = new THREE.MeshToonMaterial({ color: 0x1e293b, gradientMap: toonRamp });
+  const shirtMat = new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: toonRamp });
+  const tieMat   = new THREE.MeshToonMaterial({ color: isUmpire ? 0xdc2626 : 0xfacc15, gradientMap: toonRamp });
+  const skinMat  = new THREE.MeshToonMaterial({ color: 0xf2c5a2, gradientMap: toonRamp });
+  const hairMat  = new THREE.MeshToonMaterial({ color: hairColors[idx % hairColors.length], gradientMap: toonRamp });
+  const shoeMat  = new THREE.MeshToonMaterial({ color: 0x0f172a, gradientMap: toonRamp });
+
+  const seatY = isUmpire ? 1.72 : 0.48;
+
+  // Modern BWF High-Chair / Folding Court Chair
+  if (isUmpire) {
+    [-0.27, 0.27].forEach((lx) => {
+      [-0.25, 0.25].forEach((lz) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.024, seatY, 10), frameMat);
+        leg.position.set(lx, seatY / 2, lz); group.add(leg);
+      });
+      // Sleek armrests
+      const armR = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.04, 0.44), seatMat);
+      armR.position.set(lx, seatY + 0.24, 0.02); group.add(armR);
+    });
+    for (let r = 0.36; r < seatY; r += 0.36) {
+      const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.54, 8), frameMat);
+      rung.rotation.z = Math.PI / 2; rung.position.set(0, r, 0.25); group.add(rung);
+    }
+    // Footrest bar
+    const footBar = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.035, 0.14), frameMat);
+    footBar.position.set(0, seatY - 0.44, 0.34); group.add(footBar);
+  } else {
+    [-0.21, 0.21].forEach((lx) => {
+      [-0.19, 0.19].forEach((lz) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, seatY, 8), frameMat);
+        leg.position.set(lx, seatY / 2, lz); group.add(leg);
+      });
+    });
+  }
+
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.07, 0.46), seatMat);
+  seat.position.y = seatY; group.add(seat);
+  const backRest = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.46, 0.055), seatMat);
+  backRest.position.set(0, seatY + 0.25, -0.21); backRest.rotation.x = -0.08; group.add(backRest);
+
+  const body = new THREE.Group();
+  body.position.set(0, seatY + 0.05, 0.02);
+  group.add(body);
+
+  // Seated anatomical legs + dress/court shoes!
+  [-0.105, 0.105].forEach((lx) => {
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.26, 8, 14), pantsMat);
+    thigh.rotation.x = Math.PI / 2; thigh.position.set(lx, 0.06, 0.18); body.add(thigh);
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 8), pantsMat);
+    knee.position.set(lx, 0.05, 0.33); body.add(knee);
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.30, 8, 14), pantsMat);
+    shin.position.set(lx, -0.14, 0.34); body.add(shin);
+    const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.11, 6, 12), shoeMat);
+    shoe.rotation.x = Math.PI / 2; shoe.scale.set(1.05, 1.0, 0.72);
+    shoe.position.set(lx, -0.34, 0.39); body.add(shoe);
+  });
+
+  // Sculpted Lathe Torso (BWF Umpire Blazer + Tie / Line Judge Polo + Lanyard!)
+  const torsoPts = [
+    new THREE.Vector2(0.145, 0.0), new THREE.Vector2(0.150, 0.14),
+    new THREE.Vector2(0.188, 0.32), new THREE.Vector2(0.175, 0.43), new THREE.Vector2(0.070, 0.48)
+  ];
+  const torso = new THREE.Mesh(new THREE.LatheGeometry(torsoPts, 20), suitMat);
+  torso.scale.set(1.04, 1.0, 0.76); torso.position.set(0, 0.04, -0.02); body.add(torso);
+
+  // Crisp White Shirt Collar + Umpire Crimson Tie / Line Judge Tournament ID Badge!
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.018, 8, 18), shirtMat);
+  collar.rotation.x = Math.PI / 2; collar.position.set(0, 0.50, -0.01); body.add(collar);
+  if (isUmpire) {
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.24, 0.016), tieMat);
+    tie.position.set(0, 0.36, 0.125); body.add(tie);
+  } else {
+    // Official Tournament Accreditation Lanyard & Badge
+    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.095, 0.012), shirtMat);
+    badge.position.set(0.02, 0.29, 0.142); body.add(badge);
+    const badgeTop = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.024, 0.014), tieMat);
+    badgeTop.position.set(0.02, 0.328, 0.143); body.add(badgeTop);
+  }
+
+  // Neck & Expressive Stylized Official Head (matching our stylized athletes!)
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.058, 0.09, 14), skinMat);
+  neck.position.set(0, 0.54, -0.02); body.add(neck);
+
+  const head = new THREE.Group();
+  head.position.set(0, 0.68, -0.015);
+  body.add(head);
+  const faceMat = new THREE.MeshToonMaterial({ map: makeOfficialFaceTexture(isUmpire || idx % 3 === 1), gradientMap: toonRamp });
+  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.148, 22, 18), faceMat);
+  headMesh.scale.set(0.95, 1.05, 0.96); headMesh.rotation.y = -Math.PI / 2; head.add(headMesh);
+  [-0.142, 0.142].forEach((ex) => {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), skinMat);
+    ear.scale.set(0.55, 1.1, 0.85); ear.position.set(ex, -0.01, -0.01); head.add(ear);
+  });
+  // Sculpted hair cap + tidy back hair + parted bangs
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.158, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.60), hairMat);
+  hair.scale.set(0.98, 1.04, 1.02); hair.position.set(0, 0.020, -0.016); hair.rotation.x = -0.22; head.add(hair);
+  const backH = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 12), hairMat);
+  backH.scale.set(1.0, 0.95, 0.72); backH.position.set(0, -0.015, -0.072); head.add(backH);
+
+  // Articulated Sleeved Arms with Cuffs & Hands for crisp BWF IN/OUT hand signals!
+  function makeJudgeArm(side) {
+    const sh = new THREE.Group();
+    sh.position.set(side * 0.21, 0.45, -0.02);
+    body.add(sh);
+    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.11, 8, 12), suitMat);
+    sleeve.position.y = -0.06; sh.add(sleeve);
+    const armMat = isUmpire ? suitMat : skinMat; // Umpire wears long blazer; Line Judges wear short-sleeve polo!
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.038, 0.26, 8, 12), armMat);
+    arm.position.y = -0.24; sh.add(arm);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), skinMat);
+    hand.position.y = -0.41; sh.add(hand);
+    return sh;
+  }
+  const rArm = makeJudgeArm(-1);
+  const lArm = makeJudgeArm(1);
+
+  scene.add(group);
+  return { group, head, rArm, lArm, isUmpire, signal: 'idle', signalTimer: 0 };
+}
+
+// ============================================================
+// VIP STAND SEATED SPECTATOR CHARACTERS (Tournament Broadcast Mode!)
+// ============================================================
+const spectatorMeshes = [];
+let _specCheerTimer = 0;
+
+function clearSpectatorMeshes() {
+  while (spectatorMeshes.length) {
+    const sp = spectatorMeshes.pop();
+    if (sp && sp.group) {
+      scene.remove(sp.group);
+      sp.group.traverse((obj) => {
+        if (obj.geometry) { try { obj.geometry.dispose(); } catch (_) {} }
+        if (obj.material) {
+          if (Array.isArray(obj.material)) obj.material.forEach((m) => { try { m.dispose(); } catch (_) {} });
+          else { try { obj.material.dispose(); } catch (_) {} }
+        }
+      });
+    }
+    if (sp && sp.nameTex) { try { sp.nameTex.dispose(); } catch (_) {} }
+  }
+}
+
+function makeSpectatorTagSprite(nameText) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  g.beginPath();
+  g.roundRect(8, 8, 240, 48, 18);
+  g.fill();
+  g.lineWidth = 3;
+  g.strokeStyle = '#e879f9';
+  g.stroke();
+  g.font = '900 24px "Noto Sans KR", sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#fef08a';
+  g.fillText(`📺 ${String(nameText || '관전자').slice(0, 8)}`, 128, 33);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(1.45, 0.36, 1);
+  return { sprite, tex };
+}
+
+function createSeatedSpectator(info, slotIdx) {
+  // VIP Front-Row seats on the Far Amphitheater Stand (clearly visible behind the court!)
+  const slotXs = [0, -1.75, 1.75, -3.50, 3.50];
+  const wx = slotXs[slotIdx % slotXs.length];
+  const wz = -13.15;
+  const seatBaseY = 0.85;
+
+  const group = new THREE.Group();
+  group.position.set(wx, seatBaseY, wz);
+  // Face +Z toward the center of the court!
+  group.rotation.y = 0;
+
+  const outfitItem = (SHOP_ITEMS.outfits || []).find((o) => o.id === info.out);
+  const shirtHex = (outfitItem && outfitItem.top) ? outfitItem.top : ['#e879f9', '#38bdf8', '#facc15', '#34d399'][slotIdx % 4];
+  const pantsHex = (outfitItem && outfitItem.bot) ? outfitItem.bot : '#1e293b';
+  const hairItem = (SHOP_ITEMS.hairs || []).find((h) => h.id === info.hr);
+  const hairHex = (hairItem && hairItem.color) ? hairItem.color : (info.fem ? '#3b2417' : '#1e293b');
+
+  const shirtMat = new THREE.MeshToonMaterial({ color: shirtHex, gradientMap: toonRamp });
+  const pantsMat = new THREE.MeshToonMaterial({ color: pantsHex, gradientMap: toonRamp });
+  const skinMat = new THREE.MeshToonMaterial({ color: 0xffd5b8, gradientMap: toonRamp });
+  const hairMat = new THREE.MeshToonMaterial({ color: hairHex, gradientMap: toonRamp });
+  const chairMat = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.45 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+
+  // VIP Stadium Bucket Seat
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.08, 0.48), chairMat);
+  group.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.48, 0.07), chairMat);
+  back.position.set(0, 0.25, -0.22);
+  group.add(back);
+
+  const body = new THREE.Group();
+  body.position.set(0, 0.06, 0.02);
+  group.add(body);
+
+  // Seated legs
+  [-0.105, 0.105].forEach((lx) => {
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.24, 6, 10), pantsMat);
+    thigh.rotation.x = Math.PI / 2; thigh.position.set(lx, 0.06, 0.17); body.add(thigh);
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.28, 6, 10), skinMat);
+    shin.position.set(lx, -0.14, 0.33); body.add(shin);
+    const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.10, 6, 10), shoeMat);
+    shoe.rotation.x = Math.PI / 2; shoe.position.set(lx, -0.32, 0.38); body.add(shoe);
+  });
+
+  // Torso
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.155, 0.26, 8, 14), shirtMat);
+  torso.scale.set(1.04, 1.0, 0.78); torso.position.set(0, 0.28, -0.02); body.add(torso);
+
+  // Head + Hair
+  const head = new THREE.Group();
+  head.position.set(0, 0.66, -0.01);
+  body.add(head);
+  const faceMat = new THREE.MeshToonMaterial({ map: makeOfficialFaceTexture(false), gradientMap: toonRamp });
+  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 14), faceMat);
+  headMesh.rotation.y = -Math.PI / 2;
+  head.add(headMesh);
+  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+  hairCap.position.set(0, 0.02, -0.015); hairCap.rotation.x = -0.22; head.add(hairCap);
+  if (info.fem) {
+    const pony = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.18, 6, 10), hairMat);
+    pony.position.set(0, -0.04, -0.17); pony.rotation.x = 0.45; head.add(pony);
+  }
+
+  // Cheering Arms (left & right)
+  const makeSpecArm = (side) => {
+    const sh = new THREE.Group();
+    sh.position.set(side * 0.21, 0.44, -0.02);
+    body.add(sh);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.040, 0.26, 6, 10), skinMat);
+    arm.position.y = -0.18; sh.add(arm);
+    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.10, 6, 10), shirtMat);
+    sleeve.position.y = -0.05; sh.add(sleeve);
+    return sh;
+  };
+  const lArm = makeSpecArm(1);
+  const rArm = makeSpecArm(-1);
+
+  // Floating Name Tag above head
+  const { sprite: tagSprite, tex: nameTex } = makeSpectatorTagSprite(info.n || '관전자');
+  tagSprite.position.set(0, 1.15, 0);
+  body.add(tagSprite);
+
+  scene.add(group);
+  return { group, body, head, lArm, rArm, nameTex, phase: slotIdx * 1.15 };
+}
+
+let _lastSpecCrowdSig = '';
+function syncSpectatorCrowd(list) {
+  const nextList = Array.isArray(list) ? list.slice(0, 4) : [];
+  state.spectators = nextList;
+  const sig = nextList.map((s) => `${s.n}|${s.out}|${s.hr}|${s.fem ? 1 : 0}`).join(';');
+  if (sig !== _lastSpecCrowdSig) {
+    _lastSpecCrowdSig = sig;
+    clearSpectatorMeshes();
+    nextList.forEach((spInfo, i) => {
+      spectatorMeshes.push(createSeatedSpectator(spInfo, i));
+    });
+  }
+  const cntEl = document.getElementById('specCountPill');
+  if (cntEl) cntEl.textContent = `👁️ ${Math.max(1, state.spectators.length)}명`;
+  if (state.phase === 'readyWait') updateP2PReadyUI();
+}
+
+function triggerSpectatorCheer() {
+  _specCheerTimer = 1.85;
+}
+
+function updateSpectatorCrowd(dt) {
+  if (!spectatorMeshes.length) return;
+  if (_specCheerTimer > 0) _specCheerTimer = Math.max(0, _specCheerTimer - dt);
+  const nowSec = performance.now() * 0.001;
+  const lookYaw = Math.max(-0.55, Math.min(0.55, (shuttle.x || 0) * 0.16));
+  for (let i = 0; i < spectatorMeshes.length; i++) {
+    const sp = spectatorMeshes[i];
+    sp.head.rotation.y = damp(sp.head.rotation.y, lookYaw, 8, dt);
+    if (_specCheerTimer > 0) {
+      const wave = Math.sin(nowSec * 14 + sp.phase);
+      sp.body.position.y = 0.06 + Math.abs(wave) * 0.12;
+      sp.lArm.rotation.z = -2.65 + wave * 0.35;
+      sp.rArm.rotation.z = 2.65 - wave * 0.35;
+      sp.lArm.rotation.x = -0.35;
+      sp.rArm.rotation.x = -0.35;
+    } else {
+      const idle = Math.sin(nowSec * 2.4 + sp.phase);
+      sp.body.position.y = damp(sp.body.position.y, 0.06 + idle * 0.012, 10, dt);
+      sp.lArm.rotation.z = damp(sp.lArm.rotation.z, -0.18, 10, dt);
+      sp.rArm.rotation.z = damp(sp.rArm.rotation.z, 0.18, 10, dt);
+      sp.lArm.rotation.x = damp(sp.lArm.rotation.x, -0.42, 10, dt);
+      sp.rArm.rotation.x = damp(sp.rArm.rotation.x, -0.42, 10, dt);
+    }
+  }
+}
+
+const umpire = createSeatedOfficial(true, -4.75, 0, 0, 0);
+const lineJudges = [
+  // Back-line judges positioned cleanly BEHIND the far LED scoreboard (z = -11.0) so the banner is unobstructed!
+  createSeatedOfficial(false, -2.55, -12.35, -2.55, -6.7),
+  createSeatedOfficial(false,  2.55, -12.35,  2.55, -6.7),
+  createSeatedOfficial(false, -5.55, -4.8, -2.59, -4.8),
+  createSeatedOfficial(false,  5.55, -4.8,  2.59, -4.8),
+  createSeatedOfficial(false, -5.55,  4.8, -2.59,  4.8),
+  createSeatedOfficial(false,  5.55,  4.8,  2.59,  4.8),
+];
+
+function triggerOfficialSignals(isOut, winnerId) {
+  const sig = isOut ? 'out' : 'in';
+  lineJudges.forEach((lj) => { lj.signal = sig; lj.signalTimer = 2.4; });
+  umpire.signal = winnerId === 1 ? 'pointP1' : 'pointP2';
+  umpire.signalTimer = 2.4;
+}
+
+function updateOfficialsAnimation(dt) {
+  const all = [umpire, ...lineJudges];
+  all.forEach((of) => {
+    if (of.signalTimer > 0) {
+      of.signalTimer = Math.max(0, of.signalTimer - dt);
+      if (of.signalTimer <= 0) of.signal = 'idle';
+    }
+    let rX = -0.55, rZ = 0.08, lX = -0.55, lZ = -0.08;
+    if (of.signal === 'out') {
+      rX = 0; rZ = -1.52; lX = 0; lZ = 1.52;
+    } else if (of.signal === 'in') {
+      rX = -0.95; rZ = -0.15; lX = -0.45; lZ = -0.10;
+    } else if (of.signal === 'pointP1') {
+      rX = -1.65; rZ = -0.35;
+    } else if (of.signal === 'pointP2') {
+      lX = -1.65; lZ = 0.35;
+    } else if (of.signal === 'review') {
+      rX = -1.35; rZ = 0.25; lX = -1.35; lZ = -0.25;
+    }
+    of.rArm.rotation.x = damp(of.rArm.rotation.x, rX, 11, dt);
+    of.rArm.rotation.z = damp(of.rArm.rotation.z, rZ, 11, dt);
+    of.lArm.rotation.x = damp(of.lArm.rotation.x, lX, 11, dt);
+    of.lArm.rotation.z = damp(of.lArm.rotation.z, lZ, 11, dt);
+    if (of.isUmpire) {
+      const targetYaw = Math.max(-0.85, Math.min(0.85, -shuttle.z * 0.11));
+      of.head.rotation.y = damp(of.head.rotation.y, targetYaw, 6, dt);
+    }
+  });
+}
+
+
+const shuttleShadow = new THREE.Mesh(
+  new THREE.CircleGeometry(0.24, 24),
+  new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.48 })
+);
+shuttleShadow.rotation.x = -Math.PI / 2; shuttleShadow.position.y = 0.015; scene.add(shuttleShadow);
+
+
+const landingRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.26, 0.36, 32),
+  new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+);
+landingRing.rotation.x = -Math.PI / 2; landingRing.position.y = 0.02; landingRing.visible = false;
+scene.add(landingRing);
+
+// 3D Studio Showroom Spotlight Turntable Podium Ring (visible ONLY in Shop & Equipment Locker!)
+const showroomPodium = new THREE.Group();
+const podOuter = new THREE.Mesh(
+  new THREE.RingGeometry(0.68, 0.78, 48),
+  new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
+);
+podOuter.rotation.x = -Math.PI / 2; podOuter.position.y = 0.024;
+const podInner = new THREE.Mesh(
+  new THREE.CircleGeometry(0.68, 48),
+  new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.45, side: THREE.DoubleSide })
+);
+podInner.rotation.x = -Math.PI / 2; podInner.position.y = 0.021;
+const podGold = new THREE.Mesh(
+  new THREE.RingGeometry(0.54, 0.58, 48),
+  new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+);
+podGold.rotation.x = -Math.PI / 2; podGold.position.y = 0.026;
+showroomPodium.add(podInner, podOuter, podGold);
+showroomPodium.visible = false;
+scene.add(showroomPodium);
+
+// Court Smash Impact Scorch Marks (glowing starburst ring on Taraflex floor when a smash lands!)
+const courtScorchMarks = [];
+function spawnCourtScorch(wx, wz, isChanceKill = false) {
+  const geo = new THREE.RingGeometry(0.08, isChanceKill ? 0.56 : 0.38, 24);
+  const mat = new THREE.MeshBasicMaterial({
+    color: isChanceKill ? 0xfde047 : 0xfb7185,
+    transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false,
+  });
+  const m = new THREE.Mesh(geo, mat);
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(wx, 0.022, wz);
+  scene.add(m);
+  courtScorchMarks.push({ mesh: m, life: 3.2, maxLife: 3.2 });
+  if (courtScorchMarks.length > 6) {
+    const old = courtScorchMarks.shift();
+    scene.remove(old.mesh); old.mesh.geometry.dispose(); old.mesh.material.dispose();
+  }
+}
+
+// PUBG-Style Mythic Score Light Pillar (EXCLUSIVE to Story 24★ Neon & 36★ Gold FX!)
+const storyScorePillars = [];
+function playStoryScoreChime(fxType) {
+  try {
+    if (!audio || audio.muted || !audio.ctx) return;
+    const ctx = audio.ctx;
+    const now = ctx.currentTime;
+    const notes = fxType === 'gold'
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.5] // Royal Golden Fanfare Arpeggio
+      : [440.0, 554.37, 659.25, 880.0, 1174.66]; // Cyber Neon Energy Surge
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = fxType === 'gold' ? 'triangle' : 'sawtooth';
+      const t0 = now + idx * 0.055;
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.015, t0 + 0.34);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(fxType === 'gold' ? 0.11 : 0.075, t0 + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.42);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.45);
+    });
+  } catch (e) {}
+}
+
+function disposeStoryPillar(p) {
+  scene.remove(p.group);
+  p.group.traverse((obj) => {
+    if (obj.geometry) obj.geometry.dispose();
+    if (obj.material) {
+      if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+      else obj.material.dispose();
+    }
+  });
+}
+
+function spawnStoryScorePillar(wx, wz, fxType) {
+  if (fxType !== 'neon' && fxType !== 'gold') return;
+  const isGold = fxType === 'gold';
+  const cx = Math.max(-3.1, Math.min(3.1, Number.isFinite(wx) ? wx : 0));
+  const cz = Math.max(-6.7, Math.min(6.7, Number.isFinite(wz) ? wz : 0));
+
+  const grp = new THREE.Group();
+  grp.position.set(cx, 0.02, cz);
+
+  const coreColor = isGold ? 0xfef9c3 : 0x67e8f9;
+  const auraColor = isGold ? 0xf59e0b : 0xc084fc;
+  const ringColor = isGold ? 0xfde047 : 0x22d3ee;
+
+  // 1) Towering inner core light beam (rises straight into stadium ceiling!)
+  const coreH = isGold ? 10.5 : 9.2;
+  const coreGeo = new THREE.CylinderGeometry(isGold ? 0.24 : 0.19, isGold ? 0.38 : 0.30, coreH, 20, 1, true);
+  coreGeo.translate(0, coreH * 0.5, 0);
+  const coreMat = new THREE.MeshBasicMaterial({
+    color: coreColor, transparent: true, opacity: 0.92,
+    side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const coreBeam = new THREE.Mesh(coreGeo, coreMat);
+  grp.add(coreBeam);
+
+  // 2) Wide outer radiant aura pillar
+  const auraGeo = new THREE.CylinderGeometry(isGold ? 0.62 : 0.48, isGold ? 0.92 : 0.72, coreH * 0.95, 20, 1, true);
+  auraGeo.translate(0, coreH * 0.475, 0);
+  const auraMat = new THREE.MeshBasicMaterial({
+    color: auraColor, transparent: true, opacity: 0.52,
+    side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const auraBeam = new THREE.Mesh(auraGeo, auraMat);
+  grp.add(auraBeam);
+
+  // 3) Dual expanding ground shockwave rings
+  const ring1Mat = new THREE.MeshBasicMaterial({
+    color: ringColor, transparent: true, opacity: 0.95,
+    side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const ring1 = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.52, 32), ring1Mat);
+  ring1.rotation.x = -Math.PI / 2;
+  ring1.position.y = 0.03;
+  grp.add(ring1);
+
+  const ring2Mat = new THREE.MeshBasicMaterial({
+    color: auraColor, transparent: true, opacity: 0.85,
+    side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const ring2 = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.34, 32), ring2Mat);
+  ring2.rotation.x = -Math.PI / 2;
+  ring2.position.y = 0.035;
+  grp.add(ring2);
+
+  // 4) Ascending spiral 3D diamond/ember shards
+  const shards = [];
+  const shardCount = isGold ? 18 : 14;
+  const shardGeo = new THREE.OctahedronGeometry(isGold ? 0.095 : 0.082, 0);
+  for (let i = 0; i < shardCount; i++) {
+    const sMat = new THREE.MeshBasicMaterial({
+      color: (i % 2 === 0) ? coreColor : auraColor,
+      transparent: true, opacity: 0.95,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const sm = new THREE.Mesh(shardGeo, sMat);
+    const angle = (i / shardCount) * Math.PI * 2;
+    const rad = 0.35 + (i % 3) * 0.24;
+    sm.position.set(Math.cos(angle) * rad, 0.12 + (i % 4) * 0.25, Math.sin(angle) * rad);
+    grp.add(sm);
+    shards.push({
+      mesh: sm, mat: sMat, baseAngle: angle, rad,
+      speedY: (isGold ? 2.6 : 2.3) + (i % 4) * 0.55,
+      spinSpeed: (i % 2 === 0 ? 1 : -1) * (3.2 + (i % 3) * 1.1),
+    });
+  }
+
+  // 5) Signature Prestige Finisher Crest:
+  //    - 36★ Gold: Rotating 3D Golden Halo + Starburst Crown rising up the beam!
+  //    - 24★ Neon: 3 jagged Cyber Lightning Arcs crackling around the beam!
+  let crownGrp = null;
+  const bolts = [];
+  if (isGold) {
+    crownGrp = new THREE.Group();
+    crownGrp.position.y = 1.05;
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0xfde047, transparent: true, opacity: 0.95,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.045, 10, 32), haloMat);
+    halo.rotation.x = Math.PI / 2;
+    crownGrp.add(halo);
+    for (let k = 0; k < 6; k++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.36, 4), haloMat);
+      const a = (k / 6) * Math.PI * 2;
+      spike.position.set(Math.cos(a) * 0.68, 0.20, Math.sin(a) * 0.68);
+      crownGrp.add(spike);
+    }
+    grp.add(crownGrp);
+  } else {
+    for (let b = 0; b < 3; b++) {
+      const pts = [];
+      const baseAng = (b / 3) * Math.PI * 2;
+      for (let s = 0; s <= 8; s++) {
+        const h = (s / 8) * 6.4;
+        const jitterA = baseAng + (s % 2 === 0 ? 0.22 : -0.22);
+        const r = 0.42 + (s % 3) * 0.14;
+        pts.push(new THREE.Vector3(Math.cos(jitterA) * r, h, Math.sin(jitterA) * r));
+      }
+      const bGeo = new THREE.BufferGeometry().setFromPoints(pts);
+      const bMat = new THREE.LineBasicMaterial({
+        color: b === 0 ? 0x67e8f9 : 0xe879f9,
+        transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending,
+      });
+      const line = new THREE.Line(bGeo, bMat);
+      grp.add(line);
+      bolts.push({ line, mat: bMat });
+    }
+  }
+
+  scene.add(grp);
+  storyScorePillars.push({
+    group: grp, coreBeam, coreMat, auraBeam, auraMat,
+    ring1, ring1Mat, ring2, ring2Mat, shards, crownGrp, bolts,
+    isGold, life: isGold ? 2.15 : 1.85, maxLife: isGold ? 2.15 : 1.85,
+  });
+  if (storyScorePillars.length > 2) {
+    disposeStoryPillar(storyScorePillars.shift());
+  }
+  spawnHitFX(cx, 0.85, cz, isGold ? '#fde047' : '#22d3ee', 'perfect', true);
+  playStoryScoreChime(fxType);
+  triggerHaptic(isGold ? [25, 22, 45] : [18, 20, 32]);
+}
+
+// 3D Pro Shuttlecock Feeding Machine (Visible in 'practice' Academy Mode!)
+function createShuttleMachine3D() {
+  const grp = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.45 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.25 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6, metalness: 0.5 });
+  const tubeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.38, roughness: 0.2 });
+
+  // Tripod stand legs
+  for (let i = 0; i < 3; i++) {
+    const ang = (i / 3) * Math.PI * 2 + Math.PI / 6;
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.022, 1.02, 10), darkMat);
+    leg.position.set(Math.cos(ang) * 0.24, 0.46, Math.sin(ang) * 0.24);
+    leg.rotation.z = Math.cos(ang) * 0.42;
+    leg.rotation.x = -Math.sin(ang) * 0.42;
+    leg.castShadow = true; grp.add(leg);
+  }
+  // Center column
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.92, 12), darkMat);
+  pole.position.y = 0.72; grp.add(pole);
+
+  // Swiveling launcher head
+  const head = new THREE.Group();
+  head.position.set(0, 1.18, 0);
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.46), bodyMat);
+  box.castShadow = true; head.add(box);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.06, 0.48), accentMat);
+  stripe.position.y = 0.06; head.add(stripe);
+
+  // Launch barrel (points toward +Z = 1P court)
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.075, 0.36, 16), darkMat);
+  barrel.rotation.x = Math.PI / 2 - 0.32;
+  barrel.position.set(0, 0.04, 0.28);
+  head.add(barrel);
+
+  // LED status light (amber = charging, green = fired!)
+  const ledMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), ledMat);
+  led.position.set(0, 0.19, 0.18);
+  head.add(led);
+
+  // Translucent vertical shuttlecock magazine tube with stacked white shuttles!
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.066, 0.72, 16, 1, true), tubeMat);
+  tube.position.set(0, 0.50, -0.06);
+  head.add(tube);
+  const shStackMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+  for (let s = 0; s < 5; s++) {
+    const mini = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.11, 10), shStackMat);
+    mini.position.set(0, 0.22 + s * 0.125, -0.06);
+    head.add(mini);
+  }
+
+  grp.add(head);
+  grp.position.set(0, 0, -3.85);
+  grp.visible = false;
+  scene.add(grp);
+  return { group: grp, head, barrel, ledMat, recoil: 0, targetYaw: 0, targetPitch: Math.PI / 2 - 0.32, nextFeed: null };
+}
+const shuttleMachine = createShuttleMachine3D();
+
+// Glowing Footwork Drill Target Pad (Lesson 1)
+const footworkPad = new THREE.Mesh(
+  new THREE.RingGeometry(0.32, 0.52, 32),
+  new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+);
+footworkPad.rotation.x = -Math.PI / 2;
+footworkPad.position.set(-1.55, 0.025, 3.4);
+footworkPad.visible = false;
+scene.add(footworkPad);
+
+// 3D Far-Court Shot Course Target Zone (Left / Center / Right aim drill!)
+const shotTargetZone = new THREE.Mesh(
+  new THREE.RingGeometry(0.45, 0.72, 32),
+  new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.82, side: THREE.DoubleSide })
+);
+shotTargetZone.rotation.x = -Math.PI / 2;
+shotTargetZone.position.set(0, 0.026, -5.2);
+shotTargetZone.visible = false;
+scene.add(shotTargetZone);
+
+// 3D Home Position Center Recovery Ring (1P Singles Base: center just behind short service line!)
+const homePosPad = new THREE.Mesh(
+  new THREE.RingGeometry(0.30, 0.42, 28),
+  new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.48, side: THREE.DoubleSide })
+);
+homePosPad.rotation.x = -Math.PI / 2;
+homePosPad.position.set(0, 0.020, 3.35);
+homePosPad.visible = false;
+scene.add(homePosPad);
+
+// Real-time shuttlecock floor shadow directly below (x, z) for instant 3D height/depth reading!
+const shuttleFloorShadow = new THREE.Mesh(
+  new THREE.CircleGeometry(0.22, 20),
+  new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.36, depthWrite: false })
+);
+shuttleFloorShadow.rotation.x = -Math.PI / 2;
+shuttleFloorShadow.position.y = 0.014;
+scene.add(shuttleFloorShadow);
+
+// Visual BWF Singles Service Box Guide (visible during serve: 1.98m short line to 6.70m back boundary line!)
+const serveBoxMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(COURT_HALF_X, COURT_HALF_Z - 1.98),
+  new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.16, depthWrite: false })
+);
+serveBoxMesh.rotation.x = -Math.PI / 2;
+serveBoxMesh.position.y = 0.016;
+serveBoxMesh.visible = false;
+scene.add(serveBoxMesh);
+
+// Subtle Glowing Serve Target Reticle inside the Diagonal Service Box (controlled by Left Joystick L/C/R!)
+const serveTargetDot = new THREE.Mesh(
+  new THREE.RingGeometry(0.16, 0.24, 24),
+  new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+);
+serveTargetDot.rotation.x = -Math.PI / 2;
+serveTargetDot.position.y = 0.022;
+serveTargetDot.visible = false;
+scene.add(serveTargetDot);
+
+// --- 3D VOLUMETRIC RIBBON TRAIL ("볼줄기") ---
+const TRAIL_MAX = 34;
+const trailPositions = new Float32Array(TRAIL_MAX * 2 * 3);
+const trailColors = new Float32Array(TRAIL_MAX * 2 * 3);
+const trailIndices = [];
+for (let i = 0; i < TRAIL_MAX - 1; i++) {
+  const a = i * 2, b = i * 2 + 1, c = (i + 1) * 2, d = (i + 1) * 2 + 1;
+  trailIndices.push(a, b, c, b, d, c);
+}
+const trailGeo = new THREE.BufferGeometry();
+trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+trailGeo.setAttribute('color', new THREE.BufferAttribute(trailColors, 3));
+trailGeo.setIndex(trailIndices);
+const trailMat = new THREE.MeshBasicMaterial({
+  vertexColors: true, transparent: true, opacity: 0.88,
+  side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
+});
+const trailMesh = new THREE.Mesh(trailGeo, trailMat);
+trailMesh.frustumCulled = false;
+scene.add(trailMesh);
+
+const _tDir = new THREE.Vector3(), _tCam = new THREE.Vector3(), _tSide = new THREE.Vector3();
+const _tColHead = new THREE.Color(), _tColTail = new THREE.Color();
+
+function update3DRibbonTrail() {
+  const pts = state.shuttleTrail;
+  if (pts.length < 2 || (state.phase !== 'rally' && !state.fxPreviewActive)) { trailMesh.visible = false; return; }
+  trailMesh.visible = true;
+
+  const st = shuttle.shotStyle;
+  let maxHalfWidth = 0.095, hdrBoost = 1.05;
+  if (state.fxPreviewActive && _fxPrevItem) {
+    _tColHead.set(_fxPrevItem.c1 || '#38bdf8');
+    _tColTail.set(_fxPrevItem.c2 || _fxPrevItem.c1 || '#facc15');
+    if (_fxPrevItem.id === 'gold') {
+      maxHalfWidth = 0.30; hdrBoost = 2.25;
+    } else if (_fxPrevItem.id === 'neon') {
+      maxHalfWidth = 0.24; hdrBoost = 1.95;
+    } else {
+      // Shop FX: sleek, clean single-tier color ribbon (clearly distinct from Story Mythic!)
+      maxHalfWidth = 0.125; hdrBoost = 1.25;
+    }
+  } else if (st === 'jumpSmash' || st === 'smash') {
+    _tColHead.setHex(0xfef08a); _tColTail.setHex(0xf43f5e);
+    maxHalfWidth = shuttle.hitGrade === 'perfect' ? 0.165 : 0.13;
+    hdrBoost = shuttle.hitGrade === 'perfect' ? 1.55 : 1.25;
+  } else if (st === 'drive') {
+    _tColHead.setHex(0xffedd5); _tColTail.setHex(0xf97316); maxHalfWidth = 0.115; hdrBoost = 1.15;
+  } else if (st === 'feint') {
+    _tColHead.setHex(0xf3e8ff); _tColTail.setHex(0xa855f7); maxHalfWidth = 0.105; hdrBoost = 1.28;
+  } else if (st === 'drop' || st === 'hairpin') {
+    _tColHead.setHex(0xd1fae5); _tColTail.setHex(0x10b981); maxHalfWidth = 0.088; hdrBoost = 1.08;
+  } else if (shuttle.hitGrade === 'bad') {
+    _tColHead.setHex(0x94a3b8); _tColTail.setHex(0x334155); maxHalfWidth = 0.055; hdrBoost = 0.65;
+  } else {
+    _tColHead.setHex(0xe0f2fe); _tColTail.setHex(0x38bdf8); maxHalfWidth = 0.10;
+  }
+
+  // Apply hitter's equipped FX skin color directly onto the flying shuttlecock ribbon trail (Solo + P2P synced, Zero-P2W!)
+  if (!state.fxPreviewActive && shuttle.hitGrade !== 'bad' && shuttle.lastHitter) {
+    let hitterFxId = 'default';
+    if (state.mode === 'p2p' && (state.p2pRole === 'spectator' || state.p2pRole === 'spec_host')) {
+      hitterFxId = shuttle.lastHitter === 1 ? (state.p2pP1FxSkin || 'default') : (state.p2pP2FxSkin || 'default');
+    } else {
+      const localId = (state.mode === 'p2p' && state.p2pRole === 'guest') ? 2 : 1;
+      hitterFxId = (shuttle.lastHitter === localId)
+        ? (userProfile.fxSkin || 'default')
+        : (state.mode === 'p2p' ? (state.p2pPeerFxSkin || 'default') : 'default');
+    }
+    if (hitterFxId && hitterFxId !== 'default') {
+      const fxItem = (window._hcFxMap || (window._hcFxMap = Object.fromEntries((SHOP_ITEMS.fx || []).map((f) => [f.id, f]))))[hitterFxId];
+      if (fxItem && fxItem.c1) {
+        _tColHead.set(fxItem.c1);
+        _tColTail.set(fxItem.c2 || fxItem.c1);
+        if (fxItem.id === 'gold') {
+          maxHalfWidth *= 1.10; hdrBoost = Math.max(hdrBoost, 1.55);
+        } else if (fxItem.id === 'neon') {
+          maxHalfWidth *= 1.06; hdrBoost = Math.max(hdrBoost, 1.42);
+        } else {
+          hdrBoost = Math.max(hdrBoost, 1.18);
+        }
+      }
+    }
+  }
+
+  const n = pts.length;
+  for (let i = 0; i < TRAIL_MAX; i++) {
+    const idx = Math.min(i, n - 1);
+    const p = pts[idx], prev = pts[Math.max(0, idx - 1)], next = pts[Math.min(n - 1, idx + 1)];
+    _tDir.set(next.x - prev.x, next.y - prev.y, next.z - prev.z);
+    if (_tDir.lengthSq() < 0.00001) _tDir.set(0, 0, 1); else _tDir.normalize();
+    _tCam.set(camera.position.x - p.x, camera.position.y - p.y, camera.position.z - p.z).normalize();
+    _tSide.crossVectors(_tDir, _tCam);
+    if (_tSide.lengthSq() < 0.00001) _tSide.set(1, 0, 0); else _tSide.normalize();
+
+    const t = n > 1 ? idx / (n - 1) : 0;
+    const taper = Math.pow(t, 1.35);
+    const hw = maxHalfWidth * 0.76 * taper;
+    const vIdx = i * 6;
+    trailPositions[vIdx] = p.x + _tSide.x * hw; trailPositions[vIdx + 1] = p.y + _tSide.y * hw; trailPositions[vIdx + 2] = p.z + _tSide.z * hw;
+    trailPositions[vIdx + 3] = p.x - _tSide.x * hw; trailPositions[vIdx + 4] = p.y - _tSide.y * hw; trailPositions[vIdx + 5] = p.z - _tSide.z * hw;
+
+    const r = (_tColTail.r + (_tColHead.r - _tColTail.r) * t) * taper * hdrBoost;
+    const g = (_tColTail.g + (_tColHead.g - _tColTail.g) * t) * taper * hdrBoost;
+    const b = (_tColTail.b + (_tColHead.b - _tColTail.b) * t) * taper * hdrBoost;
+    trailColors[vIdx] = r; trailColors[vIdx + 1] = g; trailColors[vIdx + 2] = b;
+    trailColors[vIdx + 3] = r; trailColors[vIdx + 4] = g; trailColors[vIdx + 5] = b;
+  }
+  trailGeo.attributes.position.needsUpdate = true;
+  trailGeo.attributes.color.needsUpdate = true;
+  trailGeo.setDrawRange(0, (n - 1) * 6);
+}
+
+function createShuttle3D() {
+  const group = new THREE.Group();
+  // Natural tournament cork dome (warm ivory-white with crisp specular catch)
+  const cork = new THREE.Mesh(
+    new THREE.SphereGeometry(0.058, 18, 14),
+    new THREE.MeshStandardMaterial({ color: 0xfffdf7, emissive: 0xffffff, emissiveIntensity: 0.24, roughness: 0.32 })
+  );
+  group.add(cork);
+  // BWF Tournament red-gold collar tape
+  const collar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.056, 0.054, 0.028, 16),
+    new THREE.MeshStandardMaterial({ color: 0xe11d48, emissive: 0xbe123c, emissiveIntensity: 0.28, roughness: 0.34 })
+  );
+  collar.position.y = 0.036; group.add(collar);
+  const goldBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.057, 0.056, 0.008, 16),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.35, roughness: 0.25, metalness: 0.5 })
+  );
+  goldBand.position.y = 0.051; group.add(goldBand);
+
+  // Authentic 16-Goose-Feather Skirt Texture with scalloped feather tips & twin silk thread rings!
+  const fc = document.createElement('canvas'); fc.width = 512; fc.height = 256;
+  const fg = fc.getContext('2d');
+  fg.clearRect(0, 0, 512, 256);
+  const nFeathers = 16, fw = 512 / nFeathers;
+  for (let i = 0; i < nFeathers; i++) {
+    const cx = i * fw + fw * 0.5;
+    // Scalloped feather vane (top = 0 is skirt rim, bottom = 256 is cork collar)
+    fg.fillStyle = '#ffffff';
+    fg.beginPath();
+    fg.moveTo(cx - fw * 0.44, 256);
+    fg.lineTo(cx - fw * 0.48, 34);
+    fg.quadraticCurveTo(cx, 2, cx + fw * 0.48, 34);
+    fg.lineTo(cx + fw * 0.44, 256);
+    fg.closePath();
+    fg.fill();
+    // Central feather quill shaft (rachis)
+    fg.strokeStyle = 'rgba(148,163,184,0.65)';
+    fg.lineWidth = 3;
+    fg.beginPath(); fg.moveTo(cx, 16); fg.lineTo(cx, 256); fg.stroke();
+    // Subtle feather gap shading
+    fg.strokeStyle = 'rgba(100,116,139,0.45)';
+    fg.lineWidth = 2;
+    fg.beginPath(); fg.moveTo(i * fw, 26); fg.lineTo(i * fw, 256); fg.stroke();
+  }
+  // Twin horizontal silk thread binding bands
+  fg.fillStyle = 'rgba(226,232,240,0.95)';
+  fg.fillRect(0, 152, 512, 8);
+  fg.fillRect(0, 206, 512, 9);
+  const featherTex = new THREE.CanvasTexture(fc);
+  featherTex.colorSpace = THREE.SRGBColorSpace;
+  const skirt = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.126, 0.052, 0.185, 24, 1, true),
+    new THREE.MeshStandardMaterial({
+      map: featherTex, alphaTest: 0.45, side: THREE.DoubleSide,
+      roughness: 0.38, emissive: 0xffffff, emissiveIntensity: 0.34,
+    })
+  );
+  skirt.position.y = 0.140; group.add(skirt);
+  group.scale.setScalar(1.38);
+  scene.add(group);
+  return group;
+}
+const shuttleMesh = createShuttle3D();
+
+// Strict 24-Point Equalized Fair Balance across ALL rackets (pwr + ctrl + spd = 24, symmetric trade-offs!)
+let selectedRacketId = 'starter';
+
+function createRacket3D(specOrColor) {
+  const spec = typeof specOrColor === 'object' ? specOrColor : RACKETS.bs12;
+  const g = new THREE.Group();
+  const gripMat = new THREE.MeshStandardMaterial({ color: spec.gripColor, roughness: 0.65 });
+  const shaftMat = new THREE.MeshStandardMaterial({ color: spec.shaftColor, metalness: 0.65, roughness: 0.28 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: spec.frameColor, metalness: 0.65, roughness: 0.25 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: spec.accentColor, roughness: 0.30, metalness: 0.35 });
+
+  // Spiral-wrapped pro overgrip texture (diagonal Yonex AC102 grip seams!)
+  const gc = document.createElement('canvas'); gc.width = 64; gc.height = 128;
+  const gg = gc.getContext('2d');
+  gg.fillStyle = '#ffffff'; gg.fillRect(0, 0, 64, 128);
+  gg.strokeStyle = 'rgba(0,0,0,0.22)'; gg.lineWidth = 3;
+  for (let y = -64; y < 192; y += 16) {
+    gg.beginPath(); gg.moveTo(0, y); gg.lineTo(64, y + 22); gg.stroke();
+  }
+  const gripTex = new THREE.CanvasTexture(gc); gripTex.wrapS = gripTex.wrapT = THREE.RepeatWrapping;
+  gripMat.map = gripTex; gripMat.needsUpdate = true;
+
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.022, 0.21, 14), gripMat);
+  grip.position.y = 0.075; g.add(grip);
+  // Metallic Chrome Butt-Cap Emblem at bottom of handle!
+  const buttCap = new THREE.Mesh(new THREE.CylinderGeometry(0.0235, 0.024, 0.018, 14), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.22 }));
+  buttCap.position.y = -0.032; g.add(buttCap);
+  // Pro racket tapered front cone + gold collar ring
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.019, 0.048, 14), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.32, metalness: 0.3 }));
+  cone.position.y = 0.202; g.add(cone);
+  const coneRing = new THREE.Mesh(new THREE.TorusGeometry(0.0105, 0.0022, 8, 16), accentMat);
+  coneRing.rotation.x = Math.PI / 2; coneRing.position.y = 0.225; g.add(coneRing);
+
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.0095, 0.33, 10), shaftMat);
+  shaft.position.y = 0.375; g.add(shaft);
+  // Built-in T-joint throat reinforcement
+  const tJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.011, 0.036, 10), frameMat);
+  tJoint.position.y = 0.53; g.add(tJoint);
+
+  const headGroup = new THREE.Group(); headGroup.position.y = 0.68;
+  // Unified ovalHead scaling container so rotated accent arcs hug the oval frame with ZERO sticking-out horns!
+  const ovalHead = new THREE.Group(); ovalHead.scale.set(0.84, 1.12, 1.0); headGroup.add(ovalHead);
+  const frame = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.014, 12, 32), frameMat);
+  frame.castShadow = true; ovalHead.add(frame);
+
+  const accent = new THREE.Mesh(new THREE.TorusGeometry(0.150, 0.0148, 10, 18, Math.PI * 0.46), accentMat);
+  accent.rotation.z = Math.PI * 0.27; ovalHead.add(accent);
+
+  const accent2 = new THREE.Mesh(new THREE.TorusGeometry(0.150, 0.0148, 10, 18, Math.PI * 0.46), accentMat);
+  accent2.rotation.z = Math.PI * 1.27; ovalHead.add(accent2);
+
+  g.userData.mats = { gripMat, shaftMat, frameMat, accentMat };
+
+  const sc = document.createElement('canvas'); sc.width = 256; sc.height = 256;
+  const sg = sc.getContext('2d'); sg.strokeStyle = 'rgba(255,255,255,0.88)'; sg.lineWidth = 2.8;
+  for (let i = 12; i < 256; i += 14) {
+    sg.beginPath(); sg.moveTo(i, 0); sg.lineTo(i, 256); sg.stroke();
+    sg.beginPath(); sg.moveTo(0, i); sg.lineTo(256, i); sg.stroke();
+  }
+  // Crisp Pro Stringbed Stencil Emblem (two-tone V-wing pro mark)
+  sg.strokeStyle = 'rgba(15, 23, 42, 0.78)'; sg.lineWidth = 13; sg.lineCap = 'round'; sg.lineJoin = 'round';
+  sg.beginPath(); sg.moveTo(74, 86); sg.lineTo(128, 178); sg.lineTo(182, 86); sg.stroke();
+  sg.strokeStyle = 'rgba(250, 204, 21, 0.75)'; sg.lineWidth = 5;
+  sg.beginPath(); sg.moveTo(92, 92); sg.lineTo(128, 154); sg.lineTo(164, 92); sg.stroke();
+  const stringbed = new THREE.Mesh(
+    new THREE.CircleGeometry(0.142, 24),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+  );
+  stringbed.scale.set(0.84, 1.12, 1.0); headGroup.add(stringbed);
+  g.add(headGroup);
+  return g;
+}
+
+// ============================================================
+// 4. LEAGUE-OF-LEGENDS / ARCANE STYLIZED HUMAN ATHLETES (ZERO ROBOT!)
+//    - Heroic 7.5-head athletic human proportions (sleek long legs, V-taper)
+//    - Matte hand-painted skin & fabric (no shiny plastic/metal!)
+//    - Expressive stylized hair (Ekko-inspired layered cut / Caitlyn-inspired bangs & long ponytail)
+// ============================================================
+function makeStylizedHumanFace(isFemale) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const g = c.getContext('2d');
+  // Warm painterly human skin base with subtle cheekbone shading
+  const sk = g.createLinearGradient(0, 0, 0, 512);
+  sk.addColorStop(0, isFemale ? '#f6cdb1' : '#eebf99');
+  sk.addColorStop(1, isFemale ? '#e8b392' : '#dda77e');
+  g.fillStyle = sk; g.fillRect(0, 0, 512, 512);
+
+  // Subtle Arcane-style cheek contour & warm blush
+  g.fillStyle = 'rgba(225, 110, 120, 0.14)';
+  g.beginPath(); g.ellipse(165, 290, 38, 22, -0.2, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(347, 290, 38, 22, 0.2, 0, Math.PI * 2); g.fill();
+
+  // Sharp expressive LoL/Arcane eyes (iris + upper lash + catchlight)
+  [192, 320].forEach((ex, idx) => {
+    const flip = idx === 0 ? 1 : -1;
+    // Sclera
+    g.fillStyle = '#f8fafc';
+    g.beginPath(); g.ellipse(ex, 248, 24, isFemale ? 15 : 13, 0, 0, Math.PI * 2); g.fill();
+    // Colored iris
+    g.fillStyle = isFemale ? '#2563eb' : '#1e293b';
+    g.beginPath(); g.arc(ex, 248, 12, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#090d16';
+    g.beginPath(); g.arc(ex, 248, 6.5, 0, Math.PI * 2); g.fill();
+    // Expressive Double Catchlights (upper main sparkle + lower rim light)
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.arc(ex - 4.5, 242.5, 4.2, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 0.8;
+    g.beginPath(); g.arc(ex + 5, 252, 2.2, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 1.0;
+    // Sharp upper eyelid / lash line
+    g.strokeStyle = '#0f172a'; g.lineWidth = isFemale ? 8 : 7; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(ex - 26 * flip, 244); g.quadraticCurveTo(ex, 228, ex + 26 * flip, 246); g.stroke();
+    // Expressive brow
+    g.lineWidth = isFemale ? 7 : 10;
+    g.beginPath(); g.moveTo(ex - 28 * flip, 214); g.quadraticCurveTo(ex, 206, ex + 24 * flip, 218); g.stroke();
+  });
+
+  // Nose bridge shadow
+  g.strokeStyle = 'rgba(154, 92, 62, 0.42)'; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(256, 258); g.lineTo(252, 298); g.lineTo(262, 304); g.stroke();
+
+  // Painterly lips
+  g.fillStyle = isFemale ? '#c86464' : '#b87660';
+  g.beginPath(); g.ellipse(256, 342, 24, isFemale ? 8 : 6, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#7c2d12'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(234, 342); g.quadraticCurveTo(256, 348, 278, 342); g.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeJerseyTexture(isFemale) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const g = c.getContext('2d');
+  if (!isFemale) {
+    // 1P Pro Athletic White-Navy-Coral Badminton Jersey (crisp back-view stripes & KOR 01!)
+    g.fillStyle = '#f8fafc'; g.fillRect(0, 0, 512, 512);
+    // Dynamic shoulder & diagonal V-stripes
+    g.fillStyle = '#1d4ed8';
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(512, 0); g.lineTo(512, 118); g.lineTo(256, 178); g.lineTo(0, 118); g.closePath(); g.fill();
+    g.fillStyle = '#f97316';
+    g.beginPath(); g.moveTo(0, 118); g.lineTo(256, 178); g.lineTo(512, 118); g.lineTo(512, 146); g.lineTo(256, 206); g.lineTo(0, 146); g.closePath(); g.fill();
+    // Side athletic racing panels
+    g.fillStyle = '#1e3a8a'; g.fillRect(0, 150, 44, 362); g.fillRect(468, 150, 44, 362);
+    // Crisp back-view & front-view pro team typography
+    g.fillStyle = '#0f172a'; g.font = '900 42px Inter, sans-serif'; g.textAlign = 'center';
+    g.fillText('KOR', 128, 285); g.fillText('KOR', 384, 285);
+    g.fillStyle = '#2563eb'; g.font = '900 76px Inter, sans-serif';
+    g.fillText('01', 128, 370); g.fillText('01', 384, 370);
+  } else {
+    // 2P Pro Obsidian-Navy & Rose-Gold Badminton Jersey (sharp contrast across the net!)
+    g.fillStyle = '#0f172a'; g.fillRect(0, 0, 512, 512);
+    g.fillStyle = '#ec4899';
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(512, 0); g.lineTo(512, 108); g.lineTo(256, 168); g.lineTo(0, 108); g.closePath(); g.fill();
+    g.fillStyle = '#38bdf8';
+    g.beginPath(); g.moveTo(0, 108); g.lineTo(256, 168); g.lineTo(512, 108); g.lineTo(512, 130); g.lineTo(256, 190); g.lineTo(0, 130); g.closePath(); g.fill();
+    g.fillStyle = '#f8fafc'; g.font = '900 40px Inter, sans-serif'; g.textAlign = 'center';
+    g.fillText('ACE', 128, 285); g.fillText('ACE', 384, 285);
+    g.fillStyle = '#facc15'; g.font = '900 72px Inter, sans-serif';
+    g.fillText('07', 128, 368); g.fillText('07', 384, 368);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createTaperedLimbGeo(rTop, rMid, rBot, length, segs = 18) {
+  const pts = [
+    new THREE.Vector2(rBot * 0.72, -length),
+    new THREE.Vector2(rBot, -length * 0.92),
+    new THREE.Vector2(rMid, -length * 0.42),
+    new THREE.Vector2(rTop, -length * 0.08),
+    new THREE.Vector2(rTop * 0.78, 0),
+  ];
+  return new THREE.LatheGeometry(pts, segs);
+}
+
+
+
+function createHumanAthleteRig(isFemale) {
+  const root = new THREE.Group();
+  // Crisp Stylized Cel-Toon Materials (Brawl Stars × Mario Tennis Aces aesthetic!)
+  const skinMat   = new THREE.MeshStandardMaterial({ color: isFemale ? 0xffdfc8 : 0xffd4b4, emissive: 0x522914, emissiveIntensity: 0.18, roughness: 0.55, metalness: 0.0, envMapIntensity: 0.38 });
+  const inkOutlineMat = new THREE.MeshBasicMaterial({ color: 0x0b1120, side: THREE.BackSide });
+  const addBrawlOutline = (mesh, pad = 1.045) => {
+    const om = new THREE.Mesh(mesh.geometry, inkOutlineMat);
+    om.scale.setScalar(pad);
+    mesh.add(om);
+    return om;
+  };
+  if (!window._sharedHairBumpTex) {
+    const hbc = document.createElement('canvas'); hbc.width = 256; hbc.height = 128;
+    const hbg = hbc.getContext('2d');
+    hbg.fillStyle = '#808080'; hbg.fillRect(0, 0, 256, 128);
+    for (let hx = 0; hx < 256; hx += 4) {
+      const v = 105 + Math.round(Math.sin(hx * 0.55) * 35 + Math.cos(hx * 1.3) * 16);
+      hbg.fillStyle = `rgb(${v},${v},${v})`;
+      hbg.fillRect(hx, 0, 3, 128);
+    }
+    const hbt = new THREE.CanvasTexture(hbc);
+    hbt.wrapS = THREE.RepeatWrapping; hbt.wrapT = THREE.RepeatWrapping; hbt.repeat.set(3, 1);
+    window._sharedHairBumpTex = hbt;
+  }
+  const hairMat   = new THREE.MeshStandardMaterial({ color: isFemale ? 0xf43f5e : 0xf97316, bumpMap: window._sharedHairBumpTex, bumpScale: 0.012, roughness: 0.36, metalness: 0.10, envMapIntensity: 0.65 });
+  // Procedural Shared Woven Fabric BumpMap (gives real cloth micro-weave & soft folds under stadium lighting!)
+  if (!window._sharedFabricBumpTex) {
+    const bc = document.createElement('canvas'); bc.width = 256; bc.height = 256;
+    const bg = bc.getContext('2d');
+    bg.fillStyle = '#808080'; bg.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 4) {
+      for (let x = 0; x < 256; x += 4) {
+        const v = ((x + y) % 8 === 0) ? 148 : 110;
+        bg.fillStyle = `rgb(${v},${v},${v})`;
+        bg.fillRect(x, y, 2, 2);
+      }
+    }
+    // Subtle vertical cloth drape ridges
+    for (let x = 0; x < 256; x += 32) {
+      const grd = bg.createLinearGradient(x, 0, x + 32, 0);
+      grd.addColorStop(0, 'rgba(255,255,255,0.06)');
+      grd.addColorStop(0.5, 'rgba(0,0,0,0.06)');
+      grd.addColorStop(1, 'rgba(255,255,255,0.06)');
+      bg.fillStyle = grd; bg.fillRect(x, 0, 32, 256);
+    }
+    const btex = new THREE.CanvasTexture(bc);
+    btex.wrapS = THREE.RepeatWrapping; btex.wrapT = THREE.RepeatWrapping; btex.repeat.set(3, 3);
+    window._sharedFabricBumpTex = btex;
+  }
+  const fabBump = window._sharedFabricBumpTex;
+  const jerseyTex = makeJerseyTexture(isFemale);
+  // Soft Matte Fabric PBR Materials for ALL clothing (replaces flat plastic toon look with real tailored cloth depth!)
+  const topMat    = new THREE.MeshStandardMaterial({ map: jerseyTex, bumpMap: fabBump, bumpScale: 0.008, roughness: 0.80, metalness: 0.04, envMapIntensity: 0.42 });
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0x0f172a : 0xf8fafc, bumpMap: fabBump, bumpScale: 0.007, roughness: 0.82, metalness: 0.04, envMapIntensity: 0.38 });
+  const shortsMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0x1e293b : 0x1d4ed8, bumpMap: fabBump, bumpScale: 0.009, roughness: 0.84, metalness: 0.03, envMapIntensity: 0.35 });
+  const trimMat   = new THREE.MeshStandardMaterial({ color: isFemale ? 0xfacc15 : 0xf97316, roughness: 0.58, metalness: 0.14, envMapIntensity: 0.55 });
+  const bandMat   = new THREE.MeshStandardMaterial({ color: isFemale ? 0xf8fafc : 0x1d4ed8, bumpMap: fabBump, bumpScale: 0.006, roughness: 0.85, metalness: 0.02, envMapIntensity: 0.35 });
+  const shoeMat   = new THREE.MeshStandardMaterial({ color: isFemale ? 0xf43f5e : 0x2563eb, roughness: 0.48, metalness: 0.12, envMapIntensity: 0.60 });
+  const soleMat   = new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: toonRamp });
+  const gumMat    = new THREE.MeshToonMaterial({ color: 0xd97706, gradientMap: toonRamp });
+  const whiteMat  = new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: toonRamp });
+
+  // Visual-only stature difference (ZERO effect on gameplay hitbox, speed, or reach!)
+  root.scale.set(isFemale ? 0.96 : 1.03, isFemale ? 0.96 : 1.02, isFemale ? 0.96 : 1.03);
+
+  // 5.3-HEAD ATHLETIC PROPORTIONS (Male: broad V-taper athletic build / Female: sleek tapered hourglass build)
+  const pelvis = new THREE.Group();
+  pelvis.position.y = 0.78;
+  root.add(pelvis);
+
+  let skirtMesh = null;
+  const hipPts = isFemale
+    ? [new THREE.Vector2(0.168, -0.11), new THREE.Vector2(0.192, 0.01), new THREE.Vector2(0.152, 0.12)]
+    : [new THREE.Vector2(0.166, -0.11), new THREE.Vector2(0.174, 0.02), new THREE.Vector2(0.162, 0.12)];
+  const hipMesh = new THREE.Mesh(new THREE.LatheGeometry(hipPts, 24), shortsMat);
+  hipMesh.scale.set(isFemale ? 0.96 : 0.90, 1.0, isFemale ? 0.80 : 0.74); hipMesh.castShadow = true; pelvis.add(hipMesh);
+
+  // Dynamic Pleated Badminton Skort for Female athletes (sways with movement via skirtMesh!)
+  if (isFemale) {
+    const skPts = [new THREE.Vector2(0.232, -0.17), new THREE.Vector2(0.200, -0.05), new THREE.Vector2(0.160, 0.09)];
+    skirtMesh = new THREE.Mesh(new THREE.LatheGeometry(skPts, 24), shortsMat);
+    skirtMesh.scale.set(1.04, 1.0, 0.90); skirtMesh.position.y = 0.01; skirtMesh.castShadow = true;
+    const hemRing = new THREE.Mesh(new THREE.TorusGeometry(0.230, 0.010, 8, 24), trimMat);
+    hemRing.rotation.x = Math.PI / 2; hemRing.scale.set(1.04, 0.90, 1.0); hemRing.position.y = -0.165;
+    skirtMesh.add(hemRing);
+    pelvis.add(skirtMesh);
+  }
+
+  const innerShadowMat = new THREE.MeshBasicMaterial({ color: 0x070b14, side: THREE.DoubleSide });
+
+  // Waist inner core (uses shortsMat so topMat NEVER double-prints!)
+  const waist = new THREE.Group(); waist.position.y = 0.09; pelvis.add(waist);
+  const waistMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(isFemale ? 0.116 : 0.146, isFemale ? 0.136 : 0.152, 0.18, 18),
+    shortsMat
+  );
+  waistMesh.position.y = 0.06; waistMesh.scale.set(isFemale ? 0.86 : 0.92, 1.0, isFemale ? 0.68 : 0.74); waist.add(waistMesh);
+
+  // ONE SINGLE UNIFIED SEAMLESS 3D SHIRT SHELL (collar y=+0.348 all the way down to overhanging hem y=-0.275!)
+  // Continuous 0..1 vertical UV -> Gradients, Back Court Print, Mascot & Logos render ONCE with ZERO vertical repeat!
+  const spine = new THREE.Group(); spine.position.y = 0.17; waist.add(spine);
+  const chestPts = isFemale ? [
+    new THREE.Vector2(0.206, -0.265),
+    new THREE.Vector2(0.184, -0.15),
+    new THREE.Vector2(0.164, -0.025),
+    new THREE.Vector2(0.208, 0.125),
+    new THREE.Vector2(0.198, 0.245),
+    new THREE.Vector2(0.158, 0.318),
+    new THREE.Vector2(0.078, 0.348),
+  ] : [
+    new THREE.Vector2(0.216, -0.265),
+    new THREE.Vector2(0.208, -0.15),
+    new THREE.Vector2(0.204, -0.02),
+    new THREE.Vector2(0.242, 0.13),
+    new THREE.Vector2(0.264, 0.245),
+    new THREE.Vector2(0.208, 0.318),
+    new THREE.Vector2(0.094, 0.348),
+  ];
+  const chestMesh = new THREE.Mesh(new THREE.LatheGeometry(chestPts, 28, -Math.PI / 2, Math.PI * 2), topMat);
+  chestMesh.scale.set(isFemale ? 0.96 : 1.04, 0.98, isFemale ? 0.86 : 0.88); chestMesh.castShadow = true; spine.add(chestMesh); addBrawlOutline(chestMesh, 1.032);
+  // Hollow dark underside inside overhanging bottom shirt hem + crisp 3D hem stitch lip
+  const hemRad = isFemale ? 0.203 : 0.213;
+  const hemShadow = new THREE.Mesh(new THREE.CircleGeometry(hemRad - 0.002, 24), innerShadowMat);
+  hemShadow.rotation.x = Math.PI / 2; hemShadow.position.y = -0.263; chestMesh.add(hemShadow);
+  const hemLip = new THREE.Mesh(new THREE.TorusGeometry(hemRad, 0.007, 8, 28), trimMat);
+  hemLip.rotation.x = Math.PI / 2; hemLip.position.y = -0.262; chestMesh.add(hemLip);
+
+  // Raised 3D Rib-Knit Collar Ring
+  const collarRing = new THREE.Mesh(new THREE.TorusGeometry(isFemale ? 0.082 : 0.098, 0.019, 10, 24), trimMat);
+  collarRing.rotation.x = Math.PI / 2; collarRing.position.y = 0.335; spine.add(collarRing);
+
+  // Real 3D Half-Zip Anorak Sculpted Geometry (Stand-Up High Collar + 3D Zip Pull + Front Kangaroo Pouch — toggled for Anorak!)
+  const anorakGroup = new THREE.Group();
+  const anorakCollar = new THREE.Mesh(new THREE.CylinderGeometry(isFemale ? 0.086 : 0.100, isFemale ? 0.096 : 0.110, 0.082, 20, 1, true), trimMat);
+  anorakCollar.position.y = 0.365; anorakGroup.add(anorakCollar);
+  const anorakZipTrack = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.17, 0.014), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 }));
+  anorakZipTrack.position.set(0, 0.255, isFemale ? 0.184 : 0.216); anorakGroup.add(anorakZipTrack);
+  const anorakZipPull = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.028, 0.018), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.7, roughness: 0.25 }));
+  anorakZipPull.position.set(0, 0.175, isFemale ? 0.191 : 0.223); anorakGroup.add(anorakZipPull);
+  const anorakPocket = new THREE.Mesh(new THREE.BoxGeometry(isFemale ? 0.19 : 0.23, 0.105, 0.036), sleeveMat);
+  anorakPocket.position.set(0, -0.02, isFemale ? 0.156 : 0.184); anorakPocket.castShadow = true; anorakGroup.add(anorakPocket);
+  anorakGroup.visible = false;
+  spine.add(anorakGroup);
+
+  // Real 3D Streetwear Hoodie Geometry (Draped Back Hood + Twin Drawstrings + Front Kangaroo Pocket!)
+  const hoodieGroup = new THREE.Group();
+  const hoodBack = new THREE.Mesh(new THREE.SphereGeometry(isFemale ? 0.132 : 0.146, 18, 14), sleeveMat);
+  hoodBack.scale.set(1.12, 0.72, 0.88);
+  hoodBack.position.set(0, 0.345, -0.105);
+  hoodBack.rotation.x = 0.25;
+  hoodBack.castShadow = true;
+  hoodieGroup.add(hoodBack);
+  const hoodRim = new THREE.Mesh(new THREE.TorusGeometry(isFemale ? 0.094 : 0.106, 0.022, 10, 20), sleeveMat);
+  hoodRim.rotation.x = Math.PI / 2 - 0.18;
+  hoodRim.position.set(0, 0.345, -0.015);
+  hoodieGroup.add(hoodRim);
+  const cordMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.75 });
+  const agletMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.25 });
+  [-0.036, 0.036].forEach((cx) => {
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.145, 8), cordMat);
+    cord.position.set(cx, 0.245, isFemale ? 0.186 : 0.214);
+    cord.rotation.z = cx < 0 ? 0.08 : -0.08;
+    hoodieGroup.add(cord);
+    const aglet = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.022, 8), agletMat);
+    aglet.position.set(cx * 1.12, 0.168, isFemale ? 0.188 : 0.216);
+    hoodieGroup.add(aglet);
+  });
+  const hoodiePocket = new THREE.Mesh(new THREE.BoxGeometry(isFemale ? 0.20 : 0.24, 0.115, 0.038), sleeveMat);
+  hoodiePocket.position.set(0, -0.06, isFemale ? 0.158 : 0.184);
+  hoodiePocket.castShadow = true;
+  hoodieGroup.add(hoodiePocket);
+  hoodieGroup.visible = false;
+  spine.add(hoodieGroup);
+
+  // LEGENDARY 3D STORY-EXCLUSIVE PRESTIGE ORNAMENTS (Makes 12★ & 36★ Story Skins unmistakably superior to Shop items!)
+  const storyGoldGroup = new THREE.Group();
+  const goldMetalMat = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xd97706, emissiveIntensity: 0.42, metalness: 0.85, roughness: 0.18 });
+  const goldGlowMat  = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.88 });
+  // Sculpted 3D 24K Gold Metallic Shoulder Epaulettes
+  [-1, 1].forEach((s) => {
+    const ep = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.022, 0.088), goldMetalMat);
+    ep.position.set(s * (isFemale ? 0.175 : 0.215), 0.302, 0.0);
+    ep.rotation.z = -s * 0.22;
+    storyGoldGroup.add(ep);
+  });
+  // Glowing 24K Gold Championship Chest Medallion + Radiant Hem Aura Ring
+  const chestMedal = new THREE.Mesh(new THREE.OctahedronGeometry(0.032, 0), goldMetalMat);
+  chestMedal.scale.set(1.0, 1.25, 0.42);
+  chestMedal.position.set(0, 0.165, isFemale ? 0.192 : 0.225);
+  storyGoldGroup.add(chestMedal);
+  const goldHemAura = new THREE.Mesh(new THREE.TorusGeometry(isFemale ? 0.215 : 0.228, 0.011, 8, 32), goldGlowMat);
+  goldHemAura.rotation.x = Math.PI / 2;
+  goldHemAura.position.y = -0.258;
+  storyGoldGroup.add(goldHemAura);
+  storyGoldGroup.visible = false;
+  spine.add(storyGoldGroup);
+
+  const storyKorGroup = new THREE.Group();
+  const korMetalMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.35, metalness: 0.72, roughness: 0.22 });
+  const korRedMat   = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xb91c1c, emissiveIntensity: 0.32, metalness: 0.65, roughness: 0.24 });
+  [-1, 1].forEach((s) => {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.016, 0.068), s < 0 ? korRedMat : korMetalMat);
+    bar.position.set(s * (isFemale ? 0.172 : 0.210), 0.300, 0.0);
+    bar.rotation.z = -s * 0.22;
+    storyKorGroup.add(bar);
+  });
+  const korCrest = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.012, 16), goldMetalMat);
+  korCrest.rotation.x = Math.PI / 2;
+  korCrest.position.set(-0.072, 0.185, isFemale ? 0.186 : 0.216);
+  storyKorGroup.add(korCrest);
+  storyKorGroup.visible = false;
+  spine.add(storyKorGroup);
+
+  // Neck & Refined 5.3-Head Expressive Sports Athlete Head (Male: thicker neck & defined jaw / Female: slender neck & V-line oval face)
+  const neck = new THREE.Group(); neck.position.y = 0.34; spine.add(neck);
+  const neckMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(isFemale ? 0.044 : 0.060, isFemale ? 0.054 : 0.072, isFemale ? 0.115 : 0.11, 16),
+    skinMat
+  );
+  neckMesh.position.y = 0.04; neck.add(neckMesh);
+
+  const head = new THREE.Group(); head.position.y = 0.242; head.scale.set(1.02, 1.02, 1.02); neck.add(head);
+  // Distinct Sculpted Head Silhouette via LatheGeometry (Male: sharper athletic jaw / Female: soft slim V-line chin)
+  const headPts = isFemale ? [
+    new THREE.Vector2(0.001, -0.184),
+    new THREE.Vector2(0.062, -0.166),
+    new THREE.Vector2(0.118, -0.124),
+    new THREE.Vector2(0.162, -0.058),
+    new THREE.Vector2(0.182,  0.012),
+    new THREE.Vector2(0.184,  0.078),
+    new THREE.Vector2(0.166,  0.136),
+    new THREE.Vector2(0.114,  0.178),
+    new THREE.Vector2(0.001,  0.194),
+  ] : [
+    new THREE.Vector2(0.001, -0.194),
+    new THREE.Vector2(0.088, -0.178),
+    new THREE.Vector2(0.152, -0.132),
+    new THREE.Vector2(0.178, -0.062),
+    new THREE.Vector2(0.188,  0.015),
+    new THREE.Vector2(0.189,  0.082),
+    new THREE.Vector2(0.172,  0.140),
+    new THREE.Vector2(0.120,  0.182),
+    new THREE.Vector2(0.001,  0.198),
+  ];
+  // Sculpted Brawl Stars Head Silhouette (warm studio-lit skin + crisp dark cartoon ink outline!)
+  const headGeo = new THREE.SphereGeometry(0.196, 36, 28);
+  const hPos = headGeo.attributes.position;
+  for (let i = 0; i < hPos.count; i++) {
+    let hx = hPos.getX(i), hy = hPos.getY(i), hz = hPos.getZ(i);
+    if (hy < -0.02) {
+      const chinT = Math.min(1, (-hy - 0.02) / 0.17);
+      const taper = 1 - chinT * (isFemale ? 0.22 : 0.15);
+      hx *= taper;
+      hz *= (1 - chinT * 0.10);
+      hy -= chinT * 0.014;
+    }
+    hPos.setXYZ(i, hx, hy, hz);
+  }
+  headGeo.computeVertexNormals();
+  const headMesh = new THREE.Mesh(headGeo, skinMat);
+  headMesh.scale.set(isFemale ? 0.96 : 1.01, isFemale ? 1.00 : 1.03, isFemale ? 0.96 : 0.98);
+  headMesh.castShadow = true; head.add(headMesh);
+  addBrawlOutline(headMesh, 1.036);
+
+  // HIGH-CRAFT 3D SCULPTED EXPRESSIVE FACE (Upgraded 8322.jpg style: glossy gradient irises, curved 3D lashes, smooth capsule brows, cute 3D nose & bright grin!)
+  const faceGrp = new THREE.Group();
+  faceGrp.position.set(0, -0.004, isFemale ? -0.002 : 0.004);
+  const scleraMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const pupilMat  = new THREE.MeshBasicMaterial({ color: 0x090d16 });
+  const browMat   = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.45 });
+  const blushMat  = new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: isFemale ? 0.36 : 0.16 });
+
+  // Glossy radial-gradient anime iris texture for real depth inside 3D eyes!
+  const irisC = document.createElement('canvas'); irisC.width = 64; irisC.height = 64;
+  const irisG = irisC.getContext('2d');
+  const ig = irisG.createRadialGradient(32, 36, 4, 32, 32, 30);
+  if (isFemale) { ig.addColorStop(0, '#60a5fa'); ig.addColorStop(0.55, '#2563eb'); ig.addColorStop(1, '#1e1b4b'); }
+  else          { ig.addColorStop(0, '#d97706'); ig.addColorStop(0.55, '#78350f'); ig.addColorStop(1, '#1c1917'); }
+  irisG.fillStyle = ig; irisG.fillRect(0, 0, 64, 64);
+  const irisTex = new THREE.CanvasTexture(irisC); irisTex.colorSpace = THREE.SRGBColorSpace;
+  const irisMat = new THREE.MeshBasicMaterial({ map: irisTex });
+
+  [-1, 1].forEach((s) => {
+    const ex = s * (isFemale ? 0.064 : 0.068);
+    const ey = 0.008;
+    // Crisp 3D white eye sclera with dark cartoon eye-rim
+    const eyeRim = new THREE.Mesh(new THREE.SphereGeometry(0.039, 16, 12), pupilMat);
+    eyeRim.scale.set(isFemale ? 1.12 : 1.08, isFemale ? 1.20 : 1.04, 0.36);
+    eyeRim.position.set(ex, ey, 0.166);
+    faceGrp.add(eyeRim);
+
+    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.036, 16, 12), scleraMat);
+    sclera.scale.set(isFemale ? 1.10 : 1.06, isFemale ? 1.18 : 1.02, 0.42);
+    sclera.position.set(ex, ey, 0.169);
+    faceGrp.add(sclera);
+
+    // Rich glossy gradient 3D iris
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(isFemale ? 0.026 : 0.0245, 16, 12), irisMat);
+    iris.scale.set(1.0, isFemale ? 1.15 : 1.04, 0.42);
+    iris.position.set(ex * 0.97, ey, 0.177);
+    faceGrp.add(iris);
+
+    // Deep glossy pupil
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(isFemale ? 0.0135 : 0.013, 12, 10), pupilMat);
+    pupil.scale.set(1.0, 1.08, 0.45);
+    pupil.position.set(ex * 0.97, ey, 0.183);
+    faceGrp.add(pupil);
+
+    // Sparkling twin anime catchlights
+    const catchL = new THREE.Mesh(new THREE.SphereGeometry(isFemale ? 0.0088 : 0.0078, 8, 8), scleraMat);
+    catchL.position.set(ex - 0.009, ey + 0.012, 0.188);
+    faceGrp.add(catchL);
+    const catchS = new THREE.Mesh(new THREE.SphereGeometry(isFemale ? 0.0044 : 0.0038, 8, 8), scleraMat);
+    catchS.position.set(ex + 0.009, ey - 0.009, 0.187);
+    faceGrp.add(catchS);
+
+    // Smooth curved 3D upper eyelash arc (replaces flat boxy bar!)
+    const lashArc = new THREE.Mesh(
+      new THREE.TorusGeometry(isFemale ? 0.038 : 0.036, isFemale ? 0.0058 : 0.0052, 8, 16, Math.PI * 0.82),
+      browMat
+    );
+    lashArc.position.set(ex, ey + 0.004, 0.176);
+    lashArc.rotation.z = Math.PI * 0.09 - s * (isFemale ? 0.04 : 0.08);
+    faceGrp.add(lashArc);
+    if (isFemale) {
+      const wing = new THREE.Mesh(new THREE.CapsuleGeometry(0.0045, 0.016, 6, 8), browMat);
+      wing.position.set(ex + s * 0.040, ey + 0.022, 0.171);
+      wing.rotation.z = -s * 0.95;
+      faceGrp.add(wing);
+    }
+
+    // Smooth sculpted 3D capsule eyebrows (replaces stiff rectangular LEGO blocks!)
+    const brow = new THREE.Mesh(
+      new THREE.CapsuleGeometry(isFemale ? 0.0058 : 0.0092, isFemale ? 0.046 : 0.052, 8, 12),
+      browMat
+    );
+    brow.position.set(ex, isFemale ? 0.068 : 0.064, 0.171);
+    brow.rotation.z = Math.PI / 2 + (isFemale ? s * 0.08 : -s * 0.16);
+    faceGrp.add(brow);
+
+    // Soft warm cheek blush
+    const blush = new THREE.Mesh(new THREE.CircleGeometry(isFemale ? 0.028 : 0.022, 14), blushMat);
+    blush.position.set(s * (isFemale ? 0.096 : 0.104), -0.030, 0.156);
+    blush.rotation.y = s * 0.45;
+    faceGrp.add(blush);
+  });
+
+  // Softly sculpted cute 3D nose
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(isFemale ? 0.0135 : 0.0165, 12, 10), skinMat);
+  nose.scale.set(0.85, 1.05, 0.82);
+  nose.position.set(0, -0.020, 0.186);
+  faceGrp.add(nose);
+
+  // Cheerful 3D Bright Smile with clean white teeth crescent (upgraded 8322.jpg smile!)
+  const mouthGrp = new THREE.Group();
+  mouthGrp.position.set(0, isFemale ? -0.054 : -0.058, 0.174);
+  const mouthBg = new THREE.Mesh(
+    new THREE.CircleGeometry(isFemale ? 0.027 : 0.032, 18, Math.PI, Math.PI),
+    new THREE.MeshBasicMaterial({ color: isFemale ? 0xe11d48 : 0x991b1b })
+  );
+  mouthBg.scale.set(1.24, 0.86, 1);
+  mouthGrp.add(mouthBg);
+  const teeth = new THREE.Mesh(
+    new THREE.CircleGeometry(isFemale ? 0.023 : 0.028, 18, Math.PI, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0xffffff })
+  );
+  teeth.scale.set(1.16, 0.44, 1);
+  teeth.position.set(0, 0.001, 0.003);
+  mouthGrp.add(teeth);
+  faceGrp.add(mouthGrp);
+  head.add(faceGrp);
+
+  // Athletic sculpted ears (positioned cleanly on male vs female head width)
+  const earX = isFemale ? 0.168 : 0.184;
+  [-earX, earX].forEach((ex) => {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(isFemale ? 0.032 : 0.037, 12, 10), skinMat);
+    ear.scale.set(0.50, 1.08, 0.82); ear.position.set(ex, -0.01, -0.005); head.add(ear);
+  });
+
+  // (Protruding 3D face features replaced cleanly by High-Res Painted Face Texture above!)
+
+  // ==================== UNIFIED SCULPTED 3D HAIR SHELL ENGINE (Nintendo Switch Sports / Animal Crossing Clean Mesh!) ====================
+  // Builds ONE continuous, smoothly shaded, vertex-sculpted 3D hair shell per style (ZERO glued-on sausages, ZERO horns, ZERO skin clipping!)
+  function buildSculptedHairMesh(style) {
+    // VISUALLY VERIFIED Dramatically Distinct 11-Style Brawl Stars Hair Engine (with UVs for Anime Gloss Halo Texture!)
+    const nu = 44, nv = 22;
+    const wX = isFemale ? 0.97 : 1.015;
+    const wZ = isFemale ? 1.00 : 1.025;
+    const isLong = (style === 'bob' || style === 'hime' || style === 'hippie');
+    const isMid  = (style === 'wolf' || style === 'leaf');
+
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+
+    for (let iv = 0; iv <= nv; iv++) {
+      const t = iv / nv;
+      const poleS = Math.sin(t * Math.PI);
+      for (let iu = 0; iu <= nu; iu++) {
+        const u = iu / nu;
+        const az = -Math.PI + (Math.PI * 2) * u;
+        const nzDir = Math.cos(az);
+
+        let frontCut = 0.36;
+        if (style === 'twoblock') {
+          const part = Math.exp(-Math.pow((az - 0.36) / 0.22, 2)) * 0.16;
+          frontCut = 0.36 + part;
+        } else if (style === 'comma') {
+          const arch = Math.exp(-Math.pow((az - 0.12) / 0.32, 2)) * 0.24;
+          frontCut = 0.35 + arch;
+        } else if (style === 'ponytail') {
+          frontCut = 0.42 - Math.pow(Math.min(1, Math.abs(az) / 1.2), 2) * 0.08;
+        } else if (style === 'bob') {
+          frontCut = 0.34 + Math.cos(az * 2.0) * 0.015;
+        } else if (style === 'guile') {
+          frontCut = az < 0.08 ? 0.58 : 0.34;
+        } else if (style === 'pomade') {
+          frontCut = 0.58 - Math.abs(az) * 0.04;
+        } else if (style === 'leaf') {
+          frontCut = 0.36 + Math.exp(-Math.pow(az / 0.32, 2)) * 0.24;
+        } else if (style === 'hime') {
+          frontCut = 0.33;
+        } else if (style === 'hippie') {
+          frontCut = 0.35 + Math.sin(az * 7.0) * 0.03;
+        } else {
+          frontCut = 0.36 + Math.sin(az * 6.0) * 0.03;
+        }
+
+        const fw = Math.max(0, Math.min(1, (nzDir + 0.18) / 0.62));
+        const backCut = isLong ? -0.86 : (isMid ? -0.68 : (style === 'pomade' ? -0.26 : -0.34));
+        let minNy = backCut * (1 - fw) + frontCut * fw;
+
+        const earF = Math.exp(-Math.pow((Math.abs(az) - 1.42) / 0.28, 2));
+        if (isLong) minNy -= earF * 0.24;
+        else if (isMid) minNy -= earF * 0.22;
+        else if (style !== 'pomade') minNy -= earF * 0.12;
+
+        const ny = 1.0 * (1 - t) + minNy * t;
+        const horiz = Math.sqrt(Math.max(1e-5, 1 - ny * ny));
+
+        let rad = 0.230 + 0.022 * poleS;
+        let yLift = 0.0;
+
+        if (style === 'pomade') {
+          // Tall sculpted Colt-style swept-back pompadour crest + super tight faded sides!
+          const sideFade = Math.exp(-Math.pow((Math.abs(az) - 1.55) / 0.55, 2));
+          rad -= sideFade * 0.022 * poleS;
+          if (ny > 0.25) {
+            yLift += Math.pow(ny - 0.25, 1.3) * 0.115 * (0.5 + 0.5 * Math.max(0, nzDir));
+            rad += (ny - 0.25) * 0.032 * poleS;
+          }
+        } else if (style === 'leaf') {
+          // Vince-style dramatic flared side-wing curtain silhouette!
+          const wing = Math.exp(-Math.pow((Math.abs(az) - 1.25) / 0.45, 2));
+          rad += wing * 0.068 * Math.sin(t * Math.PI * 0.85);
+          yLift += (1 - t) * 0.025;
+        } else if (style === 'bob') {
+          // Wide lush C-curl bell bob flaring around cheeks & tucking under chin!
+          if (nzDir < 0.35) rad += 0.058 * Math.sin(t * Math.PI * 0.82) * (1 - fw * 0.7);
+        } else if (style === 'hippie') {
+          // Big bouncy wavy perm cloud silhouette!
+          rad += 0.052 * poleS + Math.sin(t * 15 + az * 7) * 0.024 * poleS;
+          yLift += (1 - t) * 0.035;
+        } else if (style === 'hime') {
+          rad += 0.026 * poleS;
+        } else if (style === 'wolf') {
+          rad += Math.sin(az * 9.0) * 0.012 * poleS;
+          if (nzDir < -0.1 && ny < 0.0) rad += (-ny) * 0.085;
+        } else if (style === 'guile') {
+          if (az < 0.1) rad -= 0.014 * poleS;
+          else { rad += 0.038 * poleS; yLift += (1 - t) * 0.035; }
+        } else if (style === 'twoblock') {
+          if (ny < 0.25) rad -= 0.015 * poleS;
+          else { rad += (ny - 0.25) * 0.042 * poleS; yLift += (ny - 0.25) * 0.028; }
+        }
+
+        const x = Math.sin(az) * horiz * rad * wX;
+        let y = ny * rad * 1.06 + 0.018 + yLift;
+        const z = Math.cos(az) * horiz * rad * wZ - 0.006;
+        if (style === 'hime' && nzDir < -0.10 && ny < -0.18) y -= (-ny - 0.18) * 0.24;
+        if (style === 'wolf' && nzDir < -0.25 && ny < -0.20) y -= (-ny - 0.20) * 0.12;
+        positions.push(x, y, z);
+        uvs.push(u, 1 - t);
+      }
+    }
+
+    const stride = nu + 1;
+    for (let iv = 0; iv < nv; iv++) {
+      for (let iu = 0; iu < nu; iu++) {
+        const a = iv * stride + iu;
+        const b = a + 1;
+        const c = (iv + 1) * stride + iu;
+        const d = c + 1;
+        indices.push(a, c, b);
+        indices.push(b, c, d);
+      }
+    }
+
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    hairMat.side = THREE.DoubleSide;
+    const mesh = new THREE.Mesh(g, hairMat);
+    mesh.castShadow = true;
+    addBrawlOutline(mesh, 1.038);
+    return mesh;
+  }
+
+  // Lightweight dummy refs for 'bald' compatibility (all styles now use their own unified sculpted shell!)
+  const hairCap = new THREE.Group(); head.add(hairCap);
+  const backHair = new THREE.Group(); head.add(backHair);
+
+  // Sculpted Wide Contoured 3D Fabric Sports Headband (real wide wrap contoured to forehead!)
+  const hbPts = [
+    new THREE.Vector2(0.224, -0.036),
+    new THREE.Vector2(0.246, -0.016),
+    new THREE.Vector2(0.248,  0.006),
+    new THREE.Vector2(0.242,  0.026),
+    new THREE.Vector2(0.222,  0.040),
+  ];
+  const headBand = new THREE.Mesh(new THREE.LatheGeometry(hbPts, 32, -Math.PI / 2, Math.PI * 2), bandMat);
+  headBand.rotation.x = -0.20;
+  headBand.position.set(0, 0.098, -0.006);
+  headBand.scale.set(isFemale ? 0.97 : 1.01, 0.90, isFemale ? 1.00 : 1.02);
+  headBand.castShadow = true;
+  head.add(headBand);
+  const hbBadge = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.020, 0.010), new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.45, roughness: 0.25 }));
+  hbBadge.position.set(0, 0.102, isFemale ? 0.242 : 0.247); hbBadge.rotation.x = -0.20; head.add(hbBadge);
+
+  // 11 SELECTABLE STYLISH 3D HAIRSTYLES
+  const hairStyles = {};
+  let ponytail1 = null, ponytail2 = null, headbandTails = [];
+
+  // Trailing headband ribbons pivoted at knot
+  [-0.024, 0.024].forEach((bx, bi) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(bx, 0.055, -0.194);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.15, 0.008), trimMat);
+    tail.position.set(0, -0.075, -0.01);
+    tail.rotation.set(0.28, 0, bi === 0 ? 0.16 : -0.16);
+    pivot.add(tail); head.add(pivot); headbandTails.push(pivot);
+  });
+
+  // Build all 11 clean, unified sculpted 3D hairstyles (ZERO glued-on capsules/horns!)
+  const styleIds = ['twoblock', 'comma', 'bob', 'ponytail', 'wolf', 'leaf', 'guile', 'hippie', 'hime', 'pomade', 'bald'];
+  styleIds.forEach((sid) => {
+    const grp = new THREE.Group();
+    if (sid === 'bald') {
+      const domeShine = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42 }));
+      domeShine.scale.set(1.2, 0.55, 0.85); domeShine.position.set(0.055, 0.168, 0.072); grp.add(domeShine);
+    } else {
+      grp.add(buildSculptedHairMesh(sid));
+      if (sid === 'ponytail') {
+        const hairTie = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.014, 8, 16), trimMat);
+        hairTie.position.set(0, 0.095, -0.198); grp.add(hairTie);
+        ponytail1 = new THREE.Group(); ponytail1.position.set(0, 0.095, -0.204); grp.add(ponytail1);
+        const ptUpper = new THREE.Mesh(createTaperedLimbGeo(0.055, 0.068, 0.044, 0.22, 14), hairMat);
+        ptUpper.rotation.x = 0.52; ptUpper.castShadow = true; ponytail1.add(ptUpper);
+        ponytail2 = new THREE.Group(); ponytail2.position.set(0, -0.18, -0.10); ponytail1.add(ponytail2);
+        const ptLower = new THREE.Mesh(createTaperedLimbGeo(0.046, 0.038, 0.012, 0.20, 12), hairMat);
+        ptLower.rotation.x = 0.25; ptLower.castShadow = true; ponytail2.add(ptLower);
+      }
+    }
+    head.add(grp);
+    hairStyles[sid] = grp;
+  });
+
+  // Initialize default hairstyle visibility based on gender
+  const defHairId = isFemale ? 'ponytail' : 'twoblock';
+  Object.entries(hairStyles).forEach(([k, grp]) => { grp.visible = (k === defHairId); });
+
+  // Arms (Clavicle -> Shoulder -> Elbow -> Wrist — Male: broader shoulders & muscular arms / Female: sleek narrow shoulders & slender arms)
+  function makeArm(isRacketArm) {
+    const side = isRacketArm ? -1 : 1; // Facing +Z: anatomical RIGHT is -X, LEFT is +X!
+    const armR = isFemale ? 0.040 : 0.052;
+    const foreR = isFemale ? 0.033 : 0.043;
+    const clavicle = new THREE.Group();
+    clavicle.position.set(side * (isFemale ? 0.050 : 0.072), 0.28, 0);
+    spine.add(clavicle);
+
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * (isFemale ? 0.132 : 0.162), -0.01, 0);
+    clavicle.add(shoulder);
+
+    // Real 3D Open-Bell Flared Fabric Sleeve (wider opening than skin arm + dark hollow shadow rim!)
+    const slTopR = isFemale ? 0.062 : 0.076;
+    const slBotR = isFemale ? 0.078 : 0.094;
+    const sleeveGrp = new THREE.Group();
+    const sleeveCap = new THREE.Mesh(new THREE.SphereGeometry(slTopR * 0.94, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), sleeveMat);
+    sleeveCap.scale.set(1.0, 0.72, 1.0); sleeveCap.position.y = 0.002; sleeveGrp.add(sleeveCap);
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(slTopR, slBotR, isFemale ? 0.155 : 0.170, 18, 1, false), sleeveMat);
+    sleeve.position.y = -0.065; sleeve.castShadow = true; sleeveGrp.add(sleeve);
+    const sleeveHole = new THREE.Mesh(new THREE.CircleGeometry(slBotR - 0.003, 18), innerShadowMat);
+    sleeveHole.rotation.x = Math.PI / 2; sleeveHole.position.y = isFemale ? -0.141 : -0.149; sleeveGrp.add(sleeveHole);
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(slBotR - 0.001, 0.0075, 8, 18), trimMat);
+    cuff.rotation.x = Math.PI / 2; cuff.position.y = isFemale ? -0.141 : -0.149; sleeveGrp.add(cuff);
+    shoulder.add(sleeveGrp);
+
+    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(armR, 0.16, 8, 16), skinMat);
+    upperArm.position.y = -0.12; upperArm.castShadow = true; shoulder.add(upperArm);
+
+    const elbow = new THREE.Group(); elbow.position.y = -0.235; shoulder.add(elbow);
+    const elbowCap = new THREE.Mesh(new THREE.SphereGeometry(foreR * 1.04, 12, 10), skinMat);
+    elbowCap.castShadow = true; elbow.add(elbowCap);
+
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(foreR, 0.15, 8, 16), skinMat);
+    forearm.position.y = -0.105; forearm.scale.set(0.95, 1.0, 0.95); forearm.castShadow = true; elbow.add(forearm);
+
+    const wbMat = new THREE.MeshToonMaterial({ color: isFemale ? 0xf8fafc : 0x1d4ed8, gradientMap: toonRamp });
+    const wb = new THREE.Mesh(new THREE.CylinderGeometry(foreR + 0.003, foreR + 0.001, 0.064, 14), wbMat);
+    wb.position.y = -0.175; wb.visible = isRacketArm; elbow.add(wb);
+    // 3D Athletic Compression Arm Sleeve (fitted cleanly to male vs female arm radius!)
+    const armSleeveMat = new THREE.MeshToonMaterial({ color: 0x111827, gradientMap: toonRamp });
+    const armSleeveAccentMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: toonRamp });
+    const armSleeveUpper = new THREE.Mesh(new THREE.CapsuleGeometry(armR + 0.0035, 0.145, 8, 16), armSleeveMat);
+    armSleeveUpper.position.y = -0.135; armSleeveUpper.visible = false; shoulder.add(armSleeveUpper);
+    const armSleeveGrip = new THREE.Mesh(new THREE.TorusGeometry(armR + 0.0045, 0.0055, 8, 16), armSleeveAccentMat);
+    armSleeveGrip.rotation.x = Math.PI / 2; armSleeveGrip.position.y = -0.068; armSleeveGrip.visible = false; shoulder.add(armSleeveGrip);
+    const armSleeveFore = new THREE.Mesh(new THREE.CapsuleGeometry(foreR + 0.0035, 0.135, 8, 16), armSleeveMat);
+    armSleeveFore.position.y = -0.095; armSleeveFore.visible = false; elbow.add(armSleeveFore);
+    const armSleeveCuff = new THREE.Mesh(new THREE.TorusGeometry(foreR + 0.0045, 0.005, 8, 16), armSleeveAccentMat);
+    armSleeveCuff.rotation.x = Math.PI / 2; armSleeveCuff.position.y = -0.165; armSleeveCuff.visible = false; elbow.add(armSleeveCuff);
+
+    const wrist = new THREE.Group(); wrist.position.y = -0.22; elbow.add(wrist);
+    wrist.add(new THREE.Mesh(new THREE.SphereGeometry(isFemale ? 0.040 : 0.048, 14, 12), skinMat));
+
+    let racket = null;
+    if (isRacketArm) {
+      racket = createRacket3D(isFemale ? RACKETS.arc11pro : RACKETS.bs12);
+      racket.rotation.x = Math.PI * 0.48;
+      wrist.add(racket);
+    }
+    // Real 3D Long Sleeve Lower Arm + Ribbed Wrist Cuff (toggled for Hoodies, Sweatshirts & Track Jackets!)
+    const longSleeveUpper = new THREE.Mesh(new THREE.CylinderGeometry(armR + 0.015, armR + 0.013, 0.14, 16), sleeveMat);
+    longSleeveUpper.position.y = -0.175; longSleeveUpper.visible = false; longSleeveUpper.castShadow = true; shoulder.add(longSleeveUpper);
+    const longSleeveLower = new THREE.Mesh(new THREE.CylinderGeometry(foreR + 0.015, foreR + 0.010, 0.205, 16), sleeveMat);
+    longSleeveLower.position.y = -0.102; longSleeveLower.visible = false; longSleeveLower.castShadow = true; elbow.add(longSleeveLower);
+    const longSleeveCuff = new THREE.Mesh(new THREE.CylinderGeometry(foreR + 0.011, foreR + 0.007, 0.042, 16), trimMat);
+    longSleeveCuff.position.y = -0.195; longSleeveCuff.visible = false; elbow.add(longSleeveCuff);
+
+    return { clavicle, shoulder, elbow, wrist, sleeveGrp, longSleeveUpper, longSleeveLower, longSleeveCuff, wb, wbMat, armSleeveMat, armSleeveAccentMat, armSleeveUpper, armSleeveGrip, armSleeveFore, armSleeveCuff, racket };
+  }
+
+  // Legs (Hip -> Knee -> Ankle — Male: stronger athletic thighs & calves / Female: slender agile legs)
+  function makeLeg(side) {
+    const thighR = isFemale ? 0.060 : 0.074;
+    const shinR  = isFemale ? 0.046 : 0.056;
+    const hip = new THREE.Group(); hip.position.set(side * (isFemale ? 0.098 : 0.110), -0.04, 0); pelvis.add(hip);
+    // Real 3D Loose Flared Badminton Shorts (flares cleanly away from thigh with dark hollow shadow opening!)
+    const shTopR = isFemale ? 0.088 : 0.099;
+    const shBotR = isFemale ? 0.104 : 0.116;
+    const shortLeg = new THREE.Mesh(new THREE.CylinderGeometry(shTopR, shBotR, 0.225, 18), shortsMat);
+    shortLeg.position.y = -0.095; shortLeg.castShadow = true; hip.add(shortLeg);
+    const shortHole = new THREE.Mesh(new THREE.CircleGeometry(shBotR - 0.003, 18), innerShadowMat);
+    shortHole.rotation.x = Math.PI / 2; shortHole.position.y = -0.206; hip.add(shortHole);
+    const shortHem = new THREE.Mesh(new THREE.TorusGeometry(shBotR - 0.001, 0.007, 8, 18), trimMat);
+    shortHem.rotation.x = Math.PI / 2; shortHem.position.y = -0.206; hip.add(shortHem);
+
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(thighR, 0.24, 8, 18), skinMat);
+    thigh.position.y = -0.175; thigh.castShadow = true; hip.add(thigh);
+
+    const knee = new THREE.Group(); knee.position.y = -0.345; hip.add(knee);
+    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(shinR * 1.12, 14, 12), skinMat);
+    kneeCap.castShadow = true; knee.add(kneeCap);
+
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(shinR, 0.24, 8, 18), skinMat);
+    shin.position.y = -0.165; shin.castShadow = true; knee.add(shin);
+
+    // 3D Athletic Leg / Calf / Knee Compression Sleeve (fitted cleanly to male vs female leg radius!)
+    const legSleeveMat = new THREE.MeshToonMaterial({ color: 0x111827, gradientMap: toonRamp });
+    const legSleeveAccentMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: toonRamp });
+    const legSleeveKnee = new THREE.Mesh(new THREE.CapsuleGeometry(thighR + 0.0035, 0.095, 8, 16), legSleeveMat);
+    legSleeveKnee.position.y = -0.31; legSleeveKnee.visible = false; hip.add(legSleeveKnee);
+    const legSleeveKneeTrim = new THREE.Mesh(new THREE.CylinderGeometry(thighR + 0.0045, thighR + 0.0045, 0.016, 16), legSleeveAccentMat);
+    legSleeveKneeTrim.position.y = -0.255; legSleeveKneeTrim.visible = false; hip.add(legSleeveKneeTrim);
+    const legSleeveCalf = new THREE.Mesh(new THREE.CapsuleGeometry(shinR + 0.005, 0.145, 8, 16), legSleeveMat);
+    legSleeveCalf.position.y = -0.13; legSleeveCalf.visible = false; knee.add(legSleeveCalf);
+    const legSleeveCalfTrim = new THREE.Mesh(new THREE.CylinderGeometry(shinR + 0.0065, shinR + 0.0065, 0.016, 16), legSleeveAccentMat);
+    legSleeveCalfTrim.position.y = -0.055; legSleeveCalfTrim.visible = false; knee.add(legSleeveCalfTrim);
+
+    // Athletic Crew Socks with Twin Sport Stripes!
+    const sock = new THREE.Mesh(new THREE.CylinderGeometry(shinR - 0.001, shinR - 0.007, 0.13, 14), whiteMat);
+    sock.position.y = -0.255; knee.add(sock);
+    const sockStripe = new THREE.Mesh(new THREE.CylinderGeometry(shinR + 0.0005, shinR - 0.0005, 0.018, 14), trimMat);
+    sockStripe.position.y = -0.205; knee.add(sockStripe);
+
+    const ankle = new THREE.Group(); ankle.position.y = -0.34; ankle.scale.set(1.06, 1.06, 1.06); knee.add(ankle);
+
+    // Multi-Tone Pro Badminton Court Shoe (Upper + White Midsole + Authentic Gum Non-Marking Outsole!)
+    const sneaker = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.138, 8, 16), shoeMat);
+    sneaker.rotation.x = Math.PI / 2; sneaker.scale.set(1.06, 1.0, 0.82);
+    sneaker.position.set(0, -0.018, 0.054); sneaker.castShadow = true; ankle.add(sneaker); addBrawlOutline(sneaker, 1.045);
+    // Sculpted 3D Badminton Shoe Tongue, Twin White Lace Bars & Heel Pull-Tab!
+    const shoeTongue = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.022, 0.095), soleMat);
+    shoeTongue.position.set(0, 0.020, 0.048); shoeTongue.rotation.x = 0.26; ankle.add(shoeTongue);
+    [0.030, 0.056, 0.082].forEach((lz) => {
+      const lace = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.008, 0.010), whiteMat);
+      lace.position.set(0, 0.030 - (lz - 0.030) * 0.22, lz); ankle.add(lace);
+    });
+    const heelTab = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.036, 0.016), trimMat);
+    heelTab.position.set(0, 0.022, -0.048); heelTab.rotation.x = -0.25; ankle.add(heelTab);
+    // 3D Padded Ankle Collar Cushion & Reinforced Court Toe-Drag Guard!
+    const shoeCollar = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.013, 8, 16), soleMat);
+    shoeCollar.rotation.x = Math.PI / 2; shoeCollar.position.set(0, 0.018, -0.008); ankle.add(shoeCollar);
+    const toeGuard = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), gumMat);
+    toeGuard.scale.set(1.02, 0.62, 0.72); toeGuard.rotation.x = Math.PI / 2;
+    toeGuard.position.set(0, -0.030, 0.132); ankle.add(toeGuard);
+
+    const midsole = new THREE.Mesh(new THREE.CapsuleGeometry(0.060, 0.144, 8, 16), soleMat);
+    midsole.rotation.x = Math.PI / 2; midsole.scale.set(1.10, 1.0, 0.34);
+    midsole.position.set(0, -0.052, 0.054); ankle.add(midsole);
+
+    const gumSole = new THREE.Mesh(new THREE.CapsuleGeometry(0.061, 0.146, 8, 14), gumMat);
+    gumSole.rotation.x = Math.PI / 2; gumSole.scale.set(1.10, 1.0, 0.18);
+    gumSole.position.set(0, -0.066, 0.054); ankle.add(gumSole);
+
+    // Real 3D Full-Length Streetwear Pants (Wide Denim Jeans / Melange Joggers / 2-Stripe Track Pants!)
+    const longPantsUpper = new THREE.Mesh(new THREE.CylinderGeometry(thighR + 0.028, thighR + 0.022, 0.355, 18), shortsMat);
+    longPantsUpper.position.y = -0.165; longPantsUpper.visible = false; longPantsUpper.castShadow = true; hip.add(longPantsUpper);
+    const longPantsLower = new THREE.Mesh(new THREE.CylinderGeometry(shinR + 0.028, shinR + 0.018, 0.335, 18), shortsMat);
+    longPantsLower.position.y = -0.155; longPantsLower.visible = false; longPantsLower.castShadow = true; knee.add(longPantsLower);
+    const pantsCuff = new THREE.Mesh(new THREE.TorusGeometry(shinR + 0.018, 0.012, 8, 18), trimMat);
+    pantsCuff.rotation.x = Math.PI / 2; pantsCuff.position.y = -0.315; pantsCuff.visible = false; knee.add(pantsCuff);
+
+    return { hip, knee, ankle, shortLeg, shortHole, shortHem, sock, sockStripe, longPantsUpper, longPantsLower, pantsCuff, legSleeveMat, legSleeveAccentMat, legSleeveKnee, legSleeveKneeTrim, legSleeveCalf, legSleeveCalfTrim };
+  }
+
+  const rArm = makeArm(true);
+  const lArm = makeArm(false);
+  const rLeg = makeLeg(-1);
+  const lLeg = makeLeg(1);
+
+  // 3D Unlockable Pro Wrap-Around Sports Goggles (Curved Mirror Shield Lens + Matte Black Frame + Nose Bridge + Temple Arms!)
+  const accShades = new THREE.Group();
+  const gogFrameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.45 });
+  // Iridescent cyan-sapphire curved mirror lens texture with glossy diagonal specular reflection!
+  const lc = document.createElement('canvas'); lc.width = 256; lc.height = 96;
+  const lg = lc.getContext('2d');
+  const lgr = lg.createLinearGradient(0, 0, 256, 96);
+  lgr.addColorStop(0, '#0284c7'); lgr.addColorStop(0.45, '#06b6d4'); lgr.addColorStop(0.75, '#38bdf8'); lgr.addColorStop(1, '#1d4ed8');
+  lg.fillStyle = lgr; lg.fillRect(0, 0, 256, 96);
+  // Glossy diagonal sports mirror reflection streaks
+  lg.fillStyle = 'rgba(255,255,255,0.52)';
+  lg.beginPath(); lg.moveTo(46, 0); lg.lineTo(74, 0); lg.lineTo(42, 96); lg.lineTo(14, 96); lg.closePath(); lg.fill();
+  lg.fillStyle = 'rgba(255,255,255,0.28)';
+  lg.beginPath(); lg.moveTo(164, 0); lg.lineTo(182, 0); lg.lineTo(150, 96); lg.lineTo(132, 96); lg.closePath(); lg.fill();
+  const lensTex = new THREE.CanvasTexture(lc); lensTex.colorSpace = THREE.SRGBColorSpace;
+  const gogLensMat = new THREE.MeshStandardMaterial({
+    map: lensTex, transparent: true, opacity: 0.86, roughness: 0.08, metalness: 0.65, side: THREE.DoubleSide,
+  });
+
+  // Curved wrap-around left & right aerodynamic sports lenses (contouring around the face!)
+  [-1, 1].forEach((s) => {
+    const lens = new THREE.Mesh(new THREE.SphereGeometry(0.052, 16, 12), gogLensMat);
+    lens.scale.set(1.38, 0.92, 0.42);
+    lens.position.set(s * 0.072, 0.014, 0.184);
+    lens.rotation.y = s * 0.34;
+    accShades.add(lens);
+
+    // Sleek sculpted upper & outer sport frame rim hugging each lens
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.054, 0.0085, 8, 20), gogFrameMat);
+    rim.scale.set(1.38, 0.92, 0.65);
+    rim.position.set(s * 0.072, 0.014, 0.183);
+    rim.rotation.y = s * 0.34;
+    accShades.add(rim);
+
+    // Sporty aerodynamic side temple arm wrapping smoothly back over each ear!
+    const temple = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.018, 0.175), gogFrameMat);
+    temple.position.set(s * 0.168, 0.020, 0.085);
+    temple.rotation.y = -s * 0.10;
+    accShades.add(temple);
+    const earTip = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.016, 0.042), new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.4 }));
+    earTip.position.set(s * 0.176, 0.008, -0.012);
+    earTip.rotation.x = 0.45;
+    accShades.add(earTip);
+  });
+
+  // Contoured center nose bridge connecting left & right goggle rims (leaves nose cleanly visible below!)
+  const bridge = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.008, 8, 14, Math.PI), gogFrameMat);
+  bridge.position.set(0, 0.016, 0.194);
+  accShades.add(bridge);
+  // Aerodynamic top brow bar accent
+  const browBar = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.16, 10), gogFrameMat);
+  browBar.rotation.z = Math.PI / 2;
+  browBar.position.set(0, 0.056, 0.190);
+  accShades.add(browBar);
+
+  accShades.scale.set(isFemale ? 0.94 : 1.0, isFemale ? 0.96 : 1.0, isFemale ? 0.97 : 1.0);
+  accShades.visible = false;
+  head.add(accShades);
+
+  const accCrown = new THREE.Group();
+  const crownMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.35, roughness: 0.22, metalness: 0.75 });
+  const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.10, 0.065, 16), crownMat);
+  crownBase.position.y = 0.255;
+  accCrown.add(crownBase);
+  for (let ci = 0; ci < 5; ci++) {
+    const ang = (ci / 5) * Math.PI * 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.075, 6), crownMat);
+    spike.position.set(Math.cos(ang) * 0.095, 0.31, Math.sin(ang) * 0.095);
+    accCrown.add(spike);
+  }
+  accCrown.visible = false;
+  head.add(accCrown);
+
+  return {
+    group: root, pelvis, waist, spine, neck, head, skirtMesh, ponytail1, ponytail2, headbandTails,
+    rArm, lArm, rLeg, lLeg,
+    mats: { topMat, sleeveMat, shortsMat, trimMat, bandMat, shoeMat, hairMat, skinMat },
+    accs: { shades: accShades, crown: accCrown, headBand, hbBadge },
+    garment: { waistMesh, chestMesh, collarRing, anorakGroup, hoodieGroup, storyGoldGroup, storyKorGroup },
+    hairStyles,
+    hairBase: { hairCap, backHair },
+  };
+}
+
+function createPlayer(id, z) {
+  const isFemale = id === 2;
+  const root = new THREE.Group();
+  scene.add(root);
+
+  const groundRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.32, 0.40, 36),
+    new THREE.MeshBasicMaterial({ color: isFemale ? 0xf43f5e : 0x38bdf8, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+  );
+  groundRing.rotation.x = -Math.PI / 2; groundRing.position.y = 0.018;
+  scene.add(groundRing);
+
+  // Outfit-Tiered Prestige Outer Ground Ring (Zero gameplay/hitbox effect — pure cosmetic!)
+  const groundRingOuter = new THREE.Group();
+  groundRingOuter.position.y = 0.016;
+  const _grArcMatA = new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.78, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+  const _grArcMatB = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+  const _grArcsA = [];
+  const _grArcsB = [];
+  for (let k = 0; k < 2; k++) {
+    const a1 = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.52, 24, 1, k * Math.PI + 0.14, Math.PI - 0.28), _grArcMatA);
+    a1.rotation.x = -Math.PI / 2;
+    groundRingOuter.add(a1);
+    _grArcsA.push(a1);
+    const a2 = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.59, 24, 1, k * Math.PI + Math.PI * 0.5 + 0.22, Math.PI - 0.44), _grArcMatB);
+    a2.rotation.x = -Math.PI / 2;
+    groundRingOuter.add(a2);
+    _grArcsB.push(a2);
+  }
+  groundRingOuter.visible = false;
+  groundRingOuter.userData = { matA: _grArcMatA, matB: _grArcMatB, tier: 'basic' };
+  scene.add(groundRingOuter);
+
+  const rig = createHumanAthleteRig(isFemale);
+  root.add(rig.group);
+
+  return {
+    id, isFemale, root, groundRing, groundRingOuter, rig,
+    customModel: null, customMixer: null, customRacket: null,
+    x: 0, y: 0, z, vx: 0, vy: 0, vz: 0, prevVx: 0, prevVz: 0,
+    leanX: 0, leanZ: 0, landSquash: 0,
+    attackDir: id === 1 ? -1 : 1,
+    onGround: true, stamina: 100,
+    splitStepTimer: 0, stridePhase: 0,
+    swingTimer: 0, swingDuration: 0.34, swingMotion: 'fhOverhead',
+    ponytailLag1: 0, ponytailLag2: 0, racketSpec: isFemale ? RACKETS.arc11pro : RACKETS.bs12, handedness: 'right', activeRacket: rig.rArm.racket, brakeSqueakCd: 0, emote: null, emotePhase: 0, jumpStretch: 0, swingArc: [], swingArcColor: '#38bdf8',
+    moveX: 0, moveZ: 0, lastAimX: 0, lastAimZ: 0, lastAimTimer: 0, lastShotAimX: 0, serveAimX: null, serveAimZ: null, serveIsLong: false, serveJoyActive: false, jumpBuffer: 0, swingBufferTimer: 0, swingBufferAct: null, hitTargetPos: null,
+    springs: {
+      pelvY: { x: 0.78, v: 0 }, pelvRotY: { x: -0.22, v: 0 },
+      spnX: { x: 0.18, v: 0 }, spnY: { x: -0.14, v: 0 }, spnZ: { x: 0, v: 0 },
+      bodyYaw: { x: 0, v: 0 },
+    },
+    keyInput: { left: false, right: false, up: false, down: false },
+    joyInput: { x: 0, y: 0 },
+    aiTargetX: 0, aiTargetZ: z, aiReactTimer: 0, aiThinkTimer: 0, aiJumpIntent: false,
+  };
+}
+
+const p1 = createPlayer(1, 2.85);
+const p2 = createPlayer(2, -2.85);
+
+// Universal Humanoid .GLB Loader (VRoid / Ready Player Me / Mixamo) with Auto Racket & Swing Rig!
+const gltfLoader = new GLTFLoader();
+
+function findHumanoidBone(boneMap, patterns) {
+  const entries = Object.entries(boneMap);
+  for (const pat of patterns) {
+    const re = new RegExp(pat, 'i');
+    const hit = entries.find(([name]) => re.test(name));
+    if (hit) return hit[1];
+  }
+  return null;
+}
+
+function attachCustomGlbToPlayer(p, file) {
+  const url = URL.createObjectURL(file);
+  gltfLoader.load(url, (gltf) => {
+    if (p.customModel) p.root.remove(p.customModel);
+    p.rig.group.visible = false;
+    const m = gltf.scene;
+    const rawBones = {};
+    m.traverse((o) => {
+      if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+      if (o.isBone) rawBones[o.name] = o;
+    });
+
+    // Normalize avatar height to ~1.78m and plant feet at y = 0
+    const box = new THREE.Box3().setFromObject(m);
+    const h = Math.max(0.1, box.max.y - box.min.y);
+    const scale = (p.isFemale ? 1.72 : 1.80) / h;
+    m.scale.setScalar(scale);
+    m.position.y = -box.min.y * scale;
+    p.root.add(m);
+    p.customModel = m;
+    p._isUserLocalFileGlb = true;
+
+    // Auto-detect standard humanoid bones (Mixamo / Ready Player Me / VRoid / Blender)
+    const cb = {
+      hips:     findHumanoidBone(rawBones, ['hips$', 'j_bip_c_hips', 'pelvis']),
+      spine:    findHumanoidBone(rawBones, ['spine1$', 'j_bip_c_chest', 'spine2$', 'spine$']),
+      head:     findHumanoidBone(rawBones, ['head$', 'j_bip_c_head']),
+      rArm:     findHumanoidBone(rawBones, ['rightarm$', 'j_bip_r_upperarm', 'upperarm[_.]?r', 'arm[_.]?r']),
+      rFore:    findHumanoidBone(rawBones, ['rightforearm$', 'j_bip_r_lowerarm', 'lowerarm[_.]?r', 'forearm[_.]?r']),
+      rHand:    findHumanoidBone(rawBones, ['righthand$', 'j_bip_r_hand', 'hand[_.]?r']),
+      lArm:     findHumanoidBone(rawBones, ['leftarm$', 'j_bip_l_upperarm', 'upperarm[_.]?l', 'arm[_.]?l']),
+      lFore:    findHumanoidBone(rawBones, ['leftforearm$', 'j_bip_l_lowerarm', 'lowerarm[_.]?l', 'forearm[_.]?l']),
+      lHand:    findHumanoidBone(rawBones, ['lefthand$', 'j_bip_l_hand', 'hand[_.]?l']),
+      rUpLeg:   findHumanoidBone(rawBones, ['rightupleg$', 'j_bip_r_upperleg', 'thigh[_.]?r']),
+      rLeg:     findHumanoidBone(rawBones, ['rightleg$', 'j_bip_r_lowerleg', 'shin[_.]?r', 'calf[_.]?r']),
+      lUpLeg:   findHumanoidBone(rawBones, ['leftupleg$', 'j_bip_l_upperleg', 'thigh[_.]?l']),
+      lLeg:     findHumanoidBone(rawBones, ['leftleg$', 'j_bip_l_lowerleg', 'shin[_.]?l', 'calf[_.]?l']),
+    };
+    p.customBones = cb;
+    p.customRest = {};
+    Object.entries(cb).forEach(([k, bone]) => {
+      if (bone) p.customRest[k] = bone.rotation.clone();
+    });
+
+    // Auto-mount player's 3D Pro Racket onto detected hand bone (respecting handedness!)
+    const mountHand = p.handedness === 'left' ? (cb.lHand || cb.rHand) : (cb.rHand || cb.lHand);
+    if (mountHand && p.activeRacket) {
+      m.updateMatrixWorld(true);
+      const worldScale = new THREE.Vector3();
+      mountHand.getWorldScale(worldScale);
+      const invS = 1 / Math.max(0.005, worldScale.x);
+      p.activeRacket.scale.setScalar(invS);
+      p.activeRacket.position.set(0, 0.08 * invS, 0.02 * invS);
+      p.activeRacket.rotation.set(Math.PI * 0.48, 0, 0);
+      mountHand.add(p.activeRacket);
+    }
+
+    if (gltf.animations?.length) {
+      p.customMixer = new THREE.AnimationMixer(m);
+      p.customMixer.clipAction(gltf.animations[0]).play();
+    }
+    const _mb = document.getElementById('modelBadge'); if (_mb) _mb.textContent = `✨ ${p.id}P 커스텀 .glb (${file.name}) 라켓·스윙 연동 완료!`;
+  });
+}
+
+function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
+  if (p.customModel) p.root.remove(p.customModel);
+  p.rig.group.visible = false;
+  const m = clonedScene;
+  const rawBones = {};
+  m.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true; o.receiveShadow = true;
+      if (o.material) {
+        const cloneMat = (mt) => {
+          const cm = mt.clone();
+          if (cm.roughness !== undefined) cm.roughness = Math.max(0.55, cm.roughness);
+          if (tintHex && cm.color) cm.color.lerp(new THREE.Color(tintHex), 0.34);
+          return cm;
+        };
+        o.material = Array.isArray(o.material) ? o.material.map(cloneMat) : cloneMat(o.material);
+      }
+    }
+    if (o.isBone) rawBones[o.name] = o;
+  });
+
+  const cb = {
+    hips:     findHumanoidBone(rawBones, ['hips$', 'j_bip_c_hips', 'pelvis']),
+    spine:    findHumanoidBone(rawBones, ['spine1$', 'j_bip_c_chest', 'spine2$', 'spine$']),
+    head:     findHumanoidBone(rawBones, ['head$', 'j_bip_c_head']),
+    rArm:     findHumanoidBone(rawBones, ['rightarm$', 'j_bip_r_upperarm', 'upperarm[_.]?r', 'arm[_.]?r']),
+    rFore:    findHumanoidBone(rawBones, ['rightforearm$', 'j_bip_r_lowerarm', 'lowerarm[_.]?r', 'forearm[_.]?r']),
+    rHand:    findHumanoidBone(rawBones, ['righthand$', 'j_bip_r_hand', 'hand[_.]?r']),
+    lArm:     findHumanoidBone(rawBones, ['leftarm$', 'j_bip_l_upperarm', 'upperarm[_.]?l', 'arm[_.]?l']),
+    lFore:    findHumanoidBone(rawBones, ['leftforearm$', 'j_bip_l_lowerarm', 'lowerarm[_.]?l', 'forearm[_.]?l']),
+    lHand:    findHumanoidBone(rawBones, ['lefthand$', 'j_bip_l_hand', 'hand[_.]?l']),
+    rUpLeg:   findHumanoidBone(rawBones, ['rightupleg$', 'j_bip_r_upperleg', 'thigh[_.]?r']),
+    rLeg:     findHumanoidBone(rawBones, ['rightleg$', 'j_bip_r_lowerleg', 'shin[_.]?r', 'calf[_.]?r']),
+    rFoot:    findHumanoidBone(rawBones, ['rightfoot$', 'j_bip_r_foot', 'foot[_.]?r']),
+    lUpLeg:   findHumanoidBone(rawBones, ['leftupleg$', 'j_bip_l_upperleg', 'thigh[_.]?l']),
+    lLeg:     findHumanoidBone(rawBones, ['leftleg$', 'j_bip_l_lowerleg', 'shin[_.]?l', 'calf[_.]?l']),
+    lFoot:    findHumanoidBone(rawBones, ['leftfoot$', 'j_bip_l_foot', 'foot[_.]?l']),
+  };
+
+  // Guaranteed Exact Geometry-Space Box3 Height Normalization (immune to uninitialized SkinnedMesh boneMatrices!)
+  m.position.set(0, 0, 0);
+  m.scale.setScalar(1);
+  m.updateMatrixWorld(true);
+  const targetH = p.isFemale ? 1.70 : 1.78;
+  const box = new THREE.Box3();
+  const tmpBox = new THREE.Box3();
+  m.traverse((o) => {
+    if (o.isMesh) {
+      o.frustumCulled = false;
+      if (o.isSkinnedMesh && o.skeleton) {
+        try { o.skeleton.update(); } catch (_) {}
+      }
+      if (o.geometry) {
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        if (o.geometry.boundingBox && !o.geometry.boundingBox.isEmpty()) {
+          tmpBox.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+          box.union(tmpBox);
+        }
+      }
+    }
+  });
+  if (box.isEmpty()) box.setFromObject(m);
+  let rawH = box.max.y - box.min.y;
+  let minY = box.min.y;
+  if (!Number.isFinite(rawH) || rawH < 0.05 || rawH > 5000) {
+    rawH = 1.75; minY = 0;
+  }
+  const scale = Math.max(0.005, Math.min(50, targetH / rawH));
+  m.scale.setScalar(scale);
+  m.position.y = Number.isFinite(-minY * scale) ? Math.max(-5, Math.min(5, -minY * scale)) : 0;
+  p.root.add(m);
+  p.customModel = m;
+  p.customBones = cb;
+  p.customRest = {};
+  Object.entries(cb).forEach(([k, bone]) => { if (bone) p.customRest[k] = bone.rotation.clone(); });
+  p.customHipsBaseY = cb.hips ? cb.hips.position.y : 0;
+
+  // Mount Pro Racket cleanly into detected hand bone (respecting Left/Right handedness!)
+  const mountHand = p.handedness === 'left' ? (cb.lHand || cb.rHand) : (cb.rHand || cb.lHand);
+  if (mountHand && p.activeRacket) {
+    m.updateMatrixWorld(true);
+    const ws = new THREE.Vector3();
+    mountHand.getWorldScale(ws);
+    const safeWs = Number.isFinite(ws.x) ? Math.abs(ws.x) : 1;
+    const invS = Math.max(0.1, Math.min(200, 1 / Math.max(0.005, safeWs)));
+    const isLeftMount = (mountHand === cb.lHand);
+    p.activeRacket.scale.setScalar(invS);
+    p.activeRacket.position.set((isLeftMount ? -0.01 : 0.01) * invS, 0.065 * invS, 0.025 * invS);
+    p.activeRacket.rotation.set(0.18, 0, isLeftMount ? Math.PI * 0.42 : -Math.PI * 0.42);
+    mountHand.add(p.activeRacket);
+  }
+
+  const badge = document.getElementById('modelBadge');
+  if (badge && labelText) badge.textContent = labelText;
+}
+
+// Production .GLB 3D Humanoid Avatar Loader:
+// Priority 1: Local GitHub Pages files (./player_male.glb, ./player_female.glb)
+// Priority 2: Official Three.js CDN rigged 3D humanoid models (Xbot.glb / Michelle.glb)
+const GLB_AVATAR_SOURCES = { male: [], female: [] };
+const _glbTemplateCache = { male: null, female: null };
+const _glbLoadingState = { male: false, female: false };
+
+function detachCustomGlbFromPlayer(p) {
+  if (!p) return;
+  const targetWrist = (p.handedness === 'left' && p.rig?.lArm?.wrist) ? p.rig.lArm.wrist : p.rig?.rArm?.wrist;
+  if (p.activeRacket && p.activeRacket.parent && p.activeRacket.parent !== targetWrist) {
+    p.activeRacket.parent.remove(p.activeRacket);
+  }
+  if (p.customModel) {
+    p.root.remove(p.customModel);
+    p.customModel = null;
+    p.customBones = null;
+    p.customRest = null;
+    p.customMixer = null;
+    p._glbGenderKey = null;
+  }
+  if (p.rig && p.rig.group) {
+    p.rig.group.visible = true;
+    if (p.activeRacket && targetWrist) {
+      p.activeRacket.scale.setScalar(1);
+      p.activeRacket.position.set(0, 0, 0);
+      p.activeRacket.rotation.set(Math.PI * 0.48, 0, 0);
+      targetWrist.add(p.activeRacket);
+    }
+  }
+}
+
+function loadGlbAvatarForPlayer() {}
+function loadDefaultHumanAvatars() {}
+
+document.getElementById('glbFileInput1')?.addEventListener('change', (e) => {
+  if (e.target.files?.[0]) attachCustomGlbToPlayer(p1, e.target.files[0]);
+});
+document.getElementById('glbFileInput2')?.addEventListener('change', (e) => {
+  if (e.target.files?.[0]) attachCustomGlbToPlayer(p2, e.target.files[0]);
+});
+
+// ============================================================
+// 5. GAME STATE & DIRECTIONAL BIOMECHANICS ANIMATION
+// ============================================================
+function triggerHaptic(pattern) {
+  if (typeof userProfile !== 'undefined' && userProfile.hapticEnabled === false) return;
+  try { if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate(pattern); } catch (_) {}
+}
+
+function speakRefereeCall(phrase) {
+  if (audio.muted || !phrase) return;
+  try {
+    if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== 'function') return;
+    window.speechSynthesis.cancel();
+    const u = new window.SpeechSynthesisUtterance(phrase);
+    u.lang = 'en-US';
+    u.rate = 1.06;
+    u.pitch = 0.94;
+    u.volume = 0.85;
+    window.speechSynthesis.speak(u);
+  } catch (_) {}
+}
+
+function playTensionHeartbeat() {
+  const ctx = audio.ensure(); if (!ctx) return;
+  const t = ctx.currentTime;
+  [0, 0.19].forEach((delay, idx) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(idx === 0 ? 74 : 62, t + delay);
+    osc.frequency.exponentialRampToValueAtTime(36, t + delay + 0.14);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t + delay);
+    g.gain.linearRampToValueAtTime(idx === 0 ? 0.28 : 0.20, t + delay + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + delay + 0.16);
+    osc.connect(g); audio.route(g, 0.25);
+    osc.start(t + delay); osc.stop(t + delay + 0.17);
+  });
+}
+
+const state = {
+  lobbyView: 'home',
+  shopSpinAngle: 0,
+  isCreatingChar: false,
+  serveClock: 8.0,
+  serveWarnSec: 4,
+  mode: 'ai', aiDiff: 'normal', winPoints: 11,
+  phase: 'menu', paused: false, server: 1,
+  p1Score: 0, p2Score: 0, p1Sets: 0, p2Sets: 0,
+  p1Challenges: 2, p2Challenges: 2,
+  lastPointData: null,
+  reviewTimer: 0, reviewTarget: { x: 0, z: 0 }, reviewResolved: false,
+  rallyCount: 0, bestRally: 0,
+  pointPauseTimer: 0, hitStopTimer: 0, slowMoTimer: 0,
+  speedLineTimer: 0, impactLightTimer: 0,
+  shakeTimer: 0, shakePower: 0, netRipple: 0, netFlashTimer: 0, netFlashColor: 0x34d399, serveGaugePhase: 0,
+  camX: 0, camZFollow: 0, camZoom: 0, camMode: 'hero', calloutTimer: 0,
+  fxParticles: [], fxRings: [], fxPopups: [], fxDust: [], fxConfetti: [], fxEmotes: [], shuttleTrail: [],
+  p2pRole: null, peer: null, conn: null, fastConn: null, p2pHostReady: false, p2pGuestReady: false, p2pRemoteOutfit: 'default', p2pPeerFxSkin: 'default', fxPreviewActive: false, shopSpinVel: 0, shopSpinTarget: null, isDraggingShowroom: false, storyStageIdx: null, storyRivalName: '', storySpeedMul: null, p2pSendTimer: 0,
+  p2pRoomCode: '', p2pPingMs: null, p2pPingTimer: 0, p2pRemoteName: '', p2pRemoteTier: '', specConns: [], spectators: [], specCamMode: 'tv', p1Conn: null, p2Conn: null, p1FastConn: null, p2FastConn: null, lobbyMembers: [], myLobbyId: 'host', isRoomHost: false, specP1Name: '1P (방장)', specP2Name: '2P (대기중)', specP1Title: 'rookie', specP2Title: 'rookie', p2pHostProfileCache: null, p2pGuestProfileCache: null,
+  gfxQuality: 'high', tutorialActive: false, tutorialStep: 0,
+  lessonIdx: 0, lessonHits: 0, machineDir: 'center', machineTimer: 0, machineCycle: 0,
+  lastP1ShotType: '', lastP1WasJump: false, footworkIdx: 0, academyCompleted: false,
+  needHomeReturn: false, shotCourseTarget: null,
+  storyStageIdx: null, storyRivalName: '', storySpeedMul: null,
+  maxSpeedKmh: 0, perfectCount: 0, smashWinners: 0, speedRadarTimer: 0,
+};
+
+const shuttle = {
+  x: 1.0, y: 1.10, z: 2.4, vx: 0, vy: 0, vz: 0,
+  inPlay: false, lastHitter: 0, hitLockTimer: 0,
+  isSmash: false, shotStyle: 'clear', hitGrade: 'good',
+  impactSquash: 0, isChanceBall: false, chanceNotified: false,
+};
+
+function damp(current, target, lambda, dt) {
+  return current + (target - current) * (1 - Math.exp(-lambda * dt));
+}
+
+// ============================================================
+// AAA ANIMATION ENGINE: 2nd-Order Spring-Damper + 2-Bone Analytical Leg IK
+// ============================================================
+function springStep(sp, target, omega, zeta, dt) {
+  const safeDt = Math.min(0.033, dt);
+  const f = 1 + 2 * safeDt * zeta * omega;
+  const oo = omega * omega;
+  const hoo = safeDt * oo;
+  const hhoo = safeDt * hoo;
+  const detInv = 1 / (f + hhoo);
+  const detX = f * sp.x + safeDt * sp.v + hhoo * target;
+  const detV = sp.v + hoo * (target - sp.x);
+  sp.x = detX * detInv;
+  sp.v = detV * detInv;
+  return sp.x;
+}
+
+// Analytical Law-of-Cosines 2-Bone Leg IK (Thigh L1=0.35m, Shin L2=0.34m, Sole=0.05m)
+// Locks planted feet strictly on court floor (y=0) with zero sliding & zero clipping!
+function solveLegIK(hipXOff, hipY, footX, footY, footZ) {
+  const L1 = 0.35, L2 = 0.34;
+  const dx = footX - hipXOff;
+  const dy = footY - hipY; // negative (pointing downward to court)
+  const dz = footZ;
+  const down = Math.max(0.14, Math.hypot(dx, Math.max(0.08, -dy)));
+  const hipZ = Math.max(-0.52, Math.min(0.52, Math.atan2(dx, Math.max(0.18, -dy))));
+  const dist = Math.max(0.18, Math.min(L1 + L2 - 0.008, Math.hypot(dz, down)));
+  const cosK = Math.max(-1, Math.min(1, (L1 * L1 + L2 * L2 - dist * dist) / (2 * L1 * L2)));
+  const kneeX = Math.PI - Math.acos(cosK);
+  const cosB = Math.max(-1, Math.min(1, (L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist)));
+  const baseAng = Math.atan2(dz, down);
+  const hipX = -(baseAng + Math.acos(cosB));
+  return { hipX, hipZ, kneeX, levelAnkX: -(hipX + kneeX) };
+}
+
+function updatePlayerRigAnimation(p, dt) {
+  const r = p.rig;
+  const h = p.handedness === 'left' ? -1 : 1; // +1 = Right-handed, -1 = Left-handed!
+  const speedAbs = Math.hypot(p.vx, p.vz);
+  const fwdVel = p.vz * p.attackDir;          // + toward net, - toward baseline
+  const latVel = p.vx * (-p.attackDir);       // + toward player's right, - toward player's left
+  const relLatVel = latVel * h;               // + toward racket/forehand side, - toward backhand side
+
+  const accLat = ((p.vx - p.prevVx) / Math.max(0.008, dt)) * (-p.attackDir);
+  const accFwd = ((p.vz - p.prevVz) / Math.max(0.008, dt)) * p.attackDir;
+  p.leanX = damp(p.leanX, Math.max(-0.36, Math.min(0.36, latVel * 0.045 + accLat * 0.011)), 10, dt);
+  p.leanZ = damp(p.leanZ, Math.max(-0.28, Math.min(0.38, fwdVel * 0.048 + accFwd * 0.010)), 10, dt);
+  p.prevVx = p.vx; p.prevVz = p.vz;
+
+  if (p.landSquash > 0) p.landSquash = Math.max(0, p.landSquash - dt * 4.2);
+  const squashK = Math.sin(p.landSquash * Math.PI);
+
+  p.root.position.set(p.x, p.y, p.z);
+  p.groundRing.position.set(p.x, 0.018, p.z);
+  const ringScale = Math.max(0.6, 1 - p.y * 0.12);
+  p.groundRing.scale.set(ringScale, ringScale, 1);
+  if (p.groundRingOuter) {
+    p.groundRingOuter.position.set(p.x, 0.016, p.z);
+    const tier = p.groundRingOuter.userData?.tier || 'basic';
+    const showOuter = (tier !== 'basic') && p.groundRing.visible;
+    p.groundRingOuter.visible = showOuter;
+    if (showOuter) {
+      const rotSpd = tier === 'gold36' ? 1.35 : (tier === 'kor12' ? 1.05 : 0.72);
+      p.groundRingOuter.rotation.y += dt * rotSpd;
+      const pulse = tier === 'gold36' ? (1 + Math.sin(performance.now() * 0.006) * 0.05) : 1;
+      p.groundRingOuter.scale.set(ringScale * pulse, 1, ringScale * pulse);
+    }
+  }
+
+  // Diagonal footwork body facing: turn smoothly into diagonal front/rear corners!
+  const baseYaw = p.attackDir === -1 ? Math.PI : 0;
+  let moveYawBias = Math.max(-0.42, Math.min(0.42, -latVel * 0.06));
+  if (fwdVel < -0.5) {
+    // Rear-court footwork: open torso sideways toward the corner (never flat backpedal!)
+    moveYawBias = (relLatVel >= -0.35 ? -0.45 : 0.45) * h;
+  } else if (fwdVel > 0.5 && Math.abs(latVel) > 0.45) {
+    // Front diagonal V-step toward front-left or front-right corner
+    moveYawBias = -Math.sign(latVel) * 0.34;
+  }
+  p.root.rotation.y = damp(p.root.rotation.y, baseYaw + moveYawBias, 9, dt);
+
+  // Cartoon Squash & Stretch + Natural Step Bounce!
+  if (p.jumpStretch > 0) p.jumpStretch = Math.max(0, p.jumpStretch - dt * 3.8);
+  const stretchK = Math.sin(p.jumpStretch * Math.PI);
+  const sy = 1 + stretchK * 0.11 - squashK * 0.13;
+  const sxz = 1 / Math.sqrt(Math.max(0.75, sy));
+  p.root.scale.set(
+    damp(p.root.scale.x, sxz, 18, dt),
+    damp(p.root.scale.y, sy, 18, dt),
+    damp(p.root.scale.z, sxz, 18, dt)
+  );
+
+  // Subtle celebration hop when scoring!
+  let emoteHop = 0;
+  if (p.emote === 'win') {
+    p.emotePhase += dt * 9.5;
+    emoteHop = Math.abs(Math.sin(p.emotePhase)) * 0.16;
+  } else if (p.emote === 'lose') {
+    p.emotePhase += dt * 3.0;
+  }
+
+  const stepHop = (p.onGround && speedAbs > 0.32) ? Math.abs(Math.sin(p.stridePhase)) * 0.072 : 0;
+  p.root.position.set(p.x, p.y + stepHop + emoteHop - squashK * 0.08, p.z);
+
+  if (p.customModel) {
+    if (p.customMixer) p.customMixer.update(dt);
+    if (p.customBones && p.customRest) {
+      const cb = p.customBones, rest = p.customRest;
+      const rkA  = h === 1 ? cb.rArm  : cb.lArm,  rkRest  = h === 1 ? rest.rArm  : rest.lArm;
+      const rkF  = h === 1 ? cb.rFore : cb.lFore, rkFRest = h === 1 ? rest.rFore : rest.lFore;
+      const rkH  = h === 1 ? cb.rHand : cb.lHand, rkHRest = h === 1 ? rest.rHand : rest.lHand;
+      const frA  = h === 1 ? cb.lArm  : cb.rArm,  frRest  = h === 1 ? rest.lArm  : rest.rArm;
+      const frF  = h === 1 ? cb.lFore : cb.rFore, frFRest = h === 1 ? rest.lFore : rest.rFore;
+      const rkUp = h === 1 ? cb.rUpLeg : cb.lUpLeg, rkUpR = h === 1 ? rest.rUpLeg : rest.lUpLeg;
+      const rkKn = h === 1 ? cb.rLeg   : cb.lLeg,   rkKnR = h === 1 ? rest.rLeg   : rest.lLeg;
+      const frUp = h === 1 ? cb.lUpLeg : cb.rUpLeg, frUpR = h === 1 ? rest.lUpLeg : rest.rUpLeg;
+      const frKn = h === 1 ? cb.lLeg   : cb.rLeg,   frKnR = h === 1 ? rest.lLeg   : rest.rLeg;
+
+      if (!p.onGround || speedAbs <= 0.28) p.stridePhase += dt * 2.4;
+
+      const amp = Math.min(1, speedAbs / 4.8);
+      const s = Math.sin(p.stridePhase), c = Math.cos(p.stridePhase);
+      const isSide = Math.abs(latVel) > Math.abs(fwdVel) * 1.15;
+      const breathe = Math.sin(performance.now() * 0.0044 + p.id * 1.7) * 0.04;
+
+      const incoming = state.phase === 'rally' && shuttle.lastHitter !== p.id &&
+        ((p.id === 1 && shuttle.vz > 0) || (p.id === 2 && shuttle.vz < 0));
+      const distToShuttle = Math.hypot(shuttle.x - p.x, shuttle.y - (p.y + 1.48), shuttle.z - p.z);
+      const relShuttleSide = (shuttle.x - p.x) * (-p.attackDir) * h; // + forehand, - backhand
+      const inServePose = state.phase === 'serve' && state.server === p.id && p.swingTimer <= 0;
+      const inReceiveServePose = state.phase === 'serve' && state.server !== p.id && p.swingTimer <= 0;
+      const inShowroomIdle = (state.phase === 'menu' && !state.fxPreviewActive && p.swingTimer <= 0);
+
+      // Verified Mixamo Local Axes:
+      // Arm: +rotX lowers arm down to side, -rotX raises overhead;
+      // RightArm/ForeArm (h=+1): -rotZ swings/bends FORWARD; LeftArm/ForeArm (h=-1): +rotZ swings/bends FORWARD;
+      // UpLeg: +rotX lifts thigh FORWARD; Leg: -rotX bends knee BACKWARD!
+      const rkFwd = -h;
+      const frFwd =  h;
+
+      let hipDrop = squashK * 0.14;
+      let spX = inShowroomIdle ? (0.03 + breathe * 0.25) : (0.18 + p.leanZ + breathe * 0.35);
+      let spY = inShowroomIdle ? (-0.08 * h) : (-0.18 * h);
+      let spZ = inShowroomIdle ? 0 : (p.leanX * 0.65);
+      let swX = inShowroomIdle ? (1.08 + breathe * 0.6) : (0.82 + breathe);
+      let swZ = inShowroomIdle ? (rkFwd * 0.24) : (rkFwd * 0.62);
+      let elZ = inShowroomIdle ? (rkFwd * 0.68) : (rkFwd * 1.15);
+      let wrZ = 0;
+      let frX = inShowroomIdle ? (1.16 - breathe * 0.6) : (0.94 - breathe);
+      let frZ = inShowroomIdle ? (frFwd * 0.14) : (frFwd * 0.45);
+      let frElZ = inShowroomIdle ? (frFwd * 0.32) : (frFwd * 0.85);
+      let rUX = inShowroomIdle ? 0.04 : 0.26, rUZ = 0, rKX = inShowroomIdle ? -0.06 : -0.50;
+      let lUX = inShowroomIdle ? -0.02 : 0.20, lUZ = 0, lKX = inShowroomIdle ? -0.04 : -0.42;
+      let hdX = 0, hdY = 0;
+
+      if (!inShowroomIdle) {
+        if (inServePose) {
+          // Authentic Badminton Serve Hold: free hand holds shuttle forward, racket cocked low & ready!
+          hipDrop += 0.06;
+          spX = 0.22; spY = -0.26 * h;
+          swX = 1.14; swZ = rkFwd * 0.32; elZ = rkFwd * 0.92; wrZ = rkFwd * -0.25;
+          frX = 0.72; frZ = frFwd * 0.78; frElZ = frFwd * 0.75;
+          rUX = 0.22; rKX = -0.42; lUX = 0.32; lKX = -0.46;
+        } else if (inReceiveServePose) {
+          // Low Split-Step Receive Stance: knees deeply loaded, racket raised alertly in front!
+          hipDrop += 0.12;
+          spX = 0.34; spY = -0.14 * h;
+          swX = 0.68; swZ = rkFwd * 0.72; elZ = rkFwd * 1.18;
+          frX = 0.82; frZ = frFwd * 0.58; frElZ = frFwd * 0.92;
+          rUX = 0.42; rKX = -0.76; lUX = 0.36; lKX = -0.70;
+        } else if (!p.onGround) {
+          // Mid-Air Jump Smash Load!
+          spX = -0.22; spY = -0.46 * h;
+          rUX = -0.26; rKX = -1.12; lUX = 0.36; lKX = -0.92;
+          swX = -1.05; swZ = rkFwd * -0.26; elZ = rkFwd * 1.22; wrZ = rkFwd * -0.35;
+          frX = -0.52; frZ = frFwd * 0.62; frElZ = frFwd * 0.62;
+        } else if (speedAbs > 0.26) {
+          if (isSide) {
+            const spr = Math.abs(s) * 0.38 * amp;
+            hipDrop += 0.08 * amp;
+            rUX = 0.36; rUZ = -spr * h; rKX = -0.68;
+            lUX = 0.32; lUZ = spr * h;  lKX = -0.62;
+            spY = (relLatVel < -0.3 ? 0.38 : -0.38) * h;
+          } else {
+            // Full knee-driving badminton sprint footwork!
+            hipDrop += 0.06 * amp;
+            rUX = s * 0.82 * amp + 0.24; rKX = -Math.max(0.20, -c * 0.95 * amp + 0.48);
+            lUX = -s * 0.82 * amp + 0.24; lKX = -Math.max(0.20, c * 0.95 * amp + 0.48);
+            spY = (-0.16 - s * 0.20 * amp) * h;
+            frZ = frFwd * (0.45 - s * 0.42 * amp);
+            frElZ = frFwd * (0.85 + Math.max(0, s) * 0.25 * amp);
+          }
+        }
+
+        // Incoming Shuttle Trophy Pre-Load (coils torso & raises racket BEFORE impact!)
+        if (incoming && p.swingTimer <= 0 && distToShuttle < 5.2 && p.onGround) {
+          const prep = Math.max(0, Math.min(1, (5.2 - distToShuttle) / 3.4));
+          const isHigh = shuttle.y > 1.85;
+          const isBhSide = relShuttleSide < -0.25;
+          if (isHigh) {
+            spY = (isBhSide ? 0.48 : -0.58) * prep * h;
+            spX = 0.18 - 0.28 * prep;
+            swX = 0.82 - 1.55 * prep;
+            swZ = rkFwd * (isBhSide ? (0.62 + 0.35 * prep) : (0.62 - 0.85 * prep));
+            elZ = rkFwd * (1.15 + 0.22 * prep);
+            frX = 0.94 - 1.15 * prep;
+            frZ = frFwd * (0.45 + 0.25 * prep);
+          } else {
+            hipDrop += 0.08 * prep;
+            spY = (isBhSide ? 0.42 : -0.32) * prep * h;
+            swX = 0.82 + 0.22 * prep;
+            swZ = rkFwd * (isBhSide ? (0.62 + 0.30 * prep) : (0.62 - 0.35 * prep));
+          }
+        }
+
+        // Head subtly tracks shuttlecock during rally!
+        if (state.phase === 'rally' && shuttle.inPlay) {
+          const dySh = shuttle.y - (p.y + 1.55);
+          hdX = Math.max(-0.48, Math.min(0.28, -dySh * 0.18));
+          hdY = Math.max(-0.42, Math.min(0.42, relShuttleSide * 0.16 * h));
+        }
+      }
+
+      // Full 14-Stroke Directional Badminton Swing Overlays!
+      if (p.swingTimer > 0) {
+        const prog = 1 - p.swingTimer / Math.max(0.05, p.swingDuration);
+        // Fast explosive acceleration into contact (prog ~0.35) then natural follow-through!
+        const whip = prog < 0.38 ? Math.sin((prog / 0.38) * Math.PI * 0.5) : Math.cos(((prog - 0.38) / 0.62) * Math.PI * 0.5);
+        const follow = Math.min(1, prog * 1.45);
+        const m = p.swingMotion || 'fhOverhead';
+
+        if (m === 'fhJumpSmash' || m === 'fhSmash' || m === 'fhOverhead' || m === 'fhDrop') {
+          const isDrop = (m === 'fhDrop');
+          const pwr = (m === 'fhJumpSmash' || m === 'fhSmash') ? 1.12 : (isDrop ? 0.72 : 0.96);
+          spY = (-0.82 + follow * 1.55 * pwr) * h;
+          spX = -0.24 + follow * 0.62 * pwr;
+          swX = -1.28 + follow * 2.48 * pwr;
+          swZ = rkFwd * (-0.38 + follow * 1.55 * pwr);
+          elZ = rkFwd * (1.32 - whip * 1.12);
+          wrZ = rkFwd * (-0.35 + whip * 0.95 * pwr);
+          frX = -0.35 + follow * 1.48;
+          frZ = frFwd * (0.65 - follow * 0.55);
+        } else if (m === 'bhOverhead' || m === 'bhDrop') {
+          const pwr = m === 'bhDrop' ? 0.75 : 1.05;
+          spY = (0.45 + follow * 0.95 * pwr) * h;
+          spX = -0.10 + follow * 0.36;
+          swX = -0.78 + follow * 1.65 * pwr;
+          swZ = rkFwd * (1.12 - follow * 1.68 * pwr);
+          elZ = rkFwd * (1.35 - whip * 1.18);
+          wrZ = rkFwd * (0.40 - whip * 1.05 * pwr);
+        } else if (m === 'fhUnder' || m === 'fhHairpin' || m === 'bhUnder' || m === 'bhHairpin' || m === 'fhFeint' || m === 'bhFeint') {
+          const isBh = m.startsWith('bh');
+          const isFeint = m.endsWith('Feint');
+          hipDrop += 0.24 * whip;
+          spX = 0.46 * whip;
+          spY = (isBh ? 0.72 : -0.38) * whip * h;
+          rUX = 0.95 * whip; rKX = -1.12 * whip; lUX = -0.62 * whip; lKX = -0.38 * whip;
+          swX = 1.18 - whip * (isFeint ? 0.48 : 0.32);
+          swZ = rkFwd * (isBh ? (0.95 - whip * 1.32) : (0.28 + whip * 0.92));
+          elZ = rkFwd * (1.02 - whip * 0.78);
+          wrZ = rkFwd * (isFeint ? (-0.45 + whip * 1.15) : (0.35 * whip));
+          frX = 1.08; frZ = frFwd * (-0.42 * whip);
+        } else if (m === 'fhDrive' || m === 'bhDrive') {
+          const isBh = m === 'bhDrive';
+          hipDrop += 0.10 * whip;
+          spY = (isBh ? (0.42 + follow * 0.55) : (-0.65 + follow * 1.35)) * h;
+          spX = 0.24;
+          swX = 0.42;
+          swZ = rkFwd * (isBh ? (1.15 - follow * 1.68) : (-0.52 + follow * 1.75));
+          elZ = rkFwd * (1.12 - whip * 0.88);
+          wrZ = rkFwd * (isBh ? (0.35 - whip * 0.95) : (-0.35 + whip * 0.95));
+        } else if (m === 'serve') {
+          spX = 0.24; spY = (-0.25 + follow * 0.45) * h;
+          swX = 1.16 - follow * 0.42;
+          swZ = rkFwd * (0.26 + follow * 0.82);
+          elZ = rkFwd * (1.02 - whip * 0.62);
+          wrZ = rkFwd * (-0.25 + whip * 0.72);
+          frX = 0.78 + follow * 0.28; frZ = frFwd * (0.72 - follow * 0.35); frElZ = frFwd * 0.75;
+        }
+      } else if (p.emote === 'win' && !inShowroomIdle) {
+        // Victory Double-Arm Celebration Pump!
+        const pump = Math.sin(p.emotePhase * 2.0) * 0.22;
+        spX = -0.14;
+        swX = -0.95 + pump; swZ = rkFwd * 0.15; elZ = rkFwd * 0.85;
+        frX = -0.95 - pump; frZ = frFwd * 0.15; frElZ = frFwd * 0.85;
+        hdX = -0.18;
+      } else if (p.emote === 'lose' && !inShowroomIdle) {
+        // Defeat Shoulder Slump!
+        spX = 0.32; hdX = 0.38;
+        swX = 1.24; swZ = rkFwd * 0.12; elZ = rkFwd * 0.35;
+        frX = 1.24; frZ = frFwd * 0.12; frElZ = frFwd * 0.35;
+      }
+
+      const spnSpd = p.swingTimer > 0 ? 18 : 11;
+      const armSpd = p.swingTimer > 0 ? 28 : 14;
+      if (cb.hips && typeof p.customHipsBaseY === 'number') {
+        const hipScale = p.customHipsBaseY > 10 ? 100 : 1; // cm-space vs m-space Mixamo hips
+        cb.hips.position.y = damp(cb.hips.position.y, p.customHipsBaseY - hipDrop * hipScale, 14, dt);
+      }
+      if (cb.spine && rest.spine) {
+        cb.spine.rotation.x = damp(cb.spine.rotation.x, rest.spine.x + spX, spnSpd, dt);
+        cb.spine.rotation.y = damp(cb.spine.rotation.y, rest.spine.y + spY, spnSpd, dt);
+        cb.spine.rotation.z = damp(cb.spine.rotation.z, rest.spine.z + spZ, spnSpd, dt);
+      }
+      if (cb.head && rest.head) {
+        cb.head.rotation.x = damp(cb.head.rotation.x, rest.head.x + hdX, 10, dt);
+        cb.head.rotation.y = damp(cb.head.rotation.y, rest.head.y + hdY, 10, dt);
+      }
+      if (rkA && rkRest) {
+        rkA.rotation.x = damp(rkA.rotation.x, rkRest.x + swX, armSpd, dt);
+        rkA.rotation.z = damp(rkA.rotation.z, rkRest.z + swZ, armSpd, dt);
+      }
+      if (rkF && rkFRest) {
+        rkF.rotation.x = damp(rkF.rotation.x, rkFRest.x, armSpd + 4, dt);
+        rkF.rotation.z = damp(rkF.rotation.z, rkFRest.z + elZ, armSpd + 6, dt);
+      }
+      if (rkH && rkHRest) {
+        rkH.rotation.z = damp(rkH.rotation.z, rkHRest.z + wrZ, armSpd + 8, dt);
+      }
+      if (frA && frRest) {
+        frA.rotation.x = damp(frA.rotation.x, frRest.x + frX, spnSpd + 2, dt);
+        frA.rotation.z = damp(frA.rotation.z, frRest.z + frZ, spnSpd + 2, dt);
+      }
+      if (frF && frFRest) {
+        frF.rotation.x = damp(frF.rotation.x, frFRest.x, spnSpd + 4, dt);
+        frF.rotation.z = damp(frF.rotation.z, frFRest.z + frElZ, spnSpd + 4, dt);
+      }
+      if (!p.customMixer) {
+        if (rkUp && rkUpR) { rkUp.rotation.x = damp(rkUp.rotation.x, rkUpR.x + rUX, 16, dt); rkUp.rotation.z = damp(rkUp.rotation.z, rkUpR.z + rUZ, 16, dt); }
+        if (rkKn && rkKnR) rkKn.rotation.x = damp(rkKn.rotation.x, rkKnR.x + rKX, 18, dt);
+        if (frUp && frUpR) { frUp.rotation.x = damp(frUp.rotation.x, frUpR.x + lUX, 16, dt); frUp.rotation.z = damp(frUp.rotation.z, frUpR.z + lUZ, 16, dt); }
+        if (frKn && frKnR) frKn.rotation.x = damp(frKn.rotation.x, frKnR.x + lKX, 18, dt);
+      }
+    }
+    return;
+  }
+
+        if (!p.onGround || speedAbs <= 0.28) p.stridePhase += dt * 2.4;
+
+  const incoming = state.phase === 'rally' && shuttle.lastHitter !== p.id &&
+    ((p.id === 1 && shuttle.vz > 0) || (p.id === 2 && shuttle.vz < 0));
+  const distToShuttle = Math.hypot(shuttle.x - p.x, shuttle.y - (p.y + 1.48), shuttle.z - p.z);
+  // Relative shuttle side in racket-hand coordinates (+ = forehand side, - = backhand side)
+  const relShuttleSide = (shuttle.x - p.x) * (-p.attackDir) * h;
+  const shuttleAhead = (shuttle.z - p.z) * p.attackDir; // + = shuttle is in front of player
+  const inServePose = state.phase === 'serve' && state.server === p.id && p.swingTimer <= 0;
+  const inReceiveServePose = state.phase === 'serve' && state.server !== p.id && p.swingTimer <= 0;
+
+  const basePelvisY = 0.78;
+  let pelvisY = basePelvisY - squashK * 0.12;
+  let pelvisRotY = -0.22; // defined in right-handed canonical frame, mirrored by * h at apply time!
+  let pelvisRotZ = p.leanX * 0.58 * h;
+  let spineRotX = 0.18 + p.leanZ + squashK * 0.12;
+  let spineRotY = -0.14;
+  let spineRotZ = p.leanX * 0.85 * h;
+
+  // Pro Badminton Ready Stance defaults (racket held UP in front of chest, knees actively loaded!)
+  let rkShX = -0.90, rkShY = 0, rkShZ = 0.18, rkElX = -1.04, rkElY = 0, rkWrX = -0.18, rkWrZ = 0;
+  let frShX = -0.58, frShY = 0, frShZ = -0.32, frElX = -0.78;
+  let rkHipX = -0.28, rkHipZ = 0.11, rkKneeX = 0.58 + squashK * 0.42, rkAnkX = -0.26;
+  let frHipX = 0.14,  frHipZ = -0.11, frKneeX = 0.44 + squashK * 0.42, frAnkX = -0.22;
+
+  // 1) Authentic Pro Badminton Match Stances & 6-Corner Human Footwork
+  if (inServePose) {
+    // [BWF 공식 서브 고정 자세] 발 고정, 상체 살짝 숙임, 왼손 셔틀콕 홀딩, 라켓 손목 코킹 대기
+    const b = Math.sin(p.stridePhase * 0.7) * 0.012;
+    pelvisY = basePelvisY - 0.03 + b;
+    pelvisRotY = -0.18; spineRotY = -0.10; spineRotX = 0.21;
+    rkHipX = -0.22; rkHipZ = 0.08; rkKneeX = 0.36;
+    frHipX = 0.24;  frHipZ = -0.08; frKneeX = 0.28;
+    rkShX = -0.68 - b; rkShZ = -0.14; rkElX = -1.08; rkWrX = 0.34;
+    frShX = -0.84 - b; frShZ = 0.15;  frElX = -0.58;
+  } else if (inReceiveServePose) {
+    // [리시브 고정 대기 자세] 낮은 중심, 양발 넓게 고정, 라켓을 가슴/얼굴 앞으로 높게 들어 즉각 반응 준비
+    const b = Math.sin(p.stridePhase * 0.85) * 0.015;
+    pelvisY = basePelvisY - 0.11 + b;
+    pelvisRotY = -0.28; spineRotY = -0.16; spineRotX = 0.28;
+    rkHipX = -0.44; rkHipZ = 0.16; rkKneeX = 0.82;
+    frHipX = 0.08;  frHipZ = -0.16; frKneeX = 0.68;
+    rkShX = -1.14 - b * 1.2; rkShZ = 0.12; rkElX = -1.08; rkWrX = -0.12;
+    frShX = -0.72 - b; frShZ = -0.34; frElX = -0.82;
+  } else if (!p.onGround) {
+    // [점프 스매시 공중 활시위 자세] 가슴 활짝 열고 양다리 뒤로 접어(Tuck) 폭발적 파워 축적!
+    pelvisY = basePelvisY + 0.05;
+    pelvisRotY = -0.84; spineRotX = -0.32; spineRotY = -0.54;
+    rkHipX = 0.46; rkHipZ = 0.12; rkKneeX = 1.36; rkAnkX = 0.45;
+    frHipX = 0.28; frHipZ = -0.12; frKneeX = 1.22; frAnkX = 0.42;
+    rkShX = -2.52; rkShZ = 0.52; rkElX = -1.52; rkWrX = -0.45;
+    frShX = -2.38; frShZ = -0.18; frElX = -0.16;
+  } else if (p.splitStepTimer > 0) {
+    // [프로 경기 스플릿 스텝] 상대 타격 순간 양발 넓게 착지하며 무릎 탄성 로딩!
+    const k = Math.sin((p.splitStepTimer / 0.22) * Math.PI);
+    pelvisY = basePelvisY - 0.11 - k * 0.07;
+    pelvisRotY = -0.14; spineRotX = 0.26 + k * 0.08;
+    rkHipX = -0.48; rkHipZ = 0.22 + k * 0.06; rkKneeX = 0.92 + k * 0.14;
+    frHipX = -0.42; frHipZ = -0.22 - k * 0.06; frKneeX = 0.86 + k * 0.14;
+    rkShX = -1.04; rkShZ = 0.20; rkElX = -1.05;
+    frShX = -0.68; frShZ = -0.38; frElX = -0.78;
+  } else if (speedAbs > 0.30) {
+    // Real human gait harmonics: asymmetric knee lift on swing phase + counter-rotating hips & chest!
+    const s = Math.sin(p.stridePhase), c = Math.cos(p.stridePhase), amp = Math.min(1, speedAbs / 5.8);
+    const rkSwing = Math.max(0, s), frSwing = Math.max(0, -s);
+    const gaitBob = (1 - Math.abs(s)) * 0.045 * amp; // lowest at mid-stance absorption, highest at push-off!
+
+    if (fwdVel < -0.55) {
+      // [후위 사이드 스텝 / 백스텝 + 팔 빼기] 몸을 옆으로 틀어 샤세 스텝으로 후퇴하며 라켓 테이크백!
+      const goingBackhandRear = relLatVel < -0.55;
+      const chasse = Math.abs(s) * 0.36 * amp;
+      pelvisY = basePelvisY - 0.06 + gaitBob - squashK * 0.10;
+      if (goingBackhandRear) {
+        // Backhand rear crossover sprint (turning back toward net)
+        pelvisRotY = 1.12 + s * 0.14 * amp; spineRotY = 0.58 - s * 0.12 * amp; spineRotX = 0.18;
+        rkHipX = (s * 0.72 - 0.16) * amp; rkKneeX = 0.34 + rkSwing * 0.82 * amp;
+        frHipX = (-s * 0.72 - 0.10) * amp; frKneeX = 0.32 + frSwing * 0.78 * amp;
+        rkShX = -1.12; rkShZ = -0.68; rkElX = -1.38;
+        frShX = -0.28 + s * 0.28 * amp; frShZ = -0.64; frElX = -0.58;
+      } else {
+        // Forehand rear side-chasse + 활시위 팔 빼기 + 비라켓 팔 셔틀콕 조준!
+        pelvisRotY = -0.96 + s * 0.10 * amp; spineRotY = -0.56 - s * 0.08 * amp; spineRotX = -0.08;
+        rkHipX = -0.22 - chasse * 0.45; rkHipZ = 0.12 + chasse; rkKneeX = 0.56 + Math.abs(c) * 0.24 * amp;
+        frHipX = 0.18 + chasse * 0.40;  frHipZ = -0.12 - chasse; frKneeX = 0.48 + Math.abs(s) * 0.24 * amp;
+        rkShX = -2.14; rkShZ = 0.56; rkElX = -1.46; rkWrX = -0.40;
+        frShX = -2.12; frShZ = -0.16; frElX = -0.24;
+      }
+    } else if (fwdVel > 0.55) {
+      // [전위 대시 스텝 & 다이애고날 V-스텝] 낮은 자세로 돌진, 실제 보행처럼 무릎 들기+허리/어깨 반대 회전!
+      pelvisY = basePelvisY - 0.09 + gaitBob - squashK * 0.10;
+      spineRotX = 0.24 * amp + 0.12;
+      pelvisRotY = (relLatVel < -0.45 ? 0.36 : -0.24) + s * 0.16 * amp;
+      spineRotY  = (relLatVel < -0.45 ? 0.18 : -0.14) - s * 0.18 * amp; // Natural human hip-chest counter-rotation!
+      pelvisRotZ += s * 0.06 * amp;
+      rkHipX = s * 0.86 * amp - 0.20; rkKneeX = 0.28 + rkSwing * 0.92 * amp + Math.max(0, -c) * 0.25 * amp;
+      frHipX = -s * 0.86 * amp - 0.12; frKneeX = 0.26 + frSwing * 0.88 * amp + Math.max(0, c) * 0.25 * amp;
+      // Rhythmic athletic arm pumping synchronized with stride phase!
+      rkShX = -1.02 - amp * 0.26 - s * 0.34 * amp; rkShZ = (relLatVel < -0.45 ? -0.38 : 0.26) + c * 0.10 * amp;
+      rkElX = -0.78 - Math.max(0, s) * 0.36 * amp; rkWrX = -0.15 + s * 0.18 * amp;
+      frShX = 0.28 * amp + s * 0.62 * amp - 0.14; frShZ = -0.46 - Math.abs(s) * 0.12 * amp; frElX = -0.65 - Math.max(0, -s) * 0.45 * amp;
+    } else {
+      // [좌우 사이드 샤세 스텝] 낮은 중심 유지하며 빠른 측면 풋워크
+      const spread = Math.abs(s) * 0.42 * amp;
+      pelvisY = basePelvisY - 0.09 + gaitBob - squashK * 0.10;
+      spineRotX = 0.22;
+      pelvisRotY = (relLatVel < -0.3 ? 0.44 : -0.44) + s * 0.10 * amp;
+      spineRotY  = (relLatVel < -0.3 ? 0.22 : -0.22) - s * 0.10 * amp;
+      rkHipX = -0.36; rkHipZ = 0.12 + spread; rkKneeX = 0.68 + rkSwing * 0.22 * amp;
+      frHipX = -0.30; frHipZ = -0.12 - spread; frKneeX = 0.64 + frSwing * 0.22 * amp;
+      if (relLatVel < -0.3) {
+        rkShX = -1.04 - s * 0.22 * amp; rkShZ = -0.48 + c * 0.16 * amp; rkElX = -1.08;
+        frShX = -0.22 + s * 0.38 * amp; frShZ = -0.64 - Math.abs(s) * 0.18 * amp; frElX = -0.66;
+      } else {
+        rkShX = -1.18 - s * 0.24 * amp; rkShZ = 0.62 + c * 0.18 * amp; rkElX = -0.94;
+        frShX = -0.40 + s * 0.38 * amp; frShZ = -0.52 - Math.abs(s) * 0.16 * amp; frElX = -0.74;
+      }
+    }
+  } else {
+    // [프로 배드민턴 리듬 대기 자세] 발볼 리듬 바운스 + 손목 라켓 준비 탄성 + 피로 시 깊은 호흡!
+    const fatigueK = p.stamina < 30 ? (1 - p.stamina / 30) : 0;
+    const breathFreq = 1.0 + fatigueK * 0.75;
+    const breath = Math.sin(p.stridePhase * breathFreq) * (0.022 + fatigueK * 0.022);
+    const sway = Math.sin(p.stridePhase * 0.5) * 0.056;
+    const wristBounce = Math.sin(p.stridePhase * 1.5) * 0.11;
+    pelvisY = basePelvisY - 0.065 - fatigueK * 0.03 + breath - squashK * 0.10;
+    spineRotX += fatigueK * 0.12 + breath * 1.1;
+    pelvisRotZ += sway * 0.65; spineRotZ -= sway * 0.38;
+    rkHipX = -0.34 + sway * 0.38; rkHipZ = 0.13 + sway * 0.24; rkKneeX = 0.66 - breath * 2.2 + squashK * 0.35;
+    frHipX = 0.14 - sway * 0.38;  frHipZ = -0.13 + sway * 0.24; frKneeX = 0.54 - breath * 2.2 + squashK * 0.35;
+    rkShX = -0.96 - breath * 1.8; rkShZ = 0.22 + sway * 0.40; rkElX = -1.06 + wristBounce * 0.4; rkWrX = -0.18 + wristBounce;
+    frShX = -0.60 - breath * 1.4; frShZ = -0.34 - sway * 0.32; frElX = -0.82 - breath * 1.2;
+  }
+
+  // 2) Shuttle-Tracking Takeback Preparation ("팔 빼기" & 전위 런지 예비 동작!)
+  if (incoming && p.swingTimer <= 0 && p.onGround && distToShuttle < 4.8) {
+    if (shuttle.y > 1.85) {
+      if (relShuttleSide < -0.28) {
+        // Backhand high takeback
+        pelvisRotY = 1.18; spineRotY = 0.65; spineRotX = 0.10;
+        rkShX = -1.25; rkShZ = -0.78; rkElX = -1.48; rkWrX = 0.35;
+        frShX = -0.40; frShZ = -0.68; frElX = -0.52;
+      } else {
+        // Forehand Trophy Takeback (팔을 뒤로 빼고 비라켓 손으로 셔틀 조준!)
+        pelvisRotY = -0.88; spineRotY = -0.55; spineRotX = -0.12;
+        rkShX = -2.22; rkShZ = 0.56; rkElX = -1.42; rkWrX = -0.46;
+        frShX = -2.28; frShZ = -0.18; frElX = -0.22;
+      }
+    } else if (shuttle.y < 1.55 && shuttleAhead > 0.3 && distToShuttle < 3.4) {
+      // Low front shuttle: extend racket forward & drop center of gravity!
+      pelvisY = Math.min(pelvisY, basePelvisY - 0.14);
+      spineRotX = Math.max(spineRotX, 0.32);
+      rkShX = -0.95; rkShZ = relShuttleSide < -0.22 ? -0.42 : 0.28; rkElX = -0.42;
+      frShX = 0.48; frShZ = -0.52; frElX = -0.35;
+    }
+  }
+
+  // 3) Dedicated Forehand vs Backhand Biomechanics (Unmistakable Silhouette & Kinetic Chain!)
+  if (p.swingTimer > 0) {
+    const prog = 1 - p.swingTimer / p.swingDuration;
+    const m = p.swingMotion;
+
+    if (m === 'fhJumpSmash' || m === 'fhOverhead') {
+      // FOREHAND OVERHEAD / JUMP SMASH:
+      // Phase 1: Deep open coil + knee load + racket "scratch-the-back" trophy drop
+      // Phase 2: Hips fire -> chest unwinds -> high elbow -> full pronation whip!
+      // Phase 3: Deep diagonal cross-body follow-through across opposite hip
+      const isPower = m === 'fhJumpSmash';
+      if (prog < 0.26) {
+        const k = Math.sin((prog / 0.26) * Math.PI * 0.5);
+        pelvisY = basePelvisY - (p.onGround ? 0.10 * k : -0.06);
+        pelvisRotY = -1.08 * k; spineRotY = -0.74 * k; spineRotX = (isPower ? -0.36 : -0.22) * k;
+        rkShX = -2.65 - k * 0.35; rkShZ = 0.52; rkElX = -1.82; rkWrX = -0.62;
+        frShX = -2.42; frShZ = -0.15; frElX = -0.18;
+        if (p.onGround && speedAbs < 0.45) { rkKneeX = 0.78; frKneeX = 0.68; }
+      } else if (prog < 0.56) {
+        const k = (prog - 0.26) / 0.30;
+        const hipLead = Math.sin(Math.min(1, k * 1.25) * Math.PI * 0.5); // Hips fire FIRST!
+        const armWhip = Math.sin(Math.max(0, (k - 0.08) / 0.92) * Math.PI * 0.5); // Arm whips AFTER hips!
+        pelvisY = basePelvisY + (p.onGround ? 0.05 * hipLead : 0.02);
+        pelvisRotY = -1.08 + hipLead * 1.72;
+        spineRotY = -0.74 + armWhip * 1.48;
+        spineRotX = -0.32 + armWhip * (isPower ? 0.74 : 0.48);
+        rkShX = -3.00 + armWhip * 2.75;
+        rkShZ = 0.45 - armWhip * 0.72;
+        rkElX = -1.75 + armWhip * 1.66; // Full arm extension at peak contact!
+        rkElY = armWhip * 1.15;         // Pronation snap!
+        rkWrX = -0.62 + armWhip * 1.42; // Whippy wrist release!
+        frShX = -2.35 + armWhip * 2.55; frElX = -0.20 - armWhip * 1.15;
+        if (!p.onGround) {
+          // Authentic Pro Badminton Mid-Air Scissor Kick (가위차기): hips swap explosively in mid-air!
+          rkHipX = 0.58 - hipLead * 1.62; rkKneeX = 1.05 - hipLead * 0.72; rkAnkX = 0.48 - hipLead * 0.32;
+          frHipX = -0.52 + hipLead * 1.48; frKneeX = 0.68 + hipLead * 0.58; frAnkX = 0.42;
+        }
+      } else {
+        const k = (prog - 0.56) / 0.44, ease = 1 - Math.pow(1 - k, 2.2);
+        pelvisY = basePelvisY - 0.08 * (1 - ease);
+        pelvisRotY = 0.64 * (1 - ease) - 0.26 * ease;
+        spineRotY = 0.74 * (1 - ease) - 0.18 * ease;
+        spineRotX = (isPower ? 0.40 : 0.24) * (1 - ease) + 0.14 * ease;
+        rkShX = -0.25 + (1 - ease) * 0.55;
+        rkShZ = -0.68 * (1 - ease) + 0.22 * ease; // Cross-body finish across opposite hip!
+        rkElX = -0.25 - ease * 0.60; rkElY = 0.75 * (1 - ease); rkWrX = 0.58 * (1 - ease);
+        frShX = 0.20 - ease * 0.62; frElX = -1.2 + ease * 0.48;
+      }
+    } else if (m === 'bhOverhead') {
+      // AUTHENTIC BACKHAND OVERHEAD CLEAR / DROP / SMASH:
+      // Phase 1: Full pivot — BACK turned to the net (+1.95 rad!), arm folded tight across chest, elbow HIGH!
+      // Phase 2: Elbow leads high -> explosive forearm SUPINATION snap outward -> clean rebound stop!
+      if (prog < 0.28) {
+        const k = Math.sin((prog / 0.28) * Math.PI * 0.5);
+        pelvisY = basePelvisY - 0.09 * k;
+        pelvisRotY = 1.92 * k;       // Full back-to-net pivot!
+        spineRotY = 0.88 * k;
+        spineRotX = 0.16 * k;
+        if (speedAbs < 0.45) { rkHipX = -0.48 * k; rkKneeX = 0.86; frHipX = 0.34 * k; frKneeX = 0.52; }
+        rkShX = -1.75 - k * 0.45;    // Right elbow aims UP toward shuttle!
+        rkShZ = -0.96;               // Folded tight across front of chest!
+        rkElX = -1.78; rkWrX = 0.55;
+        frShX = -0.20; frShZ = -0.82; frElX = -0.52;
+      } else if (prog < 0.60) {
+        const k = (prog - 0.28) / 0.32, snap = Math.sin(k * Math.PI * 0.5);
+        pelvisY = basePelvisY - 0.02;
+        pelvisRotY = 1.92 - snap * 0.45;
+        spineRotY = 0.88 - snap * 0.32;
+        spineRotX = 0.16 - snap * 0.22;
+        rkShX = -2.28 - snap * 0.36;
+        rkShZ = -0.96 + snap * 1.78; // Explosive outward backhand whip!
+        rkElX = -1.78 + snap * 1.70; // Full elbow extension!
+        rkElY = -snap * 1.28;        // Crisp thumb-push SUPINATION!
+        rkWrX = 0.55 - snap * 1.38;  // Sharp backhand wrist snap!
+        frShX = 0.32 * snap; frShZ = -0.92; frElX = -0.42;
+      } else {
+        const k = (prog - 0.60) / 0.40, ease = 1 - Math.pow(1 - k, 2.2);
+        pelvisRotY = 1.47 * (1 - ease) - 0.26 * ease;
+        spineRotY = 0.56 * (1 - ease) - 0.18 * ease;
+        rkShX = -2.45 * (1 - ease) - 0.56 * ease;
+        rkShZ = 0.82 * (1 - ease) + 0.22 * ease;
+        rkElX = -0.10 * (1 - ease) - 0.86 * ease;
+        rkElY = -1.05 * (1 - ease);
+      }
+    } else if (m === 'fhDrive') {
+      // FOREHAND FLAT DRIVE: Open-chest horizontal whip on the forehand side
+      const w = prog < 0.40 ? Math.sin((prog / 0.40) * Math.PI * 0.5) : Math.cos(((prog - 0.40) / 0.60) * Math.PI * 0.5);
+      pelvisY = basePelvisY - 0.12;
+      pelvisRotY = -0.82 + w * 1.42; spineRotY = -0.62 + w * 1.22; spineRotX = 0.24;
+      if (speedAbs < 0.45) { rkHipX = -0.42; rkHipZ = 0.22; rkKneeX = 0.78; frHipX = -0.28; frHipZ = -0.22; frKneeX = 0.68; }
+      rkShX = -1.28; rkShZ = 1.32 - w * 2.05; rkElX = -1.05 + w * 0.95; rkElY = w * 0.78; rkWrX = -0.42 + w * 1.05;
+      frShX = -0.22; frShZ = -0.65; frElX = -0.85;
+    } else if (m === 'bhDrive') {
+      // BACKHAND FLAT DRIVE: Racket shoulder turns sharply toward net, frisbee-like outward snap!
+      const w = prog < 0.40 ? Math.sin((prog / 0.40) * Math.PI * 0.5) : Math.cos(((prog - 0.40) / 0.60) * Math.PI * 0.5);
+      pelvisY = basePelvisY - 0.12;
+      pelvisRotY = 1.15 - w * 0.52; spineRotY = 0.82 - w * 0.38; spineRotX = 0.26;
+      if (speedAbs < 0.45) { rkHipX = -0.50; rkHipZ = -0.18; rkKneeX = 0.84; frHipX = 0.26; frKneeX = 0.50; }
+      rkShX = -1.22; rkShZ = -1.05 + w * 1.92; rkElX = -1.62 + w * 1.50; rkElY = -w * 1.05; rkWrX = 0.52 - w * 1.18;
+      frShX = 0.38; frShZ = -0.75; frElX = -0.40;
+    } else if (m === 'fhUnder' || m === 'fhHairpin') {
+      // FOREHAND UNDER / HAIRPIN: Deep open lunge forward-right, arm sweeps outside knee!
+      const isHp = m === 'fhHairpin';
+      const k = Math.min(1, prog / 0.42), lunge = prog < 0.42 ? Math.sin(k * Math.PI * 0.5) : Math.cos(((prog - 0.42) / 0.58) * Math.PI * 0.5);
+      pelvisY = basePelvisY - 0.04 - lunge * 0.32;
+      pelvisRotY = -0.58 + lunge * 0.28; spineRotY = -0.35 + lunge * 0.18; spineRotX = 0.20 + lunge * 0.40; spineRotZ = 0.20 * lunge;
+      if (speedAbs < 0.65) { rkHipX = -0.32 - lunge * 0.96; rkHipZ = 0.24 * lunge; rkKneeX = 0.58 + lunge * 0.82; frHipX = 0.20 + lunge * 0.88; frKneeX = 0.35 - lunge * 0.16; }
+      rkShX = -0.25 - lunge * (isHp ? 0.82 : 1.38); rkShZ = 0.46 * lunge; rkElX = -0.78 + lunge * 0.68; rkWrX = isHp ? (0.20 * lunge) : (-0.48 + k * 1.22);
+      frShX = 0.82 * lunge - 0.2; frShZ = -0.68; frElX = -0.20;
+    } else if (m === 'bhUnder' || m === 'bhHairpin') {
+      // BACKHAND UNDER / HAIRPIN: Racket leg lunges forward-left, shoulder turns IN (+1.05), arm sweeps across chest!
+      const isHp = m === 'bhHairpin';
+      const k = Math.min(1, prog / 0.42), lunge = prog < 0.42 ? Math.sin(k * Math.PI * 0.5) : Math.cos(((prog - 0.42) / 0.58) * Math.PI * 0.5);
+      pelvisY = basePelvisY - 0.04 - lunge * 0.34;
+      pelvisRotY = 1.02 * lunge; spineRotY = 0.72 * lunge; spineRotX = 0.22 + lunge * 0.38; spineRotZ = -0.22 * lunge;
+      if (speedAbs < 0.65) { rkHipX = -0.36 - lunge * 0.98; rkHipZ = -0.22 * lunge; rkKneeX = 0.58 + lunge * 0.84; frHipX = 0.22 + lunge * 0.90; frKneeX = 0.32 - lunge * 0.14; }
+      rkShX = -0.48 - lunge * (isHp ? 0.76 : 1.28); rkShZ = -0.78 * lunge + (prog > 0.24 ? 0.52 * lunge : 0);
+      rkElX = -0.95 + lunge * 0.84; rkElY = -0.95 * lunge; rkWrX = isHp ? (-0.18 * lunge) : (0.48 - k * 1.15);
+      frShX = 0.86 * lunge - 0.15; frShZ = -0.76; frElX = -0.22;
+    } else if (m === 'fhFeint' || m === 'bhFeint') {
+      // PRO DECEPTIVE FEINT SWING:
+      // Phase 1 (0..38%): Full power overhead smash wind-up to fool the opponent!
+      // Phase 2 (38..68%): Abrupt elbow brake + soft wrist check-slice right over the net!
+      const isBh = m === 'bhFeint';
+      if (prog < 0.38) {
+        const k = Math.sin((prog / 0.38) * Math.PI * 0.5);
+        pelvisY = basePelvisY - (p.onGround ? 0.09 * k : -0.04);
+        pelvisRotY = (isBh ? 1.55 : -1.02) * k;
+        spineRotY = (isBh ? 0.72 : -0.68) * k;
+        spineRotX = (isBh ? 0.14 : -0.26) * k;
+        rkShX = (isBh ? -1.85 : -2.62) - k * 0.25;
+        rkShZ = isBh ? -0.88 : 0.52;
+        rkElX = -1.72; rkWrX = isBh ? 0.45 : -0.52;
+        frShX = isBh ? -0.30 : -2.28; frElX = -0.24;
+      } else {
+        const k = (prog - 0.38) / 0.62, ease = 1 - Math.pow(1 - k, 2.0);
+        const slice = Math.sin(Math.min(1, k * 1.65) * Math.PI * 0.5);
+        pelvisY = basePelvisY - 0.04 * (1 - ease);
+        pelvisRotY = (isBh ? 1.55 : -1.02) * (1 - ease * 0.85) - 0.16 * ease;
+        spineRotY = (isBh ? 0.72 : -0.68) * (1 - ease * 0.82) - 0.10 * ease;
+        spineRotX = 0.14 * ease;
+        // Elbow brakes high instead of smashing down -> delicate wrist check!
+        rkShX = (isBh ? -1.95 : -2.15) + slice * 0.88;
+        rkShZ = (isBh ? -0.45 : 0.38) * (1 - ease) + (isBh ? 0.32 : -0.18) * ease;
+        rkElX = -1.55 + slice * 0.92;
+        rkElY = (isBh ? -0.42 : 0.48) * slice;
+        rkWrX = (isBh ? -0.35 : 0.58) * slice * (1 - ease * 0.4);
+        rkWrZ = (isBh ? -0.52 : 0.56) * slice;
+        frShX = -0.65 * ease - 1.2 * (1 - ease);
+      }
+    } else if (m === 'serve') {
+      const snap = prog < 0.38 ? Math.sin((prog / 0.38) * Math.PI * 0.5) : Math.cos(((prog - 0.38) / 0.62) * Math.PI * 0.5);
+      pelvisY = basePelvisY - 0.03; pelvisRotY = -0.18 + snap * 0.14; spineRotX = 0.20 - snap * 0.04;
+      rkHipX = -0.22; rkHipZ = 0.08; rkKneeX = 0.36;
+      frHipX = 0.24;  frHipZ = -0.08; frKneeX = 0.28;
+      rkShX = -0.68 - snap * 0.46; rkShZ = -0.14 + snap * 0.22; rkElX = -1.08 + snap * 0.56; rkWrX = 0.36 - snap * 0.92;
+      frShX = -0.84 + snap * 0.48; frShZ = 0.15 - snap * 0.38; frElX = -0.58 - snap * 0.22;
+    }
+  }
+
+  // A) 3D SHUTTLECOCK CONTACT ARM-IK + DIRECTION-ALIGNED RACKET FACE & WRIST SLICE!
+  if (p.swingTimer > 0 && p.swingMotion !== 'serve') {
+    const tgt = p.hitTargetPos || shuttle;
+    const reachY = Math.max(-0.42, Math.min(0.42, (tgt.y - (p.y + 1.52)) * 0.34));
+    const reachSide = Math.max(-0.45, Math.min(0.45, ((tgt.x - p.x) * (-p.attackDir) * h) * 0.28));
+    const swProg = 1 - p.swingTimer / p.swingDuration;
+    const ikWeight = Math.sin(Math.min(1, swProg / 0.65) * Math.PI);
+    // Align racket wrist angle & torso follow-through with exact shot aim direction (Left Cross / Straight / Right Cross!)
+    const aimDirLocal = (p.lastShotAimX || 0) * (-p.attackDir) * h;
+    const followW = Math.min(1, Math.max(0, (swProg - 0.15) / 0.55));
+    rkShX -= reachY * 0.72 * ikWeight;
+    rkShZ += (reachSide * 0.55 * ikWeight) + (aimDirLocal * 0.34 * followW);
+    rkWrZ += aimDirLocal * 0.48 * followW; // Visible wrist slice / cross-court racket face orientation!
+    spineRotX -= reachY * 0.24 * ikWeight;
+    spineRotY -= aimDirLocal * 0.28 * followW;
+    spineRotZ += reachSide * 0.16 * ikWeight;
+  } else if (incoming && p.onGround && distToShuttle < 4.5) {
+    // Pre-contact racket grip & wrist anticipation (forehand open face vs thumb-up backhand prep!)
+    const preSide = Math.max(-1, Math.min(1, relShuttleSide * 0.85));
+    rkWrZ += preSide * 0.26;
+  }
+
+  // A2) PRO ATHLETE BIOMECHANICAL MOTION SIGNATURES:
+  //     - Male (!p.isFemale): Yoo Yeon-seong (유연성) Low Power Defense Stance, Full-Arch Jump Smash & Aggressive Drive
+  //     - Female (p.isFemale): An Se-young (안세영) Rock-Solid Core Footwork, Compact Whip Half-Smash & Deep Elastic Lunge
+  if (state.phase !== 'menu' || (state.lobbyView !== 'shop' && state.lobbyView !== 'equip')) {
+    const swP = p.swingTimer > 0 ? (1 - p.swingTimer / Math.max(0.01, p.swingDuration)) : 0;
+    const smType = p.swingMotion || '';
+    if (!p.isFemale) {
+      // [MALE — YOO YEON-SEONG POWER STYLE]
+      if (p.swingTimer <= 0 && p.onGround && !inServePose) {
+        // Low, wide aggressive doubles defense stance with racket held high & ready in front of chest/eyes
+        pelvisY -= 0.042;
+        spineRotX += 0.10;
+        rkShX -= 0.16;
+        rkElX -= 0.10;
+      } else if (p.swingTimer > 0) {
+        if (smType === 'fhSmash' || smType === 'fhOverhead') {
+          if (swP < 0.36) {
+            // Deep heroic chest arch & full backswing coiling + high left-arm shuttle aim
+            const k = Math.sin((swP / 0.36) * Math.PI * 0.5);
+            spineRotX -= 0.18 * k;
+            pelvisRotY -= 0.24 * k;
+            frShX -= 0.24 * k;
+          } else {
+            // Explosive full-body downward pronation smash follow-through!
+            const e = Math.min(1, (swP - 0.36) / 0.45);
+            rkShX += 0.24 * e;
+            spineRotX += 0.16 * e;
+            rkWrX += 0.26 * e;
+            pelvisRotY += 0.18 * e;
+          }
+        } else if (smType === 'fhDrive' || smType === 'bhDrive') {
+          // Compact, heavy front-of-body power drive push!
+          const d = Math.sin(Math.min(1, swP * 1.4) * Math.PI);
+          rkShX -= 0.14 * d;
+          rkElX += 0.18 * d;
+          rkWrX += 0.22 * d;
+          spineRotX += 0.08 * d;
+        }
+      }
+      // Power uppercut fist-pump celebration
+      if (p.emote === 'win') {
+        const pump = Math.sin((p.emotePhase || 0) * 9.0);
+        rkShX = -1.45 + pump * 0.35; rkElX = -1.65;
+        frShX = -1.25 - pump * 0.28; frElX = -1.55;
+        spineRotX = -0.14;
+      }
+    } else {
+      // [FEMALE — AN SE-YOUNG PRECISION FOOTWORK & COMPACT WHIP STYLE]
+      if (p.swingTimer <= 0 && p.onGround && !inServePose) {
+        // Ultra-stable quiet upper core during rapid footwork (zero wasted side-to-side sway!)
+        spineRotZ *= 0.62;
+        pelvisRotZ *= 0.65;
+        pelvisY -= 0.018;
+      } else if (p.swingTimer > 0) {
+        if (smType === 'fhSmash' || smType === 'fhOverhead' || smType === 'fhDrop') {
+          if (swP < 0.34) {
+            // Compact, deceptive short backswing (opponents cannot read Drop vs Half-Smash!)
+            spineRotX *= 0.72;
+            pelvisRotY *= 0.82;
+            spineRotZ += 0.14 * (swP / 0.34); // Graceful round-the-head slight tilt!
+          } else {
+            // Crisp, lightning-fast wrist whip snap on impact!
+            const w = Math.sin(Math.min(1, (swP - 0.34) / 0.42) * Math.PI);
+            rkWrX += 0.34 * w;
+            rkWrZ += 0.22 * w;
+            spineRotZ += 0.10 * (1 - w * 0.5);
+          }
+        } else if (smType.endsWith('Under') || smType.endsWith('Hairpin') || smType.endsWith('Feint')) {
+          // Signature An Se-young Deep Elastic Lunge + Rear-Arm Counterbalance!
+          const lng = swP < 0.45 ? Math.sin((swP / 0.45) * Math.PI * 0.5) : Math.cos(((swP - 0.45) / 0.55) * Math.PI * 0.5);
+          pelvisY -= 0.055 * lng;
+          spineRotX += 0.12 * lng;
+          frShX += 0.42 * lng;
+          frShZ -= 0.28 * lng;
+          frElX += 0.22 * lng;
+        }
+      }
+      // Signature An Se-young wide arms-raised triumphant roar celebration!
+      if (p.emote === 'win') {
+        const lift = Math.min(1, (p.emotePhase || 0) * 3.5);
+        rkShX = -2.35 * lift; rkShZ = 0.55 * lift; rkElX = -0.35;
+        frShX = -2.35 * lift; frShZ = -0.55 * lift; frElX = -0.35;
+        spineRotX = -0.18 * lift;
+      }
+    }
+  }
+
+  // B) DYNAMIC WHOLE-BODY FACING YAW (Natural 45° athletic turn into sprints, snaps back toward net when striking!)
+  const baseFacing = p.id === 1 ? Math.PI : 0;
+  let targetBodyYaw = 0;
+  if (p.onGround && speedAbs > 0.45 && p.swingTimer <= 0) {
+    const turnSign = fwdVel < -0.45 ? -0.85 : 1.0;
+    targetBodyYaw = Math.max(-0.76, Math.min(0.76, -latVel * 0.125 * turnSign));
+  }
+  const smoothYaw = springStep(p.springs.bodyYaw, targetBodyYaw, 12, 0.72, dt);
+  p.root.rotation.y = baseFacing + smoothYaw;
+
+  // C) ELASTIC UNDER-DAMPED 2ND-ORDER SPRING-DAMPER (Natural human weight, bounce & follow-through settle!)
+  const isSw = p.swingTimer > 0;
+  const smPelvY    = springStep(p.springs.pelvY,    pelvisY,        isSw ? 17 : 12.5, 0.68, dt);
+  const smPelvRotY = springStep(p.springs.pelvRotY, pelvisRotY * h, isSw ? 18 : 11.5, 0.68, dt);
+  const smSpnX     = springStep(p.springs.spnX,     spineRotX,      isSw ? 16 : 11.5, 0.68, dt);
+  const smSpnY     = springStep(p.springs.spnY,     spineRotY * h,  isSw ? 17 : 11.5, 0.66, dt);
+  const smSpnZ     = springStep(p.springs.spnZ,     spineRotZ * h,  isSw ? 15 : 10.5, 0.70, dt);
+
+  // D) ANALYTICAL 2-BONE FOOT-PLANTING LEG IK SOLVER (Zero foot-sliding, zero floor-clipping!)
+  if (p.onGround) {
+    const hipWorldY = smPelvY - 0.04;
+    const soleY = 0.052;
+    const isLungeSwing = isSw && speedAbs < 3.8 && (p.swingMotion.endsWith('Under') || p.swingMotion.endsWith('Hairpin') || p.swingMotion.endsWith('Feint'));
+
+    let rkFx = 0.125, rkFy = soleY, rkFz = 0.10, rkAnkAdd = 0;
+    let frFx = -0.125, frFy = soleY, frFz = -0.09, frAnkAdd = 0;
+
+    if (inServePose) {
+      rkFx = 0.12; rkFz = 0.16; frFx = -0.12; frFz = -0.17;
+    } else if (inReceiveServePose) {
+      rkFx = 0.18; rkFz = 0.14; frFx = -0.18; frFz = -0.12;
+    } else if (isLungeSwing) {
+      const swP = 1 - p.swingTimer / p.swingDuration;
+      const lng = swP < 0.42 ? Math.sin((swP / 0.42) * Math.PI * 0.5) : Math.cos(((swP - 0.42) / 0.58) * Math.PI * 0.5);
+      const isBh = p.swingMotion.startsWith('bh');
+      // Deep athletic badminton lunge: lead racket foot plants forward heel-first, rear foot drags behind!
+      const extraLunge = p.isFemale ? 0.13 : 0.0; // An Se-young signature deep elastic front lunge!
+      rkFx = isBh ? (0.04 - lng * 0.18) : (0.14 + lng * 0.18);
+      rkFz = 0.12 + lng * (0.44 + extraLunge);
+      frFx = -0.16; frFz = -0.12 - lng * (0.34 + extraLunge * 0.65);
+      rkAnkAdd = -0.24 * lng; frAnkAdd = 0.48 * lng;
+    } else if (p.splitStepTimer > 0) {
+      const k = Math.sin((p.splitStepTimer / 0.22) * Math.PI);
+      rkFx = 0.20 + k * 0.07; rkFz = 0.08;
+      frFx = -0.20 - k * 0.07; frFz = -0.06;
+    } else if (speedAbs > 0.28) {
+      // True Stance vs. Parabolic Swing-Arc Gait Cycle aligned with actual velocity vector!
+      const amp = Math.min(1, speedAbs / 5.8);
+      const dirF = fwdVel / Math.max(0.01, speedAbs);
+      const dirL = relLatVel / Math.max(0.01, speedAbs);
+      const strideLen = 0.56 * amp; // Expressive, athletic badminton strides!
+      const liftH = 0.22 * amp;
+
+      const evalFoot = (phaseNorm, baseX, baseZ) => {
+        const ph = ((phaseNorm % 1) + 1) % 1;
+        if (ph < 0.52) {
+          // STANCE PHASE: foot planted strictly on floor (y = soleY), moving cleanly from front to rear!
+          const u = ph / 0.52;
+          const travel = (0.5 - u) * strideLen;
+          return { x: baseX + dirL * travel, y: soleY, z: baseZ + dirF * travel, ankAdd: (u - 0.5) * 0.34 };
+        } else {
+          // SWING PHASE: foot lifts off in smooth parabolic arc & reaches forward for heel-strike!
+          const u = (ph - 0.52) / 0.48;
+          const travel = (-0.5 + u) * strideLen;
+          const lift = Math.sin(u * Math.PI) * liftH;
+          return { x: baseX + dirL * travel, y: soleY + lift, z: baseZ + dirF * travel, ankAdd: (0.5 - u) * 0.42 };
+        }
+      };
+
+      const cycle = p.stridePhase / (Math.PI * 2);
+      const f1 = evalFoot(cycle, 0.135, 0.04);
+      const f2 = evalFoot(cycle + 0.5, -0.135, -0.04);
+      rkFx = f1.x; rkFy = f1.y; rkFz = f1.z; rkAnkAdd = f1.ankAdd;
+      frFx = f2.x; frFy = f2.y; frFz = f2.z; frAnkAdd = f2.ankAdd;
+    } else {
+      // Grounded Athletic Ready Stance: feet locked flat on floor while knees flex with breathing!
+      const sway = Math.sin(p.stridePhase * 0.5) * 0.03;
+      rkFx = 0.15 + sway; rkFz = 0.11;
+      frFx = -0.15 + sway; frFz = -0.10;
+    }
+
+    const rkIK = solveLegIK(0.105, hipWorldY, rkFx, rkFy, rkFz);
+    const frIK = solveLegIK(-0.105, hipWorldY, frFx, frFy, frFz);
+    rkHipX = rkIK.hipX; rkHipZ = rkIK.hipZ; rkKneeX = rkIK.kneeX;
+    rkAnkX = Math.max(-0.56, Math.min(0.56, rkIK.levelAnkX + rkAnkAdd));
+    frHipX = frIK.hipX; frHipZ = frIK.hipZ; frKneeX = frIK.kneeX;
+    frAnkX = Math.max(-0.56, Math.min(0.56, frIK.levelAnkX + frAnkAdd));
+  }
+
+  if (p.brakeSqueakCd > 0) p.brakeSqueakCd = Math.max(0, p.brakeSqueakCd - dt);
+  if (p.onGround && p.brakeSqueakCd <= 0 && speedAbs > 3.2 && (accLat * latVel < -14 || accFwd * fwdVel < -14)) {
+    p.brakeSqueakCd = 0.55; audio.playShoeSqueak(0.48);
+    spawnDustPuff(p.x, p.z, 4);
+  }
+
+  const rkArm = h === 1 ? r.rArm : r.lArm;
+  const frArm = h === 1 ? r.lArm : r.rArm;
+  const rkLeg = h === 1 ? r.rLeg : r.lLeg;
+  const frLeg = h === 1 ? r.lLeg : r.rLeg;
+
+  // OVERLAPPING ACTION (Staggered Kinetic Chain):
+  const shSpd  = isSw ? 24 : 11.5;
+  const elSpd  = isSw ? 32 : 14.5;
+  const wrSpd  = isSw ? 42 : 16.5;
+  const legSpd = p.onGround ? 18 : 13.5;
+
+  // Expressive Pro Win (Fist-Pump Uppercut!) & Lose (Slump + Head-Shake!) Reactions
+  if (p.emote === 'win') {
+    const pump = Math.sin(p.emotePhase * 1.25);
+    const pumpUp = Math.max(0, pump);
+    spineRotX = -0.18 - pumpUp * 0.14;
+    spineRotY = -0.32 * h + pump * 0.22 * h;
+    rkShX = -2.72 + pump * 0.26; rkShZ = 0.48; rkElX = -0.42; rkWrX = -0.25;
+    // Non-racket arm energetic fist-pump pull down to chest!
+    frShX = -0.85 - pumpUp * 0.55; frShZ = -0.45; frElX = -1.65 - pumpUp * 0.35;
+  } else if (p.emote === 'lose') {
+    const sigh = Math.sin(p.emotePhase * 1.4) * 0.04;
+    pelvisY = basePelvisY - 0.12 + sigh;
+    spineRotX = 0.34 + sigh;
+    rkShX = -0.05; rkShZ = 0.16; rkElX = -0.22;
+    frShX = -0.08; frShZ = -0.16; frElX = -0.28;
+  }
+
+  // Sample 3D racket tip for Swing Arc Slash trail during active strokes!
+  if (p.swingTimer > 0 && p.swingMotion !== 'serve') {
+    const rkPos = getRacketWorldPos(p);
+    p.swingArc.push({ x: rkPos.x, y: rkPos.y, z: rkPos.z, life: 0.18 });
+    if (p.swingArc.length > 10) p.swingArc.shift();
+  }
+  for (let i = p.swingArc.length - 1; i >= 0; i--) {
+    p.swingArc[i].life -= dt;
+    if (p.swingArc[i].life <= 0) p.swingArc.splice(i, 1);
+  }
+
+  // Clean Straight Hero Standing Pose in Shop & Equipment Locker (ZERO sideways crouch twist, racket cleanly OUTSIDE body!)
+  if (state.phase === 'menu' && (state.lobbyView === 'shop' || state.lobbyView === 'equip' || state.isCreatingChar) && !state.fxPreviewActive && p.id === 1) {
+    const b = Math.sin(performance.now() * 0.0022) * 0.012;
+    r.pelvis.position.y = damp(r.pelvis.position.y, 0.78 + b, 12, dt);
+    r.pelvis.rotation.set(0, 0, 0);
+    r.waist.rotation.set(0, 0, 0);
+    r.spine.rotation.set(0, 0, 0);
+    r.neck.rotation.set(0, 0, 0);
+    r.head.rotation.set(0, 0, 0);
+    // Relaxed athletic leg stance
+    r.rLeg.hip.rotation.set(0, 0, -0.06); r.rLeg.knee.rotation.set(0, 0, 0); r.rLeg.ankle.rotation.set(0, 0, 0);
+    r.lLeg.hip.rotation.set(0, 0,  0.06); r.lLeg.knee.rotation.set(0, 0, 0); r.lLeg.ankle.rotation.set(0, 0, 0);
+    // Left arm relaxed naturally at side
+    r.lArm.clavicle.rotation.set(0, 0, 0);
+    r.lArm.shoulder.rotation.set(0.04, 0, 0.16);
+    r.lArm.elbow.rotation.set(-0.18, 0, 0);
+    r.lArm.wrist.rotation.set(0, 0, 0);
+    // Right arm (racket arm on -X side) extended cleanly OUTWARD to the left with racket standing STRAIGHT UP!
+    const focusCat = state.lobbyView === 'shop' ? activeShopTab : activeEquipSlot;
+    r.rArm.clavicle.rotation.set(0, 0, 0);
+    if (focusCat === 'racket') {
+      // Mathematically proven 3D FK: wrist(-0.41, 0.91) -> RACKET_HEAD(-0.58, 1.57) facing camera 100% FLAT (nz=1.00)!
+      r.rArm.shoulder.rotation.set(0.0, 0, -0.42);
+      r.rArm.elbow.rotation.set(0.0, 0, -0.10);
+      r.rArm.wrist.rotation.set(-1.508, -0.78, 0.0);
+    } else {
+      // Mathematically proven 3D FK: wrist(-0.34, 0.88) -> RACKET_HEAD(-0.47, 1.55) upright & cleanly outside shoulder!
+      r.rArm.shoulder.rotation.set(0.0, 0, -0.26);
+      r.rArm.elbow.rotation.set(0.0, 0, -0.06);
+      r.rArm.wrist.rotation.set(-1.508, -0.52, 0.0);
+    }
+    return;
+  }
+
+  // Apply 2nd-order Spring-Damper Torso & Pelvis (True 3-Tier Segmented Torso + Clavicles!)
+  r.pelvis.position.y = smPelvY;
+  r.pelvis.rotation.y = smPelvRotY;
+  r.pelvis.rotation.z = damp(r.pelvis.rotation.z, pelvisRotZ * h, 14, dt);
+
+  r.waist.rotation.x  = smSpnX * 0.48;
+  r.waist.rotation.y  = smSpnY * 0.45;
+  r.waist.rotation.z  = smSpnZ * 0.45;
+
+  r.spine.rotation.x  = smSpnX * 0.56;
+  r.spine.rotation.y  = smSpnY * 0.60;
+  r.spine.rotation.z  = smSpnZ * 0.58;
+
+  // Clavicle elevation & protraction when reaching overhead or lunging!
+  const rkClavZ = Math.max(-0.28, Math.min(0.28, (-rkShX - 0.8) * 0.14));
+  const rkClavY = isSw ? (p.swingMotion.startsWith('bh') ? -0.22 : 0.18) : 0;
+  rkArm.clavicle.rotation.z = damp(rkArm.clavicle.rotation.z, rkClavZ * h, shSpd, dt);
+  rkArm.clavicle.rotation.y = damp(rkArm.clavicle.rotation.y, rkClavY * h, shSpd, dt);
+  const frClavZ = Math.max(-0.22, Math.min(0.22, (-frShX - 0.8) * 0.10));
+  frArm.clavicle.rotation.z = damp(frArm.clavicle.rotation.z, -frClavZ * h, 14, dt);
+
+  rkArm.shoulder.rotation.x = damp(rkArm.shoulder.rotation.x, rkShX, shSpd, dt);
+  rkArm.shoulder.rotation.y = damp(rkArm.shoulder.rotation.y, rkShY * h, shSpd, dt);
+  rkArm.shoulder.rotation.z = damp(rkArm.shoulder.rotation.z, -rkShZ * h, shSpd, dt);
+  rkArm.elbow.rotation.x    = damp(rkArm.elbow.rotation.x, rkElX, elSpd, dt);
+  rkArm.elbow.rotation.y    = damp(rkArm.elbow.rotation.y, -rkElY * h, elSpd, dt);
+  rkArm.wrist.rotation.x    = damp(rkArm.wrist.rotation.x, rkWrX, wrSpd, dt);
+  rkArm.wrist.rotation.z    = damp(rkArm.wrist.rotation.z, -rkWrZ * h, wrSpd, dt);
+
+  frArm.shoulder.rotation.x = damp(frArm.shoulder.rotation.x, frShX, 14, dt);
+  frArm.shoulder.rotation.y = damp(frArm.shoulder.rotation.y, -frShY * h, 14, dt);
+  frArm.shoulder.rotation.z = damp(frArm.shoulder.rotation.z, -frShZ * h, 14, dt);
+  frArm.elbow.rotation.x    = damp(frArm.elbow.rotation.x, frElX, shSpd, dt);
+
+  rkLeg.hip.rotation.x   = damp(rkLeg.hip.rotation.x, rkHipX, legSpd, dt);
+  rkLeg.hip.rotation.z   = damp(rkLeg.hip.rotation.z, -rkHipZ * h, legSpd, dt);
+  rkLeg.knee.rotation.x  = damp(rkLeg.knee.rotation.x, rkKneeX, legSpd + 4, dt);
+  rkLeg.ankle.rotation.x = damp(rkLeg.ankle.rotation.x, rkAnkX, legSpd + 6, dt);
+
+  frLeg.hip.rotation.x   = damp(frLeg.hip.rotation.x, frHipX, legSpd, dt);
+  frLeg.hip.rotation.z   = damp(frLeg.hip.rotation.z, -frHipZ * h, legSpd, dt);
+  frLeg.knee.rotation.x  = damp(frLeg.knee.rotation.x, frKneeX, legSpd + 4, dt);
+  frLeg.ankle.rotation.x = damp(frLeg.ankle.rotation.x, frAnkX, legSpd + 6, dt);
+
+  const dz = (shuttle.z - p.z) * p.attackDir, dxShut = (shuttle.x - p.x) * (-p.attackDir), dy = shuttle.y - (p.y + 1.62);
+  const horizDist = Math.max(0.65, Math.hypot(dxShut, Math.max(0.4, dz)));
+  const lookPitch = Math.max(-0.78, Math.min(0.42, -Math.atan2(dy, horizDist)));
+  const lookYawWorld = Math.atan2(-dxShut, Math.max(0.75, Math.abs(dz)));
+  const desiredHeadYaw = Math.max(-0.88, Math.min(0.88, lookYawWorld * 0.72 - r.spine.rotation.y * 0.55));
+  const loseShakeY = p.emote === 'lose' ? Math.sin(p.emotePhase * 3.8) * 0.28 : 0;
+  const losePitchX = p.emote === 'lose' ? 0.28 : 0;
+  r.head.rotation.x = damp(r.head.rotation.x, lookPitch * 0.78 + losePitchX, 12, dt);
+  r.head.rotation.y = damp(r.head.rotation.y, desiredHeadYaw + loseShakeY, 12, dt);
+
+  // 2D Whip Physics for Ponytail (forward/vertical bounce + lateral whip on side-steps & swings!)
+  const swingWhipLat = p.swingTimer > 0 ? Math.sin((1 - p.swingTimer / p.swingDuration) * Math.PI) * 0.45 * h : 0;
+  if (r.ponytail1 && r.ponytail2) {
+    const t1 = Math.max(-0.55, Math.min(1.05, fwdVel * 0.095 - p.vy * 0.11 + 0.18 + (p.swingTimer > 0 ? 0.25 : 0)));
+    const tLat = Math.max(-0.75, Math.min(0.75, -latVel * 0.085 + swingWhipLat));
+    p.ponytailLag1 = damp(p.ponytailLag1, t1, 10, dt);
+    p.ponytailLag2 = damp(p.ponytailLag2, p.ponytailLag1 * 0.90, 6.5, dt);
+    p.ponytailLat = damp(p.ponytailLat || 0, tLat, 9, dt);
+    r.ponytail1.rotation.x = p.ponytailLag1;
+    r.ponytail1.rotation.z = p.ponytailLat;
+    r.ponytail2.rotation.x = p.ponytailLag2 - p.ponytailLag1 * 0.30;
+    r.ponytail2.rotation.z = p.ponytailLat * 0.65;
+  }
+  // Live Flutter Physics for Minjun's Headband Ribbons!
+  if (r.headbandTails && r.headbandTails.length) {
+    const flutter = Math.sin(p.stridePhase * 2.8) * (0.08 + Math.min(0.28, speedAbs * 0.05));
+    const liftX = Math.max(-0.2, Math.min(1.15, speedAbs * 0.12 - p.vy * 0.10 + (p.swingTimer > 0 ? 0.38 : 0.08)));
+    const swayZ = Math.max(-0.65, Math.min(0.65, -latVel * 0.08 + swingWhipLat * 0.8));
+    r.headbandTails.forEach((piv, idx) => {
+      const phaseOff = idx === 0 ? flutter : -flutter * 0.85;
+      piv.rotation.x = damp(piv.rotation.x, liftX + Math.abs(phaseOff), 12, dt);
+      piv.rotation.z = damp(piv.rotation.z, swayZ + phaseOff * 0.7, 11, dt);
+    });
+  }
+  if (r.skirtMesh) {
+    const skBounce = Math.abs(Math.sin(p.stridePhase)) * Math.min(0.06, speedAbs * 0.012);
+    r.skirtMesh.rotation.z = damp(r.skirtMesh.rotation.z, -latVel * 0.036 + swingWhipLat * 0.12, 11, dt);
+    r.skirtMesh.rotation.x = damp(r.skirtMesh.rotation.x, fwdVel * 0.028 - p.vy * 0.025 + skBounce, 11, dt);
+  }
+}
+
+const _tmpVec = new THREE.Vector3();
+function getRacketWorldPos(p) {
+  if (p.activeRacket) {
+    _tmpVec.set(0, 0.66, 0);
+    p.activeRacket.localToWorld(_tmpVec);
+    if (Number.isFinite(_tmpVec.x) && Number.isFinite(_tmpVec.y) && Number.isFinite(_tmpVec.z) &&
+        Math.abs(_tmpVec.x - p.x) < 3.0 && Math.abs(_tmpVec.z - p.z) < 3.0) {
+      return { x: _tmpVec.x, y: _tmpVec.y, z: _tmpVec.z };
+    }
+  }
+  return { x: p.x + (-p.attackDir) * 0.35, y: p.y + 1.48, z: p.z + p.attackDir * 0.4 };
+}
+
+// ============================================================
+// 6. CORE GAMEPLAY, BWF RULES & IMPACT JUICE
+// ============================================================
+function canPlayerHitShuttle(p) {
+  if (state.phase === 'serve') return state.server === p.id;
+  if (state.phase !== 'rally') return false;
+  if (shuttle.lastHitter === p.id) return false;
+  if (shuttle.hitLockTimer > 0) return false;
+  if (p.id === 1 && shuttle.z <= 0.06) return false; // Strictly must cross net into 1P court!
+  if (p.id === 2 && shuttle.z >= -0.06) return false; // Strictly must cross net into 2P court!
+  return true;
+}
+
+// Physically grounded 3D Badminton Reach Calculation (Arm + 68cm Racket!)
+function evaluateShuttleReach(p) {
+  const h = p.handedness === 'left' ? -1 : 1;
+  // Lateral offset toward racket hand (in world X: right-handed P1 is +X, P2 is -X)
+  const racketSideWorld = (-p.attackDir) * h;
+  const sweetX = p.x + racketSideWorld * 0.34;
+  const sweetY = p.y + (p.onGround ? 1.48 : 1.88);
+  const sweetZ = p.z + p.attackDir * 0.42;
+
+  const relSide = (shuttle.x - p.x) * racketSideWorld; // + forehand side, - backhand side
+  const relAhead = (shuttle.z - p.z) * p.attackDir;    // + in front of player, - behind player
+  const relHeight = shuttle.y - p.y;
+
+  // Athletic reach envelope (human players get slight outer stretch; early-stage AI has tighter, beatable reach!)
+  const isHuman = !(state.mode === 'ai' && p.id === 2);
+  const extra = isHuman ? 0.16 : 0;
+  let reachMul = 1.0;
+  if (!isHuman) {
+    if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
+      reachMul = STORY_STAGES[state.storyStageIdx].reachMul ?? 1.0;
+    } else {
+      reachMul = ({ easy: 0.78, normal: 0.88, hard: 0.98 }[state.aiDiff]) || 0.88;
+    }
+    if (state.rallyCount === 1) reachMul = Math.max(reachMul, 0.94);
+  }
+  const airBonus = p.onGround ? 0 : 0.24;
+  const inLatBox    = relSide >= -(1.52 * reachMul + extra + airBonus * 0.5) && relSide <= (1.68 * reachMul + extra + airBonus * 0.5);
+  const inDepthBox  = relAhead >= -(0.85 * reachMul + extra * 0.5 + airBonus * 0.4) && relAhead <= (1.76 * reachMul + extra + airBonus * 0.6);
+  const inHeightBox = relHeight >= 0.06 && relHeight <= (p.onGround ? 2.84 : 3.90);
+
+  const yWeight = p.onGround ? 0.88 : 0.72;
+  const dist3D = Math.hypot(shuttle.x - sweetX, (shuttle.y - sweetY) * yWeight, shuttle.z - sweetZ);
+  const hittable = inLatBox && inDepthBox && inHeightBox && dist3D <= (1.76 * reachMul + extra + airBonus);
+  return { dist3D, hittable, inLatBox, inDepthBox, inHeightBox };
+}
+
+function getHitDistance(p) {
+  return evaluateShuttleReach(p).dist3D;
+}
+
+function showCallout(text, colorClass) {
+  const el = document.getElementById('calloutBanner');
+  el.textContent = text;
+  el.className = `pointer-events-none absolute top-[68px] sm:top-[76px] left-1/2 -translate-x-1/2 z-10 px-3 py-0.5 rounded-full border text-[10px] sm:text-xs font-black tracking-wide shadow-lg transition-all duration-150 whitespace-nowrap ${colorClass}`;
+  el.style.opacity = '1'; el.style.transform = 'translate(-50%, 0) scale(1)';
+  state.calloutTimer = 0.62;
+}
+
+function spawnTimingPopup(wx, wy, wz, grade) {
+  const cfg = {
+    perfect: { text: 'PERFECT!!', color: '#facc15', stroke: '#78350f', size: 14 },
+    great:   { text: 'GREAT!',    color: '#22d3ee', stroke: '#164e63', size: 13 },
+    good:    { text: 'GOOD',      color: '#34d399', stroke: '#064e3b', size: 11.5 },
+    weak:    { text: 'WEAK',      color: '#fdba74', stroke: '#7c2d12', size: 10.5 },
+    bad:     { text: 'BAD',       color: '#cbd5e1', stroke: '#0f172a', size: 10 },
+  }[grade] || { text: 'GOOD', color: '#34d399', stroke: '#064e3b', size: 11 };
+  // Offset cleanly to the outer side & lower than the shuttle so it NEVER blocks sight of the shuttlecock!
+  const sideOffset = wx >= 0 ? 0.78 : -0.78;
+  state.fxPopups.push({
+    x: wx + sideOffset, y: Math.max(0.75, wy - 0.32), z: wz,
+    text: cfg.text, color: cfg.color, stroke: cfg.stroke, size: cfg.size,
+    life: 0.56, maxLife: 0.56
+  });
+}
+
+function spawnHitFX(wx, wy, wz, color = '#facc15', grade = 'good', isPower = false) {
+  // Trigger realistic cork-compression squash & rebound on the shuttlecock!
+  shuttle.impactSquash = isPower ? 1.0 : (grade === 'perfect' ? 0.72 : 0.45);
+  // Clean, unobstructed razor-thin expanding shockwave ring on PERFECT / power / feint strokes
+  if ((grade === 'perfect' && isPower) || color === '#c084fc') {
+    state.fxRings.push({
+      x: wx, y: wy, z: wz, r: 6, maxR: isPower ? 42 : 30,
+      alpha: 0.78, color: isPower ? '#fde047' : '#c084fc', thick: isPower ? 2.8 : 2.2,
+    });
+    if (isPower) {
+      impactLight.position.set(wx, Math.max(1.2, wy), wz);
+      impactLight.color.setHex(0xfef08a);
+      impactLight.intensity = 2.6;
+      state.impactLightTimer = 0.22;
+    }
+    // 5 delicate fast outward wind-streaks (stays crisp & never covers the shuttlecock!)
+    const cnt = isPower ? 6 : 4;
+    for (let i = 0; i < cnt; i++) {
+      const ang = (i / cnt) * Math.PI * 2 + Math.random() * 0.35;
+      const spd = (isPower ? 145 : 95) + Math.random() * 45;
+      state.fxParticles.push({
+        x: wx, y: wy, z: wz,
+        vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+        size: isPower ? 3.2 : 2.4, color: isPower ? '#fef08a' : '#e9d5ff',
+        life: 0.16, maxLife: 0.16, streak: true,
+      });
+    }
+  }
+}
+
+function spawnDustPuff(wx, wz, count = 2) {
+  for (let i = 0; i < count; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const spd = 8 + Math.random() * 14;
+    state.fxDust.push({
+      x: wx + (Math.random() - 0.5) * 0.12, y: 0.02, z: wz + (Math.random() - 0.5) * 0.12,
+      vx: Math.cos(ang) * spd, vy: 2 + Math.random() * 4,
+      r: 2.2 + Math.random() * 1.6, life: 0.20 + Math.random() * 0.07, maxLife: 0.27,
+    });
+  }
+}
+
+function spawnEmoteBubble(playerId, emoji) {
+  // Replace any active emote for this player so bubbles never stack messily
+  state.fxEmotes = state.fxEmotes.filter((em) => em.playerId !== playerId);
+  state.fxEmotes.push({ playerId, emoji, life: 1.9, maxLife: 1.9 });
+  audio.playEmotePop();
+}
+
+function spawnConfetti(count = 42) {
+  const cols = ['#facc15', '#f43f5e', '#38bdf8', '#34d399', '#c084fc', '#fb923c'];
+  for (let i = 0; i < count; i++) {
+    state.fxConfetti.push({
+      x: Math.random(), y: -0.05 - Math.random() * 0.2,
+      vx: (Math.random() - 0.5) * 0.18, vy: 0.28 + Math.random() * 0.32,
+      rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 9,
+      color: cols[i % cols.length], w: 6 + Math.random() * 5, h: 4 + Math.random() * 3,
+      life: 2.2 + Math.random() * 1.0,
+    });
+  }
+}
+
+function triggerJump(p) {
+  if (state.phase !== 'rally') return; // BWF Official Rule: NO jumping during serve!
+  if (!p.onGround) { p.jumpBuffer = 0.16; return; }
+  if (p.stamina < 8) return;
+  const fatigueJump = p.stamina < 25 ? 0.88 : 1.0;
+  p.vy = 6.85 * fatigueJump; p.onGround = false; p.jumpBuffer = 0; p.jumpStretch = 1.0; p.stamina = Math.max(0, p.stamina - 14);
+  if (p.swingBufferTimer > 0 && p.swingBufferAct) p.swingBufferTimer = Math.max(p.swingBufferTimer, 0.46);
+  audio.playShoeSqueak(0.62);
+  spawnDustPuff(p.x, p.z, 4);
+}
+
+function aimVelocityToTarget(startX, startZ, targetX, targetZ, flightTime, dragMode = 'normal') {
+  // Smashes launch at true explosive speed (0.36..0.54s); other shots keep comfortable rally pacing!
+  if (dragMode === 'smash') {
+    const T = Math.max(0.34, flightTime);
+    const dragComp = 1.0 + 0.17 * T;
+    return {
+      vx: ((targetX - startX) / T) * dragComp,
+      vz: ((targetZ - startZ) / T) * dragComp,
+      flightTUsed: T,
+    };
+  }
+  const pacedTime = Math.max(0.46, flightTime * 1.32);
+  const dragComp = dragMode === 'drive' ? 1.18 : 1.38;
+  return {
+    vx: ((targetX - startX) / pacedTime) * dragComp,
+    vz: ((targetZ - startZ) / pacedTime) * dragComp,
+    flightTUsed: pacedTime,
+  };
+}
+
+// Exact Net-Clearance Vertical Solver: guarantees Jump Drops, Cut Drops, Hairpins & Drives
+// skim cleanly over the 1.55m white net tape from ANY court depth & jump height!
+function solveVyForNetHeight(startY, startZ, vz, desiredNetY, isSmashOrDrive = false) {
+  const distToNet = Math.abs(startZ);
+  const speedZ = Math.max(2.5, Math.abs(vz));
+  const dragTimeMul = isSmashOrDrive ? 1.06 : 1.18;
+  const tNet = Math.max(0.12, Math.min(1.25, (distToNet / speedZ) * dragTimeMul));
+  // Solve y(tNet) = startY + vy*tNet - 0.5*gEff*tNet^2 = desiredNetY
+  const gEff = GRAVITY * 0.90;
+  const neededVy = (desiredNetY - startY + 0.5 * gEff * tNet * tNet) / tNet;
+  return Math.max(-4.5, Math.min(11.5, neededVy));
+}
+
+function attemptHit(p, buttonType, aiAimX = null) {
+  const _inWasSmash = Boolean(shuttle.isSmash && shuttle.lastHitter !== p.id);
+  const _inWasSoft = Boolean((shuttle.shotStyle === 'hairpin' || shuttle.shotStyle === 'drop') && shuttle.lastHitter !== p.id);
+  if (state.phase !== 'rally' && state.phase !== 'serve') return false;
+  if (!canPlayerHitShuttle(p)) {
+    // Pre-net input buffer: if player presses a shot button just before shuttle crosses net, buffer it instead of dropping!
+    const incomingPre = state.phase === 'rally' && aiAimX === null && shuttle.lastHitter !== p.id
+      && ((p.id === 1 && shuttle.vz > 0.1) || (p.id === 2 && shuttle.vz < -0.1));
+    if (incomingPre) {
+      p.swingBufferTimer = p.onGround ? 0.30 : 0.46;
+      p.swingBufferAct = buttonType;
+    }
+    return false;
+  }
+
+  syncPlayerInputVector(p);
+  const rawAimX = aiAimX !== null ? aiAimX : (Math.abs(p.moveX) > 0.12 ? p.moveX : (p.lastAimTimer > 0 ? p.lastAimX : 0));
+  const rawAimZ = aiAimX !== null ? 0 : (Math.abs(p.moveZ) > 0.15 ? p.moveZ : (p.lastAimTimer > 0 ? p.lastAimZ : 0));
+  // Snappy non-linear joystick aim curve so tilting Left/Right clearly targets that side of the court!
+  const aimInputX = Math.sign(rawAimX) * Math.pow(Math.min(1, Math.abs(rawAimX)), 0.72);
+  // Forward/back depth tweak relative to player's attack direction (+ = deeper toward backline, - = tighter toward net)
+  const aimDepthBias = (rawAimZ * p.attackDir) * 0.55;
+  const aimDirWord = aimInputX < -0.28 ? (p.id === 1 ? '왼쪽 ' : '오른쪽 ') : (aimInputX > 0.28 ? (p.id === 1 ? '오른쪽 ' : '왼쪽 ') : '');
+  const relSide = (shuttle.x - p.x) * (-p.attackDir) * (p.handedness === 'left' ? -1 : 1);
+  const isBackhand = relSide < -0.22;
+  const handLabel = isBackhand ? '백핸드 ' : '포핸드 ';
+
+  if (state.phase === 'serve') {
+    p.swingMotion = 'serve'; p.swingDuration = 0.30; p.swingTimer = 0.30;
+    shuttle.inPlay = true; shuttle.lastHitter = p.id; shuttle.hitLockTimer = 0.06;
+    shuttle.isSmash = false; shuttle.shotStyle = 'clear'; shuttle.hitGrade = 'good';
+    state.shuttleTrail = [];
+
+    const isLong = buttonType === 'serve' ? Boolean(p.serveIsLong) : (buttonType === 'long' || buttonType === 'clear' || buttonType === 'smash');
+    shuttle.x = p.x + (-p.attackDir) * 0.22; shuttle.y = p.y + 1.10; shuttle.z = p.z + p.attackDir * 0.42;
+
+    // Evaluate Serve Precision Gauge (-1..+1, 0 = exact center sweet spot!)
+    // In P2P mode, use Guest's own visual gauge error (p._p2pServeGaugeErr) so Guest's screen matches judgment 100%!
+    const isHumanServer = (p.id === getLocalControlledPlayer().id) || state.mode === 'local' || state.mode === 'p2p';
+    const guestGaugeErr = (state.mode === 'p2p' && p.id === 2 && typeof p._p2pServeGaugeErr === 'number') ? p._p2pServeGaugeErr : null;
+    if (p.id === 2) p._p2pServeGaugeErr = null;
+    const gaugeErr = guestGaugeErr !== null
+      ? Math.max(0, Math.min(1, guestGaugeErr))
+      : (isHumanServer ? Math.abs(Math.sin(state.serveGaugePhase)) : (0.12 + Math.random() * 0.28));
+    const serveGrade = gaugeErr <= 0.17 ? 'perfect' : (gaugeErr <= 0.48 ? 'good' : 'bad');
+
+    const srvScore = p.id === 1 ? state.p1Score : state.p2Score;
+    const isEven = (srvScore % 2 === 0);
+    const diagSign = (p.id === 1 ? -1 : 1) * (isEven ? 1 : -1);
+
+    // Exact 2D serve target from the glowing reticle (or fallback for AI/keyboard)!
+    const srvNorm = Math.max(0, Math.min(1, (rawAimX * diagSign + 1) * 0.5));
+    const chosenServeX = (buttonType === 'serve' && typeof p.serveAimX === 'number') ? p.serveAimX : (diagSign * (0.30 + srvNorm * 1.96));
+    const chosenServeZ = (buttonType === 'serve' && typeof p.serveAimZ === 'number') ? p.serveAimZ : (p.attackDir * (isLong ? 6.05 : 2.38));
+    let targetX, targetZ, flightT, vy;
+    if (serveGrade === 'perfect') {
+      targetX = chosenServeX;
+      targetZ = chosenServeZ;
+      flightT = isLong ? 1.32 : 0.78;
+      vy = isLong ? 9.6 : 5.4;
+      shuttle.shotStyle = isLong ? 'clear' : 'hairpin';
+    } else if (serveGrade === 'good') {
+      targetX = chosenServeX * 0.92 + diagSign * 0.10;
+      targetZ = p.attackDir * Math.max(2.35, Math.min(6.15, Math.abs(chosenServeZ) + (isLong ? -0.35 : 0.30)));
+      flightT = isLong ? 1.40 : 0.88;
+      vy = isLong ? 9.2 : 6.0;
+      shuttle.shotStyle = isLong ? 'clear' : 'hairpin';
+    } else {
+      // Bad timing: real risk of Short Fault (<1.98m) or Long Out (>6.70m)!
+      const faultRisk = gaugeErr > 0.78;
+      targetX = diagSign * (faultRisk ? 2.78 : 1.10);
+      targetZ = p.attackDir * (isLong ? (faultRisk ? 7.25 : 4.35) : (faultRisk ? 1.45 : 3.25));
+      flightT = isLong ? 1.48 : 0.82;
+      vy = faultRisk && !isLong ? 4.2 : (isLong ? 9.8 : 6.6);
+      shuttle.shotStyle = 'clear';
+    }
+    shuttle.hitGrade = serveGrade;
+
+    const vel = aimVelocityToTarget(shuttle.x, shuttle.z, targetX, targetZ, flightT, 'normal');
+    shuttle.vx = vel.vx; shuttle.vz = vel.vz;
+    if (!isLong && serveGrade !== 'bad') {
+      // Guarantee legal short serve clears net cleanly & lands past 1.98m front service line!
+      shuttle.vy = solveVyForNetHeight(shuttle.y, shuttle.z, vel.vz, NET_H + (serveGrade === 'perfect' ? 0.24 : 0.42), false);
+    } else {
+      shuttle.vy = vy * 0.88;
+    }
+
+    state.phase = 'rally'; state.rallyCount = 1; updateHud();
+    (p.id === 1 ? p2 : p1).splitStepTimer = 0.22;
+    audio.playShuttleHit('serve', serveGrade);
+    spawnHitFX(shuttle.x, shuttle.y, shuttle.z, serveGrade === 'perfect' ? '#facc15' : '#38bdf8', serveGrade, false);
+    if (isHumanServer) spawnTimingPopup(shuttle.x, shuttle.y, shuttle.z, serveGrade);
+
+    if (serveGrade === 'perfect') {
+      showCallout(isLong ? '🔥 PERFECT 플릭 롱 서브!' : '🔥 PERFECT 칼날 숏 서브!', 'bg-amber-950/95 border-amber-400 text-amber-300');
+    } else if (serveGrade === 'bad') {
+      showCallout('BAD · 흔들린 서브!', 'bg-slate-900/90 border-slate-500 text-slate-300');
+    } else {
+      showCallout(isLong ? 'GOOD · 롱 서브' : 'GOOD · 숏 서브', 'bg-sky-950/90 border-sky-400 text-sky-200');
+    }
+    if (state.mode === 'p2p' && state.conn && state.conn.open) {
+      const r2 = (n) => Math.round((n || 0) * 100) / 100;
+      if (state.p2pRole === 'host' && p.id === 1) {
+        state.p2pSendTimer = 0.040;
+        const _htSrv = {
+          t: 'ht', id: 1, isSrv: 1, m: 'serve', d: 0.30,
+          st: shuttle.shotStyle, gr: serveGrade, col: serveGrade === 'perfect' ? '#facc15' : '#38bdf8', pw: 0,
+          sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
+          vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
+          lbl: '', kmh: 0,
+        }; safeP2PSend(state.conn, _htSrv); broadcastSpecs(_htSrv);
+      } else if ((state.p2pRole === 'guest' && p.id === 2) || (state.p2pRole === 'client_p1' && p.id === 1)) {
+        state._guestLocalHitHold = 0.28;
+        safeP2PSend(state.conn, {
+          t: 'ghit', isSrv: 1, m: 'serve', d: 0.30,
+          st: shuttle.shotStyle, gr: serveGrade, sm: 0, col: serveGrade === 'perfect' ? '#facc15' : '#38bdf8', pw: 0,
+          sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
+          vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
+          lbl: '', kmh: 0,
+        });
+      }
+    }
+    return true;
+  }
+
+  const reach = evaluateShuttleReach(p);
+  const dist = reach.dist3D;
+  if (!reach.hittable) {
+    const incomingToP = shuttle.lastHitter !== p.id && ((p.id === 1 && shuttle.vz > 0) || (p.id === 2 && shuttle.vz < 0));
+    // 0.15s Pro Input Buffer + Auto-Lunge Assist: pressing slightly early buffers the shot instead of punishing with a whiff!
+    if (aiAimX === null && incomingToP && dist < (p.onGround ? 4.2 : 4.8)) {
+      p.swingBufferTimer = p.onGround ? 0.30 : 0.46;
+      p.swingBufferAct = buttonType;
+      // Gentle micro-lunge nudge toward shuttle if just half a step short!
+      const dxS = shuttle.x - p.x, dzS = shuttle.z - p.z, dH = Math.hypot(dxS, dzS);
+      if (dH > 0.35 && dH < 2.2 && p.onGround) {
+        p.vx += (dxS / dH) * 2.1;
+        p.vz += (dzS / dH) * 2.1;
+      }
+      return false;
+    }
+    if (p.swingTimer <= 0) {
+      const isShortBtn = buttonType === 'short' || buttonType === 'drop'; p.swingMotion = isBackhand ? (isShortBtn ? 'bhHairpin' : 'bhOverhead') : (isShortBtn ? 'fhHairpin' : 'fhOverhead');
+      p.swingDuration = 0.24; p.swingTimer = 0.24;
+      audio.playWhiff();
+    }
+    return false;
+  }
+  p.swingBufferTimer = 0; p.swingBufferAct = null;
+
+  // 5-Tier Precision Timing Evaluation (Sweet-Spot Distance -> Speed, Sharpness & Depth!)
+  const rkSpec = p.racketSpec || RACKETS.bs12;
+  const rkCtrl = rkSpec.ctrlMul || 1.0;
+  const rkPwr  = rkSpec.powerMul || 1.0;
+  const rkSpd  = rkSpec.speedMul || 1.0;
+  const adjDist = dist / rkCtrl;
+  const grade = adjDist <= 0.44 ? 'perfect'
+              : (adjDist <= 0.78 ? 'great'
+              : (adjDist <= 1.18 ? 'good'
+              : (adjDist <= 1.48 ? 'weak' : 'bad')));
+  // Timing quality scalar q in [0.0 .. 1.0]: 1.0 = PERFECT!!, 0.78 = GREAT!, 0.56 = GOOD, 0.28 = WEAK, 0.0 = BAD
+  const timingQ = { perfect: 1.0, great: 0.78, good: 0.56, weak: 0.28, bad: 0.0 }[grade];
+  // Subtle natural lunge-step assist for human players only (AI must physically reach the corner!)
+  if (p.onGround && dist > 0.85 && !(state.mode === 'ai' && p.id === 2)) {
+    p.x += (shuttle.x - p.x) * 0.18;
+    p.z += (shuttle.z - p.z) * 0.15;
+  }
+  const isPerfect = grade === 'perfect', isGreat = grade === 'great', isWeak = grade === 'weak', isBad = grade === 'bad';
+  const distToNet = Math.abs(p.z);
+  const isHigh = shuttle.y >= 1.92 || !p.onGround;
+  const isLow = shuttle.y < 1.28;
+
+  // Direct joystick-to-court L/R targeting safely inside 2.59m singles sideline (well-timed side smashes ALWAYS stay IN!)
+  const cornerSpread = 1.75 + timingQ * 0.58; // 1.75m -> 2.33m (razor-sharp inside 2.59m sideline!)
+  const targetX = Math.max(-2.34, Math.min(2.34, aimInputX * cornerSpread + (Math.abs(aimInputX) < 0.10 ? (Math.random() - 0.5) * 0.26 : 0)));
+
+  let shotType = 'clear', swingMotion = isBackhand ? 'bhOverhead' : 'fhOverhead';
+  let label = `${handLabel}클리어`, fxColor = '#38bdf8', targetZ = p.attackDir * 5.85, flightT = 1.22, vy = 9.0;
+
+  const isShortBtn = buttonType === 'short' || buttonType === 'drop';
+  const horizSpeed = Math.hypot(shuttle.vx, shuttle.vz);
+  const defendingSmash = shuttle.isSmash && shuttle.lastHitter !== p.id;
+
+  if (defendingSmash) {
+    // Real Badminton Smash Defense:
+    // - Drop -> Soft Net Block
+    // - Clear -> Safe High Defensive Lift
+    // - Smash -> High-Risk/High-Reward COUNTER DRIVE (ONLY on PERFECT!! + waist-to-chest height 0.95..1.62m!)
+    const isCounterDrive = (buttonType === 'smash') && isPerfect && shuttle.y >= 0.95 && shuttle.y <= 1.62;
+    const failedCounter = (buttonType === 'smash') && !isCounterDrive;
+    const defSpread = isCounterDrive ? 2.15 : (isPerfect ? 1.45 : (isBad || failedCounter ? 0.65 : 1.05));
+    const defTargetX = Math.max(-2.25, Math.min(2.25, aimInputX * defSpread));
+    let defDragMode = 'normal', defExactNetY = null;
+
+    shuttle.isCounterDrive = Boolean(isCounterDrive);
+  shuttle.isNetPush = false;
+  shuttle.isDrivenClear = false;
+  if (isCounterDrive) {
+    const _isLocDef = (state.mode === 'p2p' && state.p2pRole === 'guest') ? (p.id === 2) : (p.id === 1);
+    if (_isLocDef && typeof recordAchievementStat === 'function') recordAchievementStat('counters', 1);
+      shotType = 'drive'; swingMotion = isBackhand ? 'bhDrive' : 'fhDrive';
+      label = `⚡ ${handLabel}카운터 드라이브!`; fxColor = '#facc15';
+      targetZ = p.attackDir * 5.65;
+      flightT = 0.44;
+      defDragMode = 'drive';
+      defExactNetY = NET_H + 0.18;
+      shuttle.isSmash = false;
+    } else if (isShortBtn) {
+      shotType = 'hairpin'; swingMotion = isBackhand ? 'bhHairpin' : 'fhHairpin';
+      label = `${handLabel}수비 블록`; fxColor = '#34d399';
+      targetZ = p.attackDir * (isPerfect ? 1.45 : (isBad ? 2.65 : 1.95));
+      flightT = isPerfect ? 0.96 : (isBad ? 1.18 : 1.08);
+      defExactNetY = NET_H + (isBad ? 0.56 : 0.34);
+      shuttle.isSmash = false;
+    } else {
+      shotType = 'under'; swingMotion = isBackhand ? 'bhUnder' : 'fhUnder';
+      label = failedCounter ? `${handLabel}불안한 리시브` : `${handLabel}수비 리시브`;
+      fxColor = failedCounter ? '#fdba74' : '#60a5fa';
+      targetZ = p.attackDir * (failedCounter ? 3.85 : (isPerfect ? 5.55 : (isBad ? 3.85 : 4.75)));
+      flightT = failedCounter ? 1.38 : (isPerfect ? 1.44 : (isBad ? 1.32 : 1.50));
+      vy = failedCounter ? 8.6 : (isPerfect ? 9.8 : (isBad ? 7.8 : 9.2));
+      shuttle.isSmash = false;
+    }
+
+    const velDef = aimVelocityToTarget(shuttle.x, shuttle.z, defTargetX, targetZ, flightT, defDragMode);
+    shuttle.vx = velDef.vx; shuttle.vz = velDef.vz;
+    shuttle.vy = defExactNetY !== null ? solveVyForNetHeight(shuttle.y, shuttle.z, velDef.vz, defExactNetY, isCounterDrive) : (vy * 0.86);
+    shuttle.lastHitter = p.id; shuttle.hitLockTimer = 0.06; shuttle.isChanceBall = false; shuttle.chanceNotified = false;
+    shuttle.shotStyle = shotType; shuttle.hitGrade = grade;
+  if (p.id === 1) {
+    state.lastP1ShotType = shotType; state.lastP1WasJump = !p.onGround; state.lastP1WasDrivenClear = Boolean(shuttle.isDrivenClear);
+    if (state.mode === 'practice' && Math.hypot(p1.x, p1.z - 3.35) > 0.95) {
+      state.needHomeReturn = true;
+      showCallout('⚡ 치고 바로 중앙(홈 포지션)으로 복귀 준비!', 'bg-sky-950/95 border-sky-400 text-sky-200');
+    }
+  }
+    state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
+    p.hitTargetPos = { x: shuttle.x, y: shuttle.y, z: shuttle.z }; p.lastShotAimX = aimInputX;
+    p.swingMotion = swingMotion; p.swingArc = []; p.swingArcColor = fxColor;
+    p.swingDuration = 0.30; p.swingTimer = 0.30;
+    (p.id === 1 ? p2 : p1).splitStepTimer = 0.20;
+    state.rallyCount++; if (state.rallyCount > state.bestRally) state.bestRally = state.rallyCount;
+  if (state.rallyCount >= 4 && state.rallyCount % 2 === 0) audio.playRallyTensionSwell(state.rallyCount);
+    audio.playShuttleHit(shotType, grade);
+  if ((shotType === 'under' || shotType === 'hairpin' || shotType === 'feint') && p.onGround && p.brakeSqueakCd <= 0) {
+    p.brakeSqueakCd = 0.45;
+    audio.playShoeSqueak(0.62);
+  }
+    const localP = getLocalControlledPlayer();
+    if (p.id === localP.id || state.mode === 'local') spawnTimingPopup(shuttle.x, shuttle.y, shuttle.z, grade);
+  if (p.id === localP.id || state.mode === 'local') {
+    if (shuttle.isDrivenClear) showCallout('💨 드리븐 클리어 발동!', 'bg-sky-500/95 border-slate-950 text-slate-950');
+    else if (shotType === 'feint') showCallout('🎭 속임수 페인트 발동!', 'bg-fuchsia-500/95 border-slate-950 text-white');
+    else if (shuttle.isCounterDrive) showCallout('⚡ 카운터 드라이브 발동!', 'bg-cyan-400/95 border-slate-950 text-slate-950');
+    else if (shuttle.isNetPush) showCallout('💥 네트 푸시 발동!', 'bg-rose-500/95 border-slate-950 text-white');
+  }
+    let defKmh = 0;
+    if (isCounterDrive) {
+      if (p.id === localP.id) state.perfectCount++;
+      state.shakeTimer = 0.12; state.shakePower = 0.12;
+      audio.playCrowdCheer(0.85);
+      defKmh = Math.round(258 + Math.random() * 26);
+      if (defKmh > state.maxSpeedKmh) state.maxSpeedKmh = defKmh;
+      const radEl = document.getElementById('speedRadarPill');
+      if (radEl) {
+        document.getElementById('speedRadarVal').textContent = `${defKmh} km/h`;
+        document.getElementById('speedRadarSub').textContent = 'COUNTER DRIVE';
+        radEl.style.opacity = '1'; radEl.style.transform = 'scale(1.04)';
+        state.speedRadarTimer = 1.65;
+      }
+      showCallout(label, 'bg-amber-950/95 border-amber-400 text-amber-300');
+    } else {
+      showCallout(label, failedCounter ? 'bg-orange-950/90 border-orange-400/70 text-orange-200' : 'bg-sky-950/90 border-sky-400 text-sky-200');
+    }
+    if (state.mode === 'p2p' && state.conn && state.conn.open) {
+      const r2d = (n) => Math.round((n || 0) * 100) / 100;
+      if (state.p2pRole === 'host' && p.id === 1) {
+        state.p2pSendTimer = 0.040;
+        const _htDef = {
+          t: 'ht', id: 1, m: swingMotion, d: p.swingDuration,
+          st: shotType, gr: grade, sm: 0, col: fxColor, pw: isCounterDrive ? 1 : 0,
+          sx: r2d(shuttle.x), sy: r2d(shuttle.y), sz: r2d(shuttle.z),
+          vx: r2d(shuttle.vx), vy: r2d(shuttle.vy), vz: r2d(shuttle.vz),
+          lbl: label, kmh: defKmh,
+        }; safeP2PSend(state.conn, _htDef); broadcastSpecs(_htDef);
+      } else if ((state.p2pRole === 'guest' && p.id === 2) || (state.p2pRole === 'client_p1' && p.id === 1)) {
+        state._guestLocalHitHold = 0.28;
+        safeP2PSend(state.conn, {
+          t: 'ghit', isSrv: 0, m: swingMotion, d: p.swingDuration,
+          st: shotType, gr: grade, sm: 0, dc: 0, np: 0, cd: isCounterDrive ? 1 : 0, col: fxColor, pw: isCounterDrive ? 1 : 0,
+          sx: r2d(shuttle.x), sy: r2d(shuttle.y), sz: r2d(shuttle.z),
+          vx: r2d(shuttle.vx), vy: r2d(shuttle.vy), vz: r2d(shuttle.vz),
+          lbl: label, kmh: defKmh,
+        });
+      }
+    }
+    updateHud();
+    return true;
+  }
+
+  let useExactNetVy = false, desiredNetY = NET_H + 0.35;
+  const isFeintShot = buttonType === 'feint' || (isShortBtn && !p.onGround && !isBackhand);
+  if (isFeintShot) {
+    // PRO FEINT SHOT (속임수 드롭/헤어핀): Smash wind-up posture -> last-millisecond soft wrist slice!
+    // Tricks opponent AI into stepping back briefly (feintStunTimer) while dropping tight behind the net!
+    shotType = 'feint';
+    swingMotion = isBackhand ? 'bhFeint' : 'fhFeint';
+    label = !p.onGround ? `🎭 ${aimDirWord}점프 페인트!` : `🎭 ${handLabel}${aimDirWord}페인트 드롭!`;
+    fxColor = '#c084fc';
+    targetZ = p.attackDir * (2.15 - timingQ * 1.15);
+    flightT = 0.94 - timingQ * 0.22;
+    desiredNetY = NET_H + (0.52 - timingQ * 0.32);
+    useExactNetVy = true;
+    shuttle.isSmash = false;
+    const oppP = p.id === 1 ? p2 : p1;
+    oppP.feintStunTimer = isPerfect ? 0.34 : (isGreat ? 0.26 : 0.18);
+    if (state.tutorialActive && state.tutorialStep === 2 && p.id === 1) advanceTutorial(3);
+  } else if (isShortBtn) {
+    // DROP / HAIRPIN with exact net-clearance physics:
+    // Always clears the 1.55m net cleanly on well-timed hits from any court depth!
+    if (distToNet < 2.75 && shuttle.y < 1.88 && p.onGround) {
+      shotType = 'hairpin'; swingMotion = isBackhand ? 'bhHairpin' : 'fhHairpin';
+      label = `${handLabel}${aimDirWord}헤어핀`; fxColor = '#34d399';
+      targetZ = p.attackDir * (2.25 - timingQ * 1.42);
+      flightT = 0.88 - timingQ * 0.32;
+      desiredNetY = NET_H + (0.68 - timingQ * 0.46); // PERFECT!! skims 22cm over white tape!
+      useExactNetVy = true;
+      shuttle.isSmash = false;
+    } else {
+      shotType = 'drop'; swingMotion = isBackhand ? 'bhOverhead' : 'fhOverhead';
+      label = `${handLabel}${aimDirWord}컷 드롭`; fxColor = '#2dd4bf';
+      targetZ = p.attackDir * (2.85 - timingQ * 1.32);
+      flightT = 1.06 - timingQ * 0.24;
+      desiredNetY = NET_H + (0.64 - timingQ * 0.38);
+      useExactNetVy = true;
+      shuttle.isSmash = false;
+    }
+  } else if (buttonType === 'long') {
+    // SMART LONG / ATTACK BUTTON with clearly differentiated shot speeds:
+    // Jump Smash (fastest) > Smash > Drive (flat mid) > Clear (high slow lob) > Under (highest defensive lob)
+    if (!p.onGround && shuttle.y >= 1.48 && relSide >= -1.05) {
+      shotType = 'jumpSmash'; swingMotion = 'fhJumpSmash';
+      label = `${aimDirWord}점프 스매시!`; fxColor = '#f43f5e';
+      targetZ = p.attackDir * (isPerfect ? 4.85 : (isBad ? 3.2 : 4.25));
+      flightT = isPerfect ? 0.58 : (isBad ? 1.02 : 0.70);
+      vy = isBad ? 2.6 : (-1.75 - (shuttle.y - 1.75) * 0.85); shuttle.isSmash = !isBad;
+    } else if (isHigh && distToNet < 5.35 && !isBackhand) {
+      shotType = 'smash'; swingMotion = 'fhOverhead';
+      label = `${handLabel}${aimDirWord}스매시!`; fxColor = '#fb7185';
+      targetZ = p.attackDir * (isBad ? 3.4 : 4.9);
+      flightT = isPerfect ? 0.68 : (isBad ? 1.08 : 0.80);
+      vy = isBad ? 3.0 : (-0.95 - Math.max(0, shuttle.y - 1.85) * 0.65); shuttle.isSmash = !isBad;
+    } else if (!isLow && !isHigh && horizSpeed > 4.4) {
+      shotType = 'drive'; swingMotion = isBackhand ? 'bhDrive' : 'fhDrive';
+      label = `${handLabel}${aimDirWord}드라이브`; fxColor = '#fb923c';
+      targetZ = p.attackDir * (isBad ? 3.8 : 5.2); flightT = isBad ? 1.12 : 0.86;
+      vy = isBad ? 4.0 : (2.1 + Math.max(0, 1.5 - shuttle.y) * 1.25); shuttle.isSmash = false;
+    } else if (isLow) {
+      shotType = 'under'; swingMotion = isBackhand ? 'bhUnder' : 'fhUnder';
+      label = `${handLabel}${aimDirWord}언더 리프트`; fxColor = '#60a5fa';
+      targetZ = p.attackDir * (isPerfect ? 6.48 : (isBad ? 4.15 : 6.05));
+      flightT = isPerfect ? 1.42 : (isBad ? 1.28 : 1.50);
+      vy = isPerfect ? 10.6 : (isBad ? 7.4 : 9.8);
+      shuttle.isSmash = false;
+    } else {
+      shotType = 'clear'; swingMotion = isBackhand ? 'bhOverhead' : 'fhOverhead';
+      label = `${handLabel}${aimDirWord}하이 클리어`; fxColor = '#38bdf8';
+      targetZ = p.attackDir * (isPerfect ? 6.56 : (isBad ? 4.25 : 6.18));
+      flightT = isPerfect ? 1.26 : (isBad ? 1.22 : 1.36);
+      vy = isPerfect ? 9.6 : (isBad ? 7.0 : 8.8);
+      shuttle.isSmash = false;
+    }
+  } else if (buttonType === 'smash') {
+    const atFrontNet = distToNet < 2.70 && Math.abs(shuttle.z) < 2.55;
+    const canNetKill = atFrontNet && Math.abs(shuttle.z) < 2.05 && shuttle.y >= 1.72;
+    const canNetPush = atFrontNet && shuttle.y >= 1.18 && shuttle.y <= 2.35;
+    const canSmash = shuttle.y >= 1.52 || !p.onGround;
+    if (canNetKill) {
+      // BWF Frontcourt NET KILL (네트 앞 뜬 공 즉시 꽂아넣기!)
+      shotType = 'smash'; swingMotion = isBackhand ? 'bhDrive' : 'fhSmash';
+      label = `⚡ ${handLabel}${aimDirWord}네트 킬!`; fxColor = '#facc15';
+      targetZ = p.attackDir * (2.25 + timingQ * 1.25);
+      flightT = 0.38 - timingQ * 0.09; // 0.29s instant downward net kill!
+      shuttle.isSmash = true;
+    } else if (canNetPush && p.onGround) {
+      // BWF Frontcourt NET PUSH (네트 앞 애매하게 뜬 공을 네트 위로 낮고 빠르게 밀어넣기!)
+      shotType = 'drive'; swingMotion = isBackhand ? 'bhDrive' : 'fhDrive';
+      label = `⚡ ${handLabel}${aimDirWord}네트 푸시!`; fxColor = '#fb923c';
+      targetZ = p.attackDir * (4.35 + timingQ * 1.50);
+      flightT = 0.58 - timingQ * 0.16; // 0.42s razor-flat fast push!
+      desiredNetY = NET_H + (0.26 - timingQ * 0.12);
+      useExactNetVy = true;
+      shuttle.isSmash = false;
+    } else if (!p.onGround && shuttle.y >= 1.48 && relSide >= -1.05) {
+      shotType = 'jumpSmash'; swingMotion = 'fhJumpSmash';
+      label = `${aimDirWord}점프 스매시!`; fxColor = '#f43f5e';
+      targetZ = p.attackDir * (4.10 + timingQ * 1.45);
+      flightT = 0.62 - timingQ * 0.24; // 0.38s explosive downward rocket on PERFECT!!
+      shuttle.isSmash = timingQ >= 0.52;
+    } else if (canSmash) {
+      shotType = 'smash'; swingMotion = isBackhand ? 'bhOverhead' : 'fhOverhead';
+      label = `${handLabel}${aimDirWord}스매시!`; fxColor = '#fb7185';
+      targetZ = p.attackDir * (4.05 + timingQ * 1.35);
+      flightT = 0.68 - timingQ * 0.25; // 0.43s sharp piercing smash on PERFECT!!
+      shuttle.isSmash = timingQ >= 0.52;
+    } else {
+      shotType = 'drive'; swingMotion = isBackhand ? 'bhDrive' : 'fhDrive';
+      label = `${handLabel}${aimDirWord}드라이브`; fxColor = '#fb923c';
+      targetZ = p.attackDir * (3.95 + timingQ * 1.85);
+      flightT = 0.84 - timingQ * 0.38; // 0.46s razor-flat on PERFECT!! -> 0.84s floaty on BAD!
+      desiredNetY = NET_H + (0.34 - timingQ * 0.16);
+      useExactNetVy = true;
+      shuttle.isSmash = false;
+    }
+  } else {
+    // CLEAR / UNDER LIFT scaled smoothly by 5-tier timingQ:
+    // PERFECT!! kisses the back baseline (6.60m); WEAK/BAD falls short into mid-court!
+    if (isLow) {
+      shotType = 'under'; swingMotion = isBackhand ? 'bhUnder' : 'fhUnder';
+      label = `${handLabel}${aimDirWord}언더 리프트`; fxColor = '#60a5fa';
+      targetZ = p.attackDir * (3.85 + timingQ * 2.35);
+      flightT = 1.58 - timingQ * 0.16;
+      vy = 6.8 + timingQ * 2.4;
+      shuttle.isSmash = false;
+    } else {
+      shotType = 'clear'; swingMotion = isBackhand ? 'bhOverhead' : 'fhOverhead';
+      label = `${handLabel}${aimDirWord}클리어`; fxColor = '#38bdf8';
+      targetZ = p.attackDir * (4.05 + timingQ * 2.58);
+      flightT = 1.44 - timingQ * 0.22;
+      vy = 6.9 + timingQ * 2.9;
+      shuttle.isSmash = false;
+    }
+  }
+
+  // Pro Driven Clear (attacking flat deep clear to back baseline!), Counter-Drive, & Net-Push!
+  shuttle.isCounterDrive = false;
+  shuttle.isNetPush = false;
+  shuttle.isDrivenClear = false;
+  if (buttonType === 'drivenClear' && !isLow) {
+    shotType = 'drive';
+    swingMotion = isBackhand ? 'bhOverhead' : 'fhOverhead';
+    shuttle.isSmash = false;
+    shuttle.isDrivenClear = true;
+    targetZ = p.attackDir * (5.65 + timingQ * 0.68);
+    flightT = Math.max(0.70, 0.90 - timingQ * 0.14);
+    vy = 4.5 + timingQ * 1.35;
+    label = `💨 ${handLabel}드리븐 클리어!`;
+    fxColor = '#0ea5e9';
+  } else if (_inWasSmash && !isBad && (grade === 'perfect' || grade === 'great') && buttonType !== 'drop') {
+    shotType = 'drive';
+    shuttle.isSmash = false;
+    shuttle.isCounterDrive = true;
+    flightT = Math.max(0.36, flightT * 0.78);
+    label = '⚡ 카운터 드라이브!';
+    fxColor = '#22d3ee';
+  } else if (_inWasSoft && Math.abs(p.z) < 2.55 && !isBad && (buttonType === 'smash' || buttonType === 'clear')) {
+    shotType = 'smash';
+    shuttle.isSmash = true;
+    shuttle.isNetPush = true;
+    targetZ = p.attackDir * (2.65 + timingQ * 2.15);
+    flightT = 0.34;
+    label = '💥 네트 푸시!';
+    fxColor = '#f43f5e';
+  }
+
+  // Apply subtle joystick up/down depth control clamped cleanly inside court bounds
+  const finalTargetZ = Math.sign(targetZ) * Math.max(0.82, Math.min(6.42, Math.abs(targetZ) + aimDepthBias));
+  if (shuttle.isSmash) {
+    p.stamina = Math.max(0, p.stamina - (!p.onGround ? 15 : 10));
+  }
+  const fatigueShotAdj = (shuttle.isSmash && p.stamina < 22) ? 1.11 : 1.0;
+  const rkFlightAdj = (shuttle.isSmash ? (1 / rkPwr) : (shotType === 'drive' ? (1 / rkSpd) : 1.0)) * fatigueShotAdj;
+  const isLocalHitter = (state.mode === 'p2p' && state.p2pRole === 'guest') ? (p.id === 2) : (p.id === 1);
+  if (isLocalHitter) {
+    triggerHaptic(shuttle.isSmash ? (!p.onGround ? [20, 26, 36] : 26) : 12);
+    if (typeof trackDailyMission === 'function') {
+      if (shuttle.isSmash) trackDailyMission('smash', 1);
+      if (shuttle.hitGrade === 'perfect') trackDailyMission('perfect', 1);
+    }
+    if (typeof recordAchievementStat === 'function') {
+      if (shuttle.isSmash) recordAchievementStat('smashes', 1);
+      if (grade === 'perfect') recordAchievementStat('perfects', 1);
+      if (shuttle.isCounterDrive) recordAchievementStat('counters', 1);
+      if (shuttle.isNetPush) recordAchievementStat('netPushes', 1);
+    }
+  }
+  let aiPaceAdj = 1.0;
+  if (state.mode === 'ai' && p.id === 2) {
+    if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
+      aiPaceAdj = STORY_STAGES[state.storyStageIdx].paceSlow ?? 1.0;
+    } else {
+      aiPaceAdj = ({ easy: 1.22, normal: 1.06, hard: 0.98 }[state.aiDiff]) || 1.0;
+    }
+  }
+  const rallyFlightT = ((state.rallyCount === 1 && p.id === 2) ? flightT * 1.16 : flightT) * rkFlightAdj * aiPaceAdj;
+  const dragMode = shuttle.isSmash ? 'smash' : (shotType === 'drive' ? 'drive' : 'normal');
+  const vel = aimVelocityToTarget(shuttle.x, shuttle.z, targetX, finalTargetZ, rallyFlightT, dragMode);
+  shuttle.vx = vel.vx; shuttle.vz = vel.vz;
+  if (useExactNetVy) {
+    shuttle.vy = solveVyForNetHeight(shuttle.y, shuttle.z, vel.vz, desiredNetY, false);
+  } else if (shuttle.isSmash) {
+    // Exact explosive downward smash dive: lands sharply in targetFlightT while skimming safely over 1.55m net!
+    const T = vel.flightTUsed || 0.42;
+    const steepVy = (0.06 - shuttle.y + 0.5 * GRAVITY * T * T * 0.90) / (T * 0.92);
+    const minNetVy = solveVyForNetHeight(shuttle.y, shuttle.z, vel.vz, NET_H + (isPerfect ? 0.16 : 0.24), true);
+    shuttle.vy = Math.max(steepVy, minNetVy);
+  } else {
+    shuttle.vy = vy > 0 ? vy * 0.86 : vy * 0.72;
+  }
+  // Exact Landing Verification Guard: when minNetVy lifts a well-timed smash/drive/push upward,
+  // gently pull horizontal velocity inward so GOOD/GREAT/PERFECT hits NEVER sail long-out or side-out!
+  if (!isBad && (shuttle.isSmash || shotType === 'drive' || shotType === 'under' || shotType === 'clear')) {
+    const safeMaxZ = isPerfect ? 6.38 : 6.12;
+    const safeMaxX = isPerfect ? 2.42 : 2.28;
+    const simLanding = () => {
+      let sx = shuttle.x, sy = shuttle.y, sz = shuttle.z;
+      let svx = shuttle.vx, svy = shuttle.vy, svz = shuttle.vz;
+      const simDt = 1 / 60;
+      for (let k = 0; k < 240 && sy > 0.05; k++) {
+        const sp = Math.hypot(svx, svy, svz);
+        const qd = 0.18 + Math.min(0.72, sp * 0.036);
+        const hd = shuttle.isSmash ? qd * 0.36 : (shotType === 'drive' ? qd * 0.56 : qd);
+        const dh = Math.exp(-hd * simDt), dv = Math.exp(-qd * 0.42 * simDt);
+        svx *= dh; svz *= dh; svy = Math.max(shuttle.isSmash ? -12.5 : -7.6, (svy - GRAVITY * simDt) * dv);
+        sx += svx * simDt; sy += svy * simDt; sz += svz * simDt;
+      }
+      return { sx, sz };
+    };
+    // 2-pass exact iterative landing clamp so high underhand lifts & clears NEVER sail long-out!
+    for (let pass = 0; pass < 2; pass++) {
+      const land = simLanding();
+      if (Math.abs(land.sz) > safeMaxZ) {
+        const travelActual = Math.abs(land.sz - shuttle.z);
+        const travelWant = Math.abs((Math.sign(land.sz) * safeMaxZ) - shuttle.z);
+        const zScale = Math.max(0.45, Math.min(0.98, travelWant / Math.max(0.2, travelActual)));
+        shuttle.vz *= zScale;
+        shuttle.vx *= zScale;
+        const reMinVy = solveVyForNetHeight(shuttle.y, shuttle.z, shuttle.vz, NET_H + 0.16, shuttle.isSmash);
+        if (shuttle.vy < reMinVy) shuttle.vy = reMinVy;
+      }
+      if (Math.abs(land.sx) > safeMaxX) {
+        const xScale = Math.max(0.55, safeMaxX / Math.max(0.1, Math.abs(land.sx)));
+        shuttle.vx *= xScale;
+      }
+    }
+  }
+  shuttle.lastHitter = p.id; shuttle.hitLockTimer = 0.06; shuttle.isChanceBall = false; shuttle.chanceNotified = false;
+  shuttle.shotStyle = shotType; shuttle.hitGrade = grade;
+  if (p.id === 1) {
+    state.lastP1ShotType = shotType; state.lastP1WasJump = !p.onGround; state.lastP1WasDrivenClear = Boolean(shuttle.isDrivenClear);
+    if (state.mode === 'practice' && Math.hypot(p1.x, p1.z - 3.35) > 0.95) {
+      state.needHomeReturn = true;
+      showCallout('⚡ 치고 바로 중앙(홈 포지션)으로 복귀 준비!', 'bg-sky-950/95 border-sky-400 text-sky-200');
+    }
+  }
+  state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
+
+  const _fxMap = {
+    flame:   ['#f97316', '#ef4444'],
+    ice:     ['#7dd3fc', '#e0f2fe'],
+    emerald: ['#34d399', '#a7f3d0'],
+    neon:    ['#22d3ee', '#c084fc'],
+    gold:    ['#fde047', '#f59e0b'],
+  };
+  const _curFxCol = (isLocalHitter && _fxMap[userProfile.fxSkin]) ? _fxMap[userProfile.fxSkin] : null;
+  if (_curFxCol && (shuttle.isSmash || isPerfect || shotType === 'drive')) {
+    fxColor = isPerfect ? _curFxCol[1] : _curFxCol[0];
+  }
+  p.hitTargetPos = { x: shuttle.x, y: shuttle.y, z: shuttle.z }; p.lastShotAimX = aimInputX; p.swingMotion = swingMotion; p.swingArc = []; p.swingArcColor = _curFxCol ? _curFxCol[0] : (isPerfect ? '#facc15' : fxColor);
+  p.swingDuration = (shotType === 'jumpSmash' || shotType === 'smash' || swingMotion === 'bhOverhead') ? 0.38 : 0.33;
+  p.swingTimer = p.swingDuration;
+
+  (p.id === 1 ? p2 : p1).splitStepTimer = 0.22;
+  state.rallyCount++; if (state.rallyCount > state.bestRally) state.bestRally = state.rallyCount;
+
+  const isPowerShot = shotType === 'jumpSmash' || shotType === 'smash';
+  audio.playShuttleHit(shotType, grade);
+  if (p.id === getLocalControlledPlayer().id && grade === 'perfect') state.perfectCount++;
+  let shotKmh = 0;
+  if (shotType === 'jumpSmash' || shotType === 'smash' || shotType === 'drive') {
+    const launchSpd = Math.hypot(shuttle.vx, shuttle.vy, shuttle.vz);
+    const wasChanceKill = Boolean(shuttle.isChanceBall && (shotType === 'jumpSmash' || shotType === 'smash'));
+    const kmh = Math.round(
+      (shotType === 'jumpSmash' ? 285 : (shotType === 'smash' ? 245 : 195))
+      + timingQ * (shotType === 'jumpSmash' ? 128 : (shotType === 'smash' ? 105 : 75))
+      + Math.min(24, launchSpd * 0.9)
+      + (wasChanceKill ? 18 : 0)
+      + Math.round((rkPwr - 1.0) * 185)
+    );
+    if (wasChanceKill) {
+      state.shakeTimer = 0.24; state.shakePower = 0.22; state.camZoom = 1.25;
+      audio.playCrowdCheer(1.35);
+      showCallout(`💥 CHANCE KILL!! ${kmh} km/h`, 'bg-amber-400 border-slate-950 text-slate-950');
+    }
+    if (kmh > state.maxSpeedKmh) state.maxSpeedKmh = kmh;
+    const radEl = document.getElementById('speedRadarPill');
+    if (radEl) {
+      document.getElementById('speedRadarVal').textContent = `${kmh} km/h`;
+      shotKmh = kmh;
+      const radarSubTxt = label.includes('네트 킬') ? 'NET KILL' : (label.includes('네트 푸시') ? 'NET PUSH' : (shotType === 'jumpSmash' ? 'JUMP SMASH' : (shotType === 'smash' ? 'SMASH SPEED' : 'DRIVE SPEED')));
+      document.getElementById('speedRadarSub').textContent = radarSubTxt;
+      if (label.includes('네트 킬')) { state.shakeTimer = Math.max(state.shakeTimer, 0.14); state.shakePower = Math.max(state.shakePower, 0.14); state.camZoom = Math.max(state.camZoom, 0.72); }
+      radEl.style.opacity = '1'; radEl.style.transform = 'scale(1.04)';
+      state.speedRadarTimer = 1.65;
+    }
+  }
+  spawnHitFX(shuttle.x, shuttle.y, shuttle.z, fxColor, grade, isPowerShot);
+  if (isLocalHitter && (userProfile.fxSkin === 'neon' || userProfile.fxSkin === 'gold') && (isPowerShot || isPerfect)) {
+    spawnHitFX(shuttle.x, shuttle.y, shuttle.z, userProfile.fxSkin === 'gold' ? '#fde047' : '#c084fc', 'perfect', true);
+  }
+  if (state.mode === 'p2p' && state.conn && state.conn.open) {
+    const r2 = (n) => Math.round((n || 0) * 100) / 100;
+    if (state.p2pRole === 'host' && p.id === 1) {
+      state.p2pSendTimer = 0.040;
+      const _htNor = {
+        t: 'ht', id: 1, m: swingMotion, d: p.swingDuration,
+        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
+        sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
+        vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
+        lbl: label, kmh: shotKmh,
+      }; safeP2PSend(state.conn, _htNor); broadcastSpecs(_htNor);
+    } else if ((state.p2pRole === 'guest' && p.id === 2) || (state.p2pRole === 'client_p1' && p.id === 1)) {
+      state._guestLocalHitHold = 0.28;
+      safeP2PSend(state.conn, {
+        t: 'ghit', isSrv: 0, m: swingMotion, d: p.swingDuration,
+        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, dc: shuttle.isDrivenClear ? 1 : 0, np: shuttle.isNetPush ? 1 : 0, cd: shuttle.isCounterDrive ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
+        sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
+        vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
+        lbl: label, kmh: shotKmh,
+      });
+    }
+  }
+
+  const localP = getLocalControlledPlayer();
+  if (p.id === localP.id || state.mode === 'local') {
+    spawnTimingPopup(shuttle.x, shuttle.y, shuttle.z, grade);
+    if (shuttle.isDrivenClear) showCallout('💨 드리븐 클리어 발동!', 'bg-sky-500/95 border-slate-950 text-slate-950');
+    else if (shotType === 'feint') showCallout('🎭 속임수 페인트 발동!', 'bg-fuchsia-500/95 border-slate-950 text-white');
+    else if (shuttle.isCounterDrive) showCallout('⚡ 카운터 드라이브 발동!', 'bg-cyan-400/95 border-slate-950 text-slate-950');
+    else if (shuttle.isNetPush) showCallout('💥 네트 푸시 발동!', 'bg-rose-500/95 border-slate-950 text-white');
+  }
+
+  if (state.tutorialActive && state.tutorialStep === 1 && p.id === 1) advanceTutorial(2);
+  if (isPerfect && isPowerShot) {
+    state.shakeTimer = 0.20; state.shakePower = 0.20; state.camZoom = 1.15;
+    if (state.mode !== 'p2p') state.hitStopTimer = 0.048;
+    navigator.vibrate?.([18, 22, 30]);
+    showCallout(`🔥 PERFECT!! ${label}`, 'bg-amber-950/95 border-amber-400 text-amber-300'); audio.playCrowdCheer(0.85);
+  } else if (isFeintShot && (isPerfect || isGreat)) {
+    state.shakeTimer = 0.08; state.shakePower = 0.06; state.camZoom = 0.42;
+    showCallout(label, 'bg-purple-950/95 border-purple-400 text-purple-200');
+  } else if (isPerfect) {
+    state.shakeTimer = 0.10; state.shakePower = 0.08; state.camZoom = 0.32;
+    showCallout(`✨ PERFECT!! ${label}`, 'bg-amber-950/95 border-amber-400 text-amber-300');
+  } else if (isGreat) {
+    state.shakeTimer = 0.06; state.shakePower = 0.05;
+    showCallout(`⚡ GREAT! ${label}`, 'bg-cyan-950/95 border-cyan-400 text-cyan-200');
+  } else if (isWeak) {
+    showCallout(`WEAK · ${label}`, 'bg-orange-950/90 border-orange-400/70 text-orange-200');
+  } else if (isBad) {
+    state.shakeTimer = 0.06; state.shakePower = 0.05;
+    showCallout(`BAD · ${label}`, 'bg-slate-900/90 border-slate-500 text-slate-300');
+  } else {
+    showCallout(`GOOD · ${label}`, 'bg-emerald-950/90 border-emerald-400 text-emerald-200');
+  }
+  updateHud();
+  return true;
+}
+
+// ============================================================
+// 7. PREDICTION, AI, PHYSICS & BWF SERVE RULES
+// ============================================================
+let _predCacheKey = '', _predCacheRes = { x: 0, z: 0 }, _predFrameSkip = 0;
+function predictShuttleLanding() {
+  const key = `${shuttle.lastHitter}|${state.rallyCount}|${Math.round(shuttle.vx * 4)}|${Math.round(shuttle.vz * 4)}|${shuttle.isSmash ? 1 : 0}`;
+  if (key === _predCacheKey && ++_predFrameSkip < 4) return _predCacheRes;
+  _predCacheKey = key; _predFrameSkip = 0;
+  let sx = shuttle.x, sy = shuttle.y, sz = shuttle.z, vx = shuttle.vx, vy = shuttle.vy, vz = shuttle.vz;
+  for (let i = 0; i < 95; i++) {
+    const step = 0.025, sp = Math.hypot(vx, vy, vz);
+    const quadDrag = 0.18 + Math.min(0.72, sp * 0.036);
+    const horizDrag = shuttle.isSmash ? quadDrag * 0.36 : (shuttle.shotStyle === 'drive' ? quadDrag * 0.56 : quadDrag);
+    const dampH = Math.exp(-horizDrag * step);
+    vx *= dampH; vz *= dampH;
+    vy = (vy - GRAVITY * step) * Math.exp(-quadDrag * 0.42 * step);
+    const minVyP = shuttle.isSmash ? -12.5 : -7.6; if (vy < minVyP) vy = minVyP;
+    sx += vx * step; sy += vy * step; sz += vz * step;
+    if (sy <= 0.12) break;
+  }
+  _predCacheRes.x = sx; _predCacheRes.z = sz;
+  return _predCacheRes;
+}
+
+function predictShuttleAtHeight(targetY) {
+  let sx = shuttle.x, sy = shuttle.y, sz = shuttle.z, vx = shuttle.vx, vy = shuttle.vy, vz = shuttle.vz;
+  for (let i = 0; i < 100; i++) {
+    const step = 0.022, sp = Math.hypot(vx, vy, vz);
+    const quadDrag = 0.18 + Math.min(0.72, sp * 0.036);
+    const horizDrag = shuttle.isSmash ? quadDrag * 0.36 : (shuttle.shotStyle === 'drive' ? quadDrag * 0.56 : quadDrag);
+    const dampH = Math.exp(-horizDrag * step);
+    vx *= dampH; vz *= dampH;
+    vy = (vy - GRAVITY * step) * Math.exp(-quadDrag * 0.42 * step);
+    const minVyP = shuttle.isSmash ? -12.5 : -7.6; if (vy < minVyP) vy = minVyP;
+    sx += vx * step; sy += vy * step; sz += vz * step;
+    if (vy < 0 && sy <= targetY && sz < 0) return { x: sx, y: sy, z: sz, t: i * step };
+    if (sy <= 0.12) break;
+  }
+  return { x: sx, y: sy, z: sz, t: 1.5 };
+}
+
+function updateAI(dt) {
+  let cfg = {
+    easy:   { react: 0.52, err: 0.74, jumpProb: 0.05, cornerAim: 0.35, smashProb: 0.14, hitWindow: 1.18, recovSpd: 0.45 },
+    normal: { react: 0.28, err: 0.34, jumpProb: 0.35, cornerAim: 0.68, smashProb: 0.42, hitWindow: 0.98, recovSpd: 0.66 },
+    hard:   { react: 0.15, err: 0.12, jumpProb: 0.75, cornerAim: 0.92, smashProb: 0.78, hitWindow: 0.82, recovSpd: 0.85 },
+  }[state.aiDiff];
+  if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
+    const stg = STORY_STAGES[state.storyStageIdx];
+    cfg = {
+      ...cfg,
+      react: stg.react,
+      err: stg.err,
+      jumpProb: stg.jumpProb,
+      cornerAim: stg.cornerAim,
+      smashProb: stg.smashProb,
+      hitWindow: stg.hitWindow ?? cfg.hitWindow,
+      missSmash: stg.missSmash ?? 0,
+      allowEmerg: stg.idx >= 3,
+      recovSpd: Math.min(0.88, stg.spd * 0.85),
+    };
+  } else {
+    cfg = { ...cfg, missSmash: state.aiDiff === 'easy' ? 0.38 : (state.aiDiff === 'normal' ? 0.14 : 0), allowEmerg: state.aiDiff !== 'easy' };
+  }
+
+  if (state.phase === 'serve' && state.server === 2) {
+    p2.aiThinkTimer += dt;
+    if (p2.aiThinkTimer > 0.72) {
+      p2.aiThinkTimer = 0;
+      const aimX = (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.5);
+      attemptHit(p2, Math.random() < 0.48 ? 'clear' : 'drop', aimX);
+    }
+    p2.moveX = 0; p2.moveZ = 0; return;
+  }
+  if (state.phase !== 'rally') { p2.moveX = 0; p2.moveZ = 0; return; }
+
+  // Feint deception effect: AI momentarily bites on the smash wind-up and hesitates back!
+  if (p2.feintStunTimer > 0) {
+    p2.feintStunTimer = Math.max(0, p2.feintStunTimer - dt);
+    p2.moveX = 0; p2.moveZ = -0.35;
+    return;
+  }
+
+  // Real human split-step pause: AI cannot instantaneously teleport-sprint before reacting!
+  // On serve receive (rallyCount === 1), skip the reaction freeze so AI always receives legal serves cleanly!
+  if (p2.splitStepTimer > 0.04 && state.rallyCount !== 1) {
+    p2.moveX = 0; p2.moveZ = 0;
+    p2.aiReactTimer = Math.max(p2.aiReactTimer, cfg.react * 0.72);
+    return;
+  }
+
+  const incomingToAi = shuttle.lastHitter !== 2 && shuttle.vz < 0;
+  const isServeReceive = incomingToAi && state.rallyCount === 1;
+  if (isServeReceive && p2.aiReactTimer > 0.16) p2.aiReactTimer = 0.16;
+  p2.aiReactTimer -= dt;
+  if (p2.aiReactTimer <= 0) {
+    p2.aiReactTimer = isServeReceive ? Math.min(0.16, cfg.react) : cfg.react;
+    if (incomingToAi) {
+      const inter = predictShuttleAtHeight(isServeReceive ? 1.45 : 1.65);
+      const sideOffset = inter.x > 0.2 ? -0.20 : 0.20;
+      const effErr = isServeReceive ? cfg.err * 0.22 : cfg.err;
+      p2.aiTargetX = Math.max(-PLAYER_MAX_X + 0.25, Math.min(PLAYER_MAX_X - 0.25, inter.x + sideOffset + (Math.random() - 0.5) * effErr));
+      p2.aiTargetZ = Math.max(-PLAYER_MAX_Z + 0.25, Math.min(-PLAYER_MIN_Z - 0.12, inter.z - 0.26 + (Math.random() - 0.5) * effErr));
+      p2.aiJumpIntent = !isServeReceive && !shuttle.isSmash && (shuttle.y > 2.25 && inter.z < -2.0) && Math.random() < cfg.jumpProb;
+    } else {
+      // Relaxed center recovery (leaves open space if player pulls AI to a corner!)
+      p2.aiTargetX = Math.max(-0.45, Math.min(0.45, p1.x * 0.15));
+      p2.aiTargetZ = -3.45;
+      p2.aiJumpIntent = false;
+    }
+  }
+
+  const dx = p2.aiTargetX - p2.x, dz = p2.aiTargetZ - p2.z, d = Math.hypot(dx, dz);
+  const pace = incomingToAi ? 1.0 : cfg.recovSpd;
+  if (d > 0.18) { p2.moveX = (dx / d) * pace; p2.moveZ = (dz / d) * pace; } else { p2.moveX = 0; p2.moveZ = 0; }
+
+  if (canPlayerHitShuttle(p2)) {
+    const reach = evaluateShuttleReach(p2);
+    const dist = reach.dist3D;
+    if (p2.aiJumpIntent && p2.onGround && dist < 2.2 && shuttle.y > 2.15 && shuttle.vy < 2.2) {
+      triggerJump(p2);
+    }
+    // Strike near sweet-spot (disable superhuman emergency saves on early stages!)
+    const emergencySave = (cfg.allowEmerg || state.rallyCount === 1) && reach.hittable && shuttle.y < 1.18 && shuttle.vy < -0.6;
+    if (reach.hittable && (dist <= cfg.hitWindow || emergencySave)) {
+      // Beginner/early-stage AI can genuinely whiff fast player smashes (rolled once per rally shot!)
+      if (shuttle.isSmash && shuttle.lastHitter !== 2 && cfg.missSmash > 0) {
+        if (p2.aiLastWhiffRally !== state.rallyCount) {
+          p2.aiLastWhiffRally = state.rallyCount;
+          p2.aiWhiffThisShot = Math.random() < cfg.missSmash;
+        }
+        if (p2.aiWhiffThisShot) {
+          if (p2.swingTimer <= 0) {
+            p2.swingTimer = 0.36; p2.swingDur = 0.36; p2.swingType = 'bhDrive';
+          }
+          return;
+        }
+      } else {
+        p2.aiWhiffThisShot = false;
+      }
+      const openSide = p1.x >= 0.15 ? -1 : (p1.x <= -0.15 ? 1 : (Math.random() < 0.5 ? -1 : 1));
+      if (shuttle.isSmash && shuttle.lastHitter !== 2) {
+        // Defending a hard smash: high defensive lift or soft block, never an aggressive counter-smash!
+        const defAimX = openSide * (0.12 + Math.random() * 0.30) * Math.max(0.35, cfg.cornerAim);
+        const defChoice = Math.random() < 0.72 ? 'clear' : 'drop';
+        attemptHit(p2, defChoice, defAimX);
+      } else if (state.rallyCount === 1 && shuttle.hitGrade !== 'bad') {
+        // Opening serve return: smooth rally-building clear or gentle drop
+        const rcvAimX = openSide * (0.20 + Math.random() * 0.30) * Math.max(0.35, cfg.cornerAim);
+        const rcvChoice = Math.random() < 0.75 ? 'clear' : 'drop';
+        attemptHit(p2, rcvChoice, rcvAimX);
+      } else {
+        // Early-stage AI frequently returns toward center instead of sniping open corners every time
+        const aimX = (cfg.cornerAim < 0.45 && Math.random() < 0.55)
+          ? (Math.random() - 0.5) * 0.55
+          : openSide * (0.68 + Math.random() * 0.32) * cfg.cornerAim;
+        let choice = 'clear';
+        const spProb = cfg.smashProb ?? 0.42;
+        const bossStyle = (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) ? STORY_STAGES[state.storyStageIdx].style : '';
+        if (bossStyle === 'net' && Math.random() < 0.58) {
+          choice = (Math.abs(p2.z) < 3.0 && p1.z < 2.5) ? 'clear' : 'drop';
+        } else if (bossStyle === 'drive' && shuttle.y >= 1.2 && shuttle.y <= 2.2 && Math.random() < 0.65) {
+          choice = (p1.z < 3.1 && shuttle.y >= 1.55 && Math.random() < 0.45) ? 'drivenClear' : 'smash';
+        } else if ((bossStyle === 'feint' || bossStyle === 'legend' || bossStyle === 'iron' || bossStyle === 'stamina' || state.aiDiff === 'hard') && p1.z < 3.0 && shuttle.y >= 1.58 && Math.random() < 0.34) {
+          choice = 'drivenClear';
+        } else if ((bossStyle === 'feint' || bossStyle === 'legend') && p1.z > 3.6 && Math.random() < 0.34) {
+          choice = 'feint';
+        } else if ((bossStyle === 'defense' || bossStyle === 'iron' || bossStyle === 'stamina') && Math.random() < 0.48) {
+          choice = p1.z < 3.0 ? 'clear' : 'drop';
+        } else if ((!p2.onGround || shuttle.y > 2.0) && p2.z > -5.5 && Math.random() < Math.min(0.95, spProb + ((bossStyle === 'smash' || bossStyle === 'jumpsmash' || bossStyle === 'power') ? 0.14 : 0))) {
+          choice = 'smash';
+        } else if (p1.z > 4.2 && Math.random() < Math.min(0.78, spProb + 0.12)) {
+          choice = 'drop';
+        } else if (Math.abs(p2.z) < 2.4 && shuttle.y < 1.65) {
+          choice = p1.z < 2.8 ? 'clear' : 'drop';
+        } else {
+          choice = Math.random() < (spProb * 0.65) ? 'smash' : 'clear';
+        }
+        attemptHit(p2, choice, aimX);
+      }
+    }
+  }
+}
+
+function syncPlayerInputVector(p) {
+  if (state.mode === 'ai' && p.id === 2) return;
+  let ix = p.joyInput.x, iz = p.joyInput.y;
+  if (Math.abs(ix) < 0.06 && Math.abs(iz) < 0.06) {
+    ix = (p.keyInput.right ? 1 : 0) - (p.keyInput.left ? 1 : 0);
+    iz = (p.keyInput.down ? 1 : 0) - (p.keyInput.up ? 1 : 0);
+  }
+  const len = Math.hypot(ix, iz);
+  if (len > 1) { ix /= len; iz /= len; }
+  // On Host, p2 input from Guest is ALREADY world-space (-ix, -iy).
+  // On Guest (for 0ms local Dual-Authority hits), convert Guest's own screen input to world-space (-1).
+  const guestLocalFlip = (state.mode === 'p2p' && state.p2pRole === 'guest' && p.id === 2) ? -1 : 1;
+  p.moveX = ix * guestLocalFlip; p.moveZ = iz * guestLocalFlip;
+
+  // Subtle First-Step Assist ONLY in solo AI/Story mode (OFF in Friend 1:1 & Local 2P for pure manual PvP skill!)
+  if (state.mode === 'ai' && p.id === 1 && userProfile.smartAssist !== false && state.phase === 'rally' && len < 0.08 && shuttle.inPlay) {
+    const incoming = (shuttle.lastHitter !== 1 && shuttle.vz > 0.2);
+    if (incoming) {
+      const pred = predictShuttleAtHeight(1.35);
+      const tx = Math.max(-PLAYER_MAX_X + 0.2, Math.min(PLAYER_MAX_X - 0.2, pred.x));
+      const tz = Math.max(PLAYER_MIN_Z + 0.15, Math.min(PLAYER_MAX_Z - 0.15, pred.z + 0.25));
+      const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
+      if (d > 0.95) {
+        p.moveX = (dx / d) * 0.26;
+        p.moveZ = (dz / d) * 0.26;
+      }
+    }
+  }
+
+  if (Math.hypot(p.moveX, p.moveZ) > 0.14) {
+    p.lastAimX = p.moveX; p.lastAimZ = p.moveZ; p.lastAimTimer = 0.24;
+  }
+}
+
+function updatePlayerPhysics(p, dt, speedScale = 1.0) {
+  syncPlayerInputVector(p);
+  if (p.swingTimer > 0) p.swingTimer = Math.max(0, p.swingTimer - dt);
+  if (p.splitStepTimer > 0) p.splitStepTimer = Math.max(0, p.splitStepTimer - dt);
+  if (p.jumpBuffer > 0) p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
+  if (p.swingBufferTimer > 0) {
+    p.swingBufferTimer = Math.max(0, p.swingBufferTimer - dt);
+    if (state.phase === 'rally' && p.swingBufferAct && canPlayerHitShuttle(p)) {
+      const rBuf = evaluateShuttleReach(p);
+      if (rBuf.hittable) {
+        const actNow = p.swingBufferAct;
+        p.swingBufferTimer = 0; p.swingBufferAct = null;
+        attemptHit(p, actNow, null);
+      } else if (state.mode !== 'p2p' && state.mode !== 'local' && userProfile.smartAssist !== false && rBuf.dist3D <= 2.15) {
+        // Subtle athletic lunge-step in solo mode (pure manual positioning in Friend 1:1 & Local 2P!)
+        const dx = shuttle.x - p.x, dz = shuttle.z - p.z, dd = Math.hypot(dx, dz);
+        if (dd > 0.20) {
+          p.x += (dx / dd) * Math.min(0.24, dd * 0.22) * dt * 6.5;
+          p.z += (dz / dd) * Math.min(0.24, dd * 0.22) * dt * 6.5;
+        }
+      }
+    }
+    if (p.swingBufferTimer <= 0 && p.swingBufferAct) {
+      p.swingBufferAct = null;
+      if (p.swingTimer <= 0 && state.phase === 'rally') {
+        p.swingDuration = 0.20; p.swingTimer = 0.20;
+        audio.playWhiff();
+      }
+    }
+  }
+  if (p.lastAimTimer > 0) p.lastAimTimer = Math.max(0, p.lastAimTimer - dt);
+
+  // BWF Serve Lock: both server & receiver stay strictly planted during serve (joystick only aims direction!)
+  if (state.phase === 'serve') {
+    p.vx = 0; p.vy = 0; p.vz = 0; p.y = 0; p.onGround = true;
+    p.stamina = Math.min(100, p.stamina + 18 * dt);
+    return;
+  }
+
+  const moveSpeed = 6.15 * speedScale * ((p.racketSpec && p.racketSpec.speedMul) ? (0.5 + p.racketSpec.speedMul * 0.5) : 1.0);
+  // Smooth athletic inertia (responsive yet weighty — zero twitchy '샤샤샥' snapping!)
+  p.vx = damp(p.vx, p.moveX * moveSpeed, p.onGround ? 26.0 : 12.0, dt);
+  p.vz = damp(p.vz, p.moveZ * moveSpeed, p.onGround ? 26.0 : 12.0, dt);
+
+  if (!p.onGround) {
+    p.vy -= 19.5 * dt; p.y += p.vy * dt;
+    if (p.y <= 0) { p.y = 0; p.vy = 0; p.onGround = true; p.landSquash = 1.0; audio.playFootstep(); if (p.jumpBuffer > 0) triggerJump(p); }
+  }
+  // Gentle, natural athletic stride propulsion (no jerky speed pulsing!)
+  const spdNow = Math.hypot(p.vx, p.vz);
+  const stepPulse = (p.onGround && spdNow > 0.40)
+    ? (0.93 + 0.14 * Math.abs(Math.sin(p.stridePhase)))
+    : 1.0;
+  const stepDx = p.vx * dt * stepPulse;
+  const stepDz = p.vz * dt * stepPulse;
+  p.x += stepDx; p.z += stepDz;
+
+  // True human athletic running cadence (~2.15 rad/m -> long, deliberate badminton steps instead of rapid scurrying!)
+  if (p.onGround && spdNow > 0.28) {
+    const prevSin = Math.sin(p.stridePhase);
+    p.stridePhase += Math.hypot(stepDx, stepDz) * 2.15;
+    const currSin = Math.sin(p.stridePhase);
+    if ((prevSin < 0 && currSin >= 0) || (prevSin > 0 && currSin <= 0)) {
+      const footSide = (prevSin < 0 && currSin >= 0) ? 0.14 : -0.14;
+      spawnDustPuff(p.x + footSide, p.z, 2);
+      if (p.id === getLocalControlledPlayer().id && state.phase === 'rally') audio.playFootstep();
+    }
+  }
+
+  p.x = Math.max(-PLAYER_MAX_X, Math.min(PLAYER_MAX_X, p.x));
+  if (p.id === 1) p.z = Math.max(PLAYER_MIN_Z, Math.min(PLAYER_MAX_Z, p.z));
+  else p.z = Math.max(-PLAYER_MAX_Z, Math.min(-PLAYER_MIN_Z, p.z));
+  const isSprinting = Math.hypot(p.vx, p.vz) > 4.2 && state.phase === 'rally';
+  const stamDelta = state.phase === 'rally' ? (isSprinting ? -4.5 : 15.0) : 26.0;
+  p.stamina = Math.max(0, Math.min(100, p.stamina + stamDelta * dt));
+}
+
+function awardPoint(winnerId, reasonText, allowChallenge = false) {
+  if (state.phase !== 'rally') return;
+  if (state.mode === 'practice') {
+    handlePracticePoint(winnerId, reasonText);
+    return;
+  }
+  state.phase = 'pointPause';
+  const localId = (state.mode === 'p2p' && state.p2pRole === 'guest') ? 2 : 1;
+  const myCh = localId === 1 ? state.p1Challenges : state.p2Challenges;
+  const canChallenge = allowChallenge && myCh > 0 && state.mode !== 'p2p';
+  state.pointPauseTimer = canChallenge ? 3.20 : 2.55;
+  const serviceOver = state.server !== winnerId;
+  state.server = winnerId;
+  const btnCh = document.getElementById('btnChallenge');
+  if (canChallenge) {
+    document.getElementById('challengeCountBadge').textContent = `남은 ${myCh}회`;
+    btnCh.classList.remove('hidden');
+  } else {
+    btnCh.classList.add('hidden');
+  }
+  if (winnerId === 1) state.p1Score++; else state.p2Score++;
+  const isHighlightWinner = Boolean(shuttle.isSmash || shuttle.isNetPush || shuttle.isCounterDrive || shuttle.isDrivenClear);
+  if (isHighlightWinner) {
+    if (shuttle.isSmash || shuttle.isNetPush) spawnCourtScorch(shuttle.x, shuttle.z, shuttle.hitGrade === 'perfect');
+    // Cinematic Kill-Cam Slow-Mo + Dramatic Zoom on Smash / Net-Push / Counter Winners!
+    state.slowMoTimer = Math.max(state.slowMoTimer || 0, 0.62);
+    state.camZoom = Math.max(state.camZoom || 0, 1.48);
+    state.speedLineTimer = Math.max(state.speedLineTimer || 0, 0.42);
+    triggerHaptic([22, 26, 40]);
+  }
+  if (typeof recordAchievementStat === 'function' && state.rallyCount >= 12) {
+    recordAchievementStat('maxRally', state.rallyCount, true);
+  }
+  if (winnerId === getLocalControlledPlayer().id && shuttle.isSmash) state.smashWinners++;
+  p1.emote = winnerId === 1 ? 'win' : 'lose'; p1.emotePhase = 0;
+  p2.emote = winnerId === 2 ? 'win' : 'lose'; p2.emotePhase = 0;
+  const emBtn = document.getElementById('btnEmoteToggle');
+  if (emBtn) emBtn.classList.add('border-amber-400', 'ring-2', 'ring-amber-400/50');
+  // Playful occasional AI emote reaction on big rallies or smashes!
+  if (state.mode === 'ai' && (state.rallyCount >= 5 || shuttle.isSmash || Math.random() < 0.35)) {
+    const winPool = ['🔥', '😤', '😎', '💪', '👑'];
+    const losePool = shuttle.isSmash ? ['😱', '😭', '👏'] : ['👏', '👍', '🫡', '🙏'];
+    const pool = winnerId === 2 ? winPool : losePool;
+    const aiPick = pool[Math.floor(Math.random() * pool.length)];
+    setTimeout(() => { if (state.phase === 'pointPause') spawnEmoteBubble(2, aiPick); }, 320);
+  }
+  audio.playCrowdCheer(state.rallyCount >= 6 ? 1.25 : 0.90);
+  audio.playScore(winnerId === 1);
+  const _winnerStoryFx = (winnerId === 1)
+    ? (userProfile.fxSkin || 'default')
+    : (state.mode === 'p2p' ? (state.p2pPeerFxSkin || 'default') : 'default');
+  const _mythicFx = (_winnerStoryFx === 'neon' || _winnerStoryFx === 'gold') ? _winnerStoryFx : '';
+  if (_mythicFx) {
+    spawnStoryScorePillar(shuttle.x, shuttle.z, _mythicFx);
+  }
+  if (isP2PAuthoritativeHost()) {
+    const _ptPkt = { t: 'pt', w: winnerId, r: reasonText, sm: shuttle.isSmash ? 1 : 0, x: shuttle.x, z: shuttle.z, fx: _mythicFx }; sendToP2PPlayers(_ptPkt, false); triggerSpectatorCheer();
+  }
+  const tiedAll = state.p1Score === state.p2Score ? ` · ${state.p1Score} ALL` : '';
+  const srvOverTag = serviceOver ? ' · SERVICE OVER' : '';
+  const isMatchEnded = (Math.max(state.p1Score, state.p2Score) >= state.winPoints && Math.abs(state.p1Score - state.p2Score) >= 2) || Math.max(state.p1Score, state.p2Score) >= (state.winPoints + 9);
+  const isDeuceNow = !isMatchEnded && state.p1Score >= state.winPoints - 1 && state.p1Score === state.p2Score;
+  const isMatchPtNow = !isMatchEnded && !isDeuceNow && (state.p1Score >= state.winPoints - 1 || state.p2Score >= state.winPoints - 1);
+  if (isMatchEnded) {
+    state.slowMoTimer = Math.max(state.slowMoTimer || 0, 0.78);
+    state.camZoom = Math.max(state.camZoom || 0, 1.65);
+    if (winnerId === localId && Math.min(state.p1Score, state.p2Score) >= state.winPoints - 1 && typeof recordAchievementStat === 'function') {
+      recordAchievementStat('deuceWins', 1);
+    }
+    speakRefereeCall('Game, set, and match!');
+  } else if (isMatchPtNow) {
+    playTensionHeartbeat();
+    speakRefereeCall('Match point!');
+    const sbEl = document.getElementById('mainScoreboard');
+    if (sbEl) { sbEl.style.boxShadow = '0 6px 0 #020617, 0 0 24px rgba(244, 63, 94, 0.72)'; }
+  } else if (isDeuceNow) {
+    playTensionHeartbeat();
+    speakRefereeCall('Deuce!');
+  } else if (serviceOver && state.rallyCount >= 5) {
+    speakRefereeCall('Service over!');
+  } else {
+    const sbEl = document.getElementById('mainScoreboard');
+    if (sbEl) sbEl.style.boxShadow = '';
+  }
+  const winPrefix = shuttle.isNetPush ? '💥 네트 푸시 위너! ' : (shuttle.isCounterDrive ? '⚡ 카운터 위너! ' : (shuttle.isDrivenClear ? '💨 드리븐 클리어 위너! ' : (shuttle.isSmash ? '🔥 스매시 위너! ' : '')));
+  const bannerTitle = (winPrefix && !isMatchEnded) ? `${winPrefix}${reasonText}` : `${reasonText}${tiedAll}${srvOverTag}`;
+  showCallout(bannerTitle, shuttle.isSmash ? 'bg-amber-400 border-slate-950 text-slate-950' : (winnerId === 1 ? 'bg-sky-950/95 border-sky-400 text-sky-200' : 'bg-rose-950/95 border-rose-400 text-rose-200'));
+  const target = state.winPoints;
+  // BWF Law 7.5: 2-point lead to win, capped at 30 points for 21pt games (+4 cap for 7/11pt games)!
+  const cap = target === 21 ? 30 : (target + 4);
+  const p1WonSet = (state.p1Score >= target && state.p1Score - state.p2Score >= 2) || state.p1Score >= cap;
+  const p2WonSet = (state.p2Score >= target && state.p2Score - state.p1Score >= 2) || state.p2Score >= cap;
+  if (p1WonSet || p2WonSet) {
+    if (state.mode !== 'p2p') { state.slowMoTimer = 0.45; state.camZoom = 1.25; }
+    if (p1WonSet) state.p1Sets++; else state.p2Sets++;
+    if (state.p1Sets >= 2 || state.p2Sets >= 2) {
+      const matchWinner = state.p1Sets >= 2 ? 1 : 2;
+      state.phase = 'matchOver'; audio.playWin(); audio.playCrowdCheer(1.3); spawnConfetti(60);
+      if (isP2PAuthoritativeHost()) {
+        const _ovPkt = { t: 'over', w: matchWinner, s1: state.p1Sets, s2: state.p2Sets, br: state.bestRally }; sendToP2PPlayers(_ovPkt, false);
+      }
+      setTimeout(() => showResultModal(matchWinner), 750);
+    } else { state.p1Score = 0; state.p2Score = 0; state.p1Challenges = 2; state.p2Challenges = 2; }
+  }
+  updateHud();
+}
+
+// BWF Official Singles Service Court Validator:
+// - Must cross into receiver's half
+// - Short Service Line: |z| >= 1.98m (short of 1.98m = SHORT FAULT!)
+// - Singles Long Service Line: |z| <= 6.70m (back boundary line in singles; past 6.70m = LONG OUT!)
+// - Diagonal Box: x between center line (0) and singles sideline (2.59m) on diagonal side!
+const SHORT_SERVICE_Z = 1.98;
+const LINE_TOL = 0.04; // BWF Official Rule: touching any part of the 4cm white line is IN!
+function checkSinglesServeBox(x, z, serverId) {
+  const srvScore = serverId === 1 ? state.p1Score : state.p2Score;
+  const isEven = (srvScore % 2 === 0);
+  const diagSign = (serverId === 1 ? -1 : 1) * (isEven ? 1 : -1);
+  const inReceiverHalf = serverId === 1 ? (z < 0) : (z > 0);
+  const absZ = Math.abs(z);
+  const absX = Math.abs(x);
+  if (!inReceiverHalf) return { isIn: false, reason: 'NET FAULT! (네트 미통과)', minEdgeDist: 9.9 };
+  const minZ = SHORT_SERVICE_Z - LINE_TOL;
+  const maxZ = COURT_HALF_Z + LINE_TOL;
+  const maxX = COURT_HALF_X + LINE_TOL;
+  const dxOut = (x * diagSign < -LINE_TOL) ? Math.abs(x) - LINE_TOL : Math.max(0, absX - maxX);
+  const dzOut = absZ < minZ ? (minZ - absZ) : Math.max(0, absZ - maxZ);
+  if (dxOut > 0 || dzOut > 0) {
+    const trueEdge = Math.hypot(dxOut, dzOut);
+    let reason = 'SERVE FAULT! (대각 서브 박스 아웃)';
+    if (absZ < minZ && dxOut <= 0) reason = 'SHORT FAULT! (숏 서브 라인 미달)';
+    else if (absZ > maxZ && dxOut <= 0) reason = 'SERVE OUT! (롱 서브 라인 아웃)';
+    return { isIn: false, reason, minEdgeDist: trueEdge };
+  }
+  const minEdge = Math.min(absZ - minZ, maxZ - absZ, Math.abs(x) + LINE_TOL, maxX - absX);
+  return { isIn: true, reason: '', minEdgeDist: minEdge };
+}
+
+function resetServePosition() {
+  const srvScore = state.server === 1 ? state.p1Score : state.p2Score;
+  const isEven = (srvScore % 2 === 0);
+  p1.emote = null; p2.emote = null; p1.x = isEven ? 1.05 : -1.05; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vy = 0; p1.vz = 0; p1.onGround = true; p1.swingTimer = 0;
+  p2.x = isEven ? -1.05 : 1.05; p2.y = 0; p2.z = -2.85; p2.vx = 0; p2.vy = 0; p2.vz = 0; p2.onGround = true; p2.swingTimer = 0;
+  const srv = state.server === 1 ? p1 : p2;
+  shuttle.x = srv.x + (-srv.attackDir) * 0.22; shuttle.y = 1.10; shuttle.z = srv.z + srv.attackDir * 0.42;
+  shuttle.vx = 0; shuttle.vy = 0; shuttle.vz = 0;
+  shuttle.inPlay = false; shuttle.lastHitter = 0; shuttle.hitLockTimer = 0; shuttle.isSmash = false; shuttle.isCounterDrive = false; shuttle.isNetPush = false; shuttle.isDrivenClear = false;
+  state.shuttleTrail = []; state.rallyCount = 0; state.phase = 'serve'; state.serveClock = 8.0; state.serveWarnSec = 4; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden');
+  updateHud();
+}
+
+function updateShuttlePhysics(dt) {
+  if (shuttle.hitLockTimer > 0) shuttle.hitLockTimer = Math.max(0, shuttle.hitLockTimer - dt);
+  if (state.phase === 'serve') {
+    const srv = state.server === 1 ? p1 : p2;
+    shuttle.x = srv.x + (-srv.attackDir) * 0.22;
+    shuttle.y = srv.y + 1.10 + Math.sin(performance.now() * 0.006) * 0.025;
+    shuttle.z = srv.z + srv.attackDir * 0.42;
+    landingRing.visible = false; shuttleFloorShadow.visible = true; shuttleFloorShadow.position.set(shuttle.x, 0.014, shuttle.z); shuttleFloorShadow.scale.setScalar(0.85); shuttleFloorShadow.material.opacity = 0.28; const sSc = state.server === 1 ? state.p1Score : state.p2Score; const dSgn = (state.server === 1 ? -1 : 1) * (sSc % 2 === 0 ? 1 : -1); const zDir = state.server === 1 ? -1 : 1; serveBoxMesh.visible = true;
+    serveBoxMesh.position.set(dSgn * (COURT_HALF_X * 0.5), 0.016, zDir * ((1.98 + COURT_HALF_Z) * 0.5));
+    const localSrv = state.server === getLocalControlledPlayer().id;
+    if (localSrv) {
+      const sp = getLocalControlledPlayer();
+      syncPlayerInputVector(sp);
+      const joyMag = Math.hypot(sp.joyInput.x, sp.joyInput.y);
+      const keyMag = (sp.keyInput.left || sp.keyInput.right || sp.keyInput.up || sp.keyInput.down) ? 1 : 0;
+      sp.serveJoyActive = joyMag > 0.06 || keyMag > 0;
+
+      const tNormX = Math.max(0, Math.min(1, (sp.moveX * dSgn + 1) * 0.5));
+      const fwdPush = Math.max(0, Math.min(1, (sp.moveZ * zDir + 0.15) / 1.15));
+      const aimXWorld = dSgn * (0.30 + tNormX * 1.96);
+      const aimZWorld = zDir * (2.35 + fwdPush * 3.75);
+      sp.serveAimX = aimXWorld;
+      sp.serveAimZ = aimZWorld;
+      sp.serveIsLong = Math.abs(aimZWorld) > 4.15;
+
+      const srvBtnEl = document.getElementById('btnServeOnly');
+      const modeEl = document.getElementById('serveModeHint');
+      if (srvBtnEl) srvBtnEl.style.opacity = '1';
+      if (modeEl) modeEl.textContent = sp.serveJoyActive ? (sp.serveIsLong ? '롱 서브' : '숏 서브') : '조이스틱 조준!';
+
+      serveTargetDot.visible = true;
+      serveTargetDot.position.set(aimXWorld, 0.022, aimZWorld);
+      serveTargetDot.material.color.setHex(sp.serveJoyActive ? (sp.serveIsLong ? 0x38bdf8 : 0xfacc15) : 0x94a3b8);
+    } else {
+      serveTargetDot.visible = false;
+    }
+    return;
+  }
+  if (state.phase !== 'rally') { landingRing.visible = false; shuttleFloorShadow.visible = false; serveBoxMesh.visible = false; serveTargetDot.visible = false; return; }
+  serveBoxMesh.visible = (state.rallyCount === 1); serveTargetDot.visible = false;
+
+  const prevZ = shuttle.z;
+  // High-precision 120Hz quadratic aerodynamic drag (authentic shuttlecock flight curve!)
+  const speed = Math.hypot(shuttle.vx, shuttle.vy, shuttle.vz);
+  const quadDrag = 0.18 + Math.min(0.72, speed * 0.036);
+  const horizDrag = shuttle.isSmash ? quadDrag * 0.36 : (shuttle.shotStyle === 'drive' ? quadDrag * 0.56 : quadDrag);
+  const dampH = Math.exp(-horizDrag * dt);
+  const dampV = Math.exp(-quadDrag * 0.42 * dt);
+  shuttle.vx *= dampH;
+  shuttle.vz *= dampH;
+  shuttle.vy = (shuttle.vy - GRAVITY * dt) * dampV;
+  const minVy = shuttle.isSmash ? -12.5 : -7.6;
+  if (shuttle.vy < minVy) shuttle.vy = minVy;
+  shuttle.x += shuttle.vx * dt; shuttle.y += shuttle.vy * dt; shuttle.z += shuttle.vz * dt;
+
+  const lastTr = state.shuttleTrail[state.shuttleTrail.length - 1];
+  if (!lastTr || Math.hypot(shuttle.x - lastTr.x, shuttle.y - lastTr.y, shuttle.z - lastTr.z) > 0.045) {
+    state.shuttleTrail.push({ x: shuttle.x, y: shuttle.y, z: shuttle.z });
+    if (state.shuttleTrail.length > TRAIL_MAX) state.shuttleTrail.shift();
+  }
+
+  const pred = predictShuttleLanding();
+  landingRing.visible = true; landingRing.position.set(pred.x, 0.02, pred.z);
+  const hScale = Math.max(0.45, Math.min(1.25, 1.15 - shuttle.y * 0.11));
+  shuttleFloorShadow.visible = true;
+  shuttleFloorShadow.position.set(shuttle.x, 0.014, shuttle.z);
+  shuttleFloorShadow.scale.setScalar(hScale);
+  shuttleFloorShadow.material.opacity = Math.max(0.14, 0.42 - shuttle.y * 0.05);
+  const predIn = state.rallyCount === 1
+    ? checkSinglesServeBox(pred.x, pred.z, state.server).isIn
+    : (Math.abs(pred.x) <= COURT_HALF_X + LINE_TOL && Math.abs(pred.z) <= COURT_HALF_Z + LINE_TOL);
+  // Detect high hanging CHANCE BALL for local player!
+  const localIdNow = getLocalControlledPlayer().id;
+  const comingToMe = shuttle.lastHitter !== localIdNow && ((localIdNow === 1 && shuttle.vz > 0) || (localIdNow === 2 && shuttle.vz < 0));
+  if (comingToMe && predIn && Math.abs(shuttle.z) < 2.35 && shuttle.y >= 1.52 && shuttle.y <= 2.25 && Math.abs(shuttle.vz) < 7.8 && !shuttle.isSmash) {
+    shuttle.isChanceBall = true;
+    if (!shuttle.chanceNotified) {
+      shuttle.chanceNotified = true;
+      audio.playChanceChime();
+      showCallout('⚡ 네트 앞 뜬 볼! 스매시(푸시)로 처리!', 'bg-amber-400 border-slate-950 text-slate-950');
+    }
+  } else if (comingToMe && predIn && shuttle.y > 2.25 && shuttle.vy < 1.8 && Math.abs(pred.z) < 4.8 && !shuttle.isSmash) {
+    shuttle.isChanceBall = true;
+    if (!shuttle.chanceNotified) {
+      shuttle.chanceNotified = true;
+      audio.playChanceChime();
+      showCallout('🔥 CHANCE BALL! 점프 스매시 기회!', 'bg-amber-400 border-slate-950 text-slate-950');
+    }
+  }
+  if (shuttle.isChanceBall && predIn) {
+    const pulse = 1.15 + Math.sin(performance.now() * 0.016) * 0.22;
+    landingRing.scale.setScalar(pulse);
+    landingRing.material.color.setHex(0xf97316);
+  } else {
+    landingRing.scale.setScalar(1.0);
+    landingRing.material.color.setHex(predIn ? 0xfacc15 : 0xf43f5e);
+  }
+
+  if ((prevZ > 0 && shuttle.z <= 0) || (prevZ < 0 && shuttle.z >= 0)) {
+    if (shuttle.y < NET_H + 0.06) {
+      state.netRipple = 1.0; state.netFlashTimer = 0.35; state.netFlashColor = 0xf43f5e; audio.playNet();
+      if (shuttle.y > NET_H - 0.16 && Math.abs(shuttle.vz) > 3.2) {
+        shuttle.vz *= 0.34; shuttle.vx *= 0.48; shuttle.vy = Math.max(1.75, shuttle.vy * 0.38 + 2.1);
+        shuttle.z = prevZ > 0 ? -0.14 : 0.14;
+        state.netFlashColor = 0xfacc15; state.netFlashTimer = 0.55;
+        if (state.mode !== 'p2p') state.slowMoTimer = Math.max(state.slowMoTimer || 0, 0.22);
+        state.fxRings.push({ x: shuttle.x, y: NET_H, z: 0, r: 6, maxR: 46, alpha: 0.95, color: '#facc15', thick: 3.2 });
+        showCallout('🍀 네트 인! (NET CORD)', 'bg-amber-400 border-slate-950 text-slate-950');
+        audio.playCrowdGasp(); triggerHaptic([14, 24, 18]);
+      } else { shuttle.z = prevZ > 0 ? 0.10 : -0.10; shuttle.vz = -shuttle.vz * 0.25; shuttle.vy = -1.2; }
+    } else {
+      // Cleanly cleared the net! Flash net tape crisp emerald-white + subtle crossing ring!
+      state.netFlashTimer = 0.28; state.netFlashColor = 0x34d399;
+      state.fxRings.push({ x: shuttle.x, y: shuttle.y, z: 0, r: 4, maxR: 26, alpha: 0.72, color: '#6ee7b7', thick: 2.2 });
+    }
+  }
+  if (shuttle.y > 8.2) { shuttle.y = 8.2; shuttle.vy = -Math.abs(shuttle.vy) * 0.3; }
+  if (shuttle.y <= 0.06) {
+    shuttle.y = 0.06; shuttle.vx *= 0.08; shuttle.vz *= 0.08; shuttle.vy = 0; audio.playShuttleFloorBounce();
+    let trueIn, edgeDist = 9.9, isCloseCall = false, outLabel = 'OUT! 아웃';
+    const maxX = COURT_HALF_X + LINE_TOL;
+    const maxZ = COURT_HALF_Z + LINE_TOL;
+    if (state.rallyCount === 1 && shuttle.lastHitter === state.server) {
+      // BWF Official Singles Serve Boundary Check (Short 1.98m / Long 6.70m / Diagonal Box)
+      const srvChk = checkSinglesServeBox(shuttle.x, shuttle.z, state.server);
+      trueIn = srvChk.isIn;
+      edgeDist = srvChk.minEdgeDist;
+      if (!trueIn) outLabel = srvChk.reason;
+      isCloseCall = edgeDist <= 0.16;
+    } else {
+      // Regular Rally Singles Court Check with True Euclidean Boundary Distance (zero false wide-ball IN calls!)
+      const inOpponentSide = shuttle.lastHitter === 1 ? (shuttle.z < 0) : (shuttle.z > 0);
+      const absX = Math.abs(shuttle.x), absZ = Math.abs(shuttle.z);
+      if (!inOpponentSide) {
+        trueIn = false; edgeDist = 9.9; isCloseCall = false; outLabel = 'NET FAULT! (네트 걸림)';
+      } else if (absX <= maxX && absZ <= maxZ) {
+        trueIn = true;
+        edgeDist = Math.min(maxX - absX, maxZ - absZ);
+        isCloseCall = edgeDist <= 0.16;
+      } else {
+        trueIn = false;
+        edgeDist = Math.hypot(Math.max(0, absX - maxX), Math.max(0, absZ - maxZ));
+        isCloseCall = edgeDist <= 0.16;
+      }
+    }
+
+    // Strict, Fair Line Judging: human line-judge mis-call ONLY on true razor-thin <= 9cm line kisses (~18%),
+    // NEVER on a ball clearly inside or clearly outside the court!
+    let calledIn = trueIn;
+    if (edgeDist <= 0.09 && Math.random() < 0.18) calledIn = !trueIn;
+
+    const calledWinner = calledIn ? (shuttle.z < 0 ? 1 : 2) : (shuttle.lastHitter === 1 ? 2 : 1);
+    const trueWinner   = trueIn   ? (shuttle.z < 0 ? 1 : 2) : (shuttle.lastHitter === 1 ? 2 : 1);
+
+    state.lastPointData = {
+      x: shuttle.x, z: shuttle.z,
+      trueIn, calledIn, calledWinner, trueWinner, isCloseCall,
+    };
+    triggerOfficialSignals(!calledIn, calledWinner);
+    awardPoint(calledWinner, calledIn ? `${calledWinner}P 득점! (IN)` : outLabel, isCloseCall);
+  }
+}
+
+// ============================================================
+// 8. 2D OVERLAY FX
+// ============================================================
+const _proj = new THREE.Vector3();
+function worldToScreen(wx, wy, wz) {
+  _proj.set(wx, wy, wz); _proj.project(camera);
+  return { x: (_proj.x * 0.5 + 0.5) * fxCanvas.width, y: (-_proj.y * 0.5 + 0.5) * fxCanvas.height };
+}
+
+let _fxWasDirty = true;
+function renderOverlayFX(dt) {
+  const hasActive2D = state.speedLineTimer > 0
+    || state.phase === 'serve'
+    || state.fxRings.length > 0
+    || state.fxParticles.length > 0
+    || state.fxDust.length > 0
+    || state.fxPopups.length > 0
+    || state.fxEmotes.length > 0
+    || state.fxConfetti.length > 0
+    || (p1.swingArc && p1.swingArc.length > 1)
+    || (p2.swingArc && p2.swingArc.length > 1);
+  if (!hasActive2D && !_fxWasDirty) return;
+  const w = fxCanvas.width, h = fxCanvas.height, dpr = w / Math.max(1, window.innerWidth);
+  fxCtx.clearRect(0, 0, w, h);
+  _fxWasDirty = hasActive2D;
+  if (!hasActive2D) return;
+
+  if (state.speedLineTimer > 0) {
+    state.speedLineTimer = Math.max(0, state.speedLineTimer - dt);
+    const alpha = Math.min(1, state.speedLineTimer / 0.22);
+    const cx = w * 0.5, cy = h * 0.48, outerR = Math.hypot(cx, cy), innerR = Math.min(w, h) * 0.38;
+    fxCtx.save();
+    for (let i = 0; i < 32; i++) {
+      const ang = (Math.PI * 2 * i) / 32 + (i % 3) * 0.03;
+      const r1 = innerR + ((i * 37) % 60) * dpr;
+      fxCtx.beginPath();
+      fxCtx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+      fxCtx.lineTo(cx + Math.cos(ang) * outerR, cy + Math.sin(ang) * outerR);
+      fxCtx.strokeStyle = i % 2 === 0 ? `rgba(254, 240, 138, ${alpha * 0.34})` : `rgba(255, 255, 255, ${alpha * 0.22})`;
+      fxCtx.lineWidth = (2.2 + (i % 3) * 1.2) * dpr; fxCtx.stroke();
+    }
+    fxCtx.restore();
+  }
+
+  const activePlayer = getLocalControlledPlayer();
+
+  // Unobtrusive On-Character 5-Second Radial Serve Countdown (appears beside server from 5s -> 1s, escalating emphasis!)
+  if (state.phase === 'serve' && state.mode !== 'practice' && !state.paused && (state.serveClock ?? 8) <= 5.0 && (state.serveClock ?? 8) > 0) {
+    const srvP = state.server === 1 ? p1 : p2;
+    const rem = Math.max(0, state.serveClock);
+    const sec = Math.min(5, Math.max(1, Math.ceil(rem)));
+    const frac = rem - Math.floor(rem); // 1.0 -> 0.0 within each second
+    // Place cleanly on the opposite shoulder of the vertical Serve Precision Bar so vision is NEVER blocked!
+    const offsetSide = srvP.attackDir * 0.80;
+    const cp = worldToScreen(srvP.x + offsetSide, srvP.y + 1.54, srvP.z);
+    const cx = Math.max(36 * dpr, Math.min(w - 36 * dpr, cp.x));
+    const cy = Math.max(54 * dpr, Math.min(h - 90 * dpr, cp.y));
+
+    // Progressive emphasis as seconds drop (5/4 = calm gold -> 3 = vivid orange -> 2 = bright crimson -> 1 = intense pulsing neon red + micro-shake!)
+    const urgency = 5 - sec; // 0, 1, 2, 3, 4
+    const popPulse = Math.pow(frac, 3) * (0.14 + urgency * 0.065);
+    const baseScale = 1.0 + urgency * 0.085 + popPulse;
+    const shakeAmp = sec === 1 ? 2.6 * dpr : (sec === 2 ? 1.1 * dpr : 0);
+    const jx = shakeAmp ? (Math.sin(performance.now() * 0.055) * shakeAmp) : 0;
+    const jy = shakeAmp ? (Math.cos(performance.now() * 0.068) * shakeAmp) : 0;
+
+    const ringColor = sec <= 1 ? '#ef4444' : (sec === 2 ? '#f43f5e' : (sec === 3 ? '#fb923c' : '#facc15'));
+    const glowColor = sec <= 1 ? 'rgba(239, 68, 68, 0.72)' : (sec === 2 ? 'rgba(244, 63, 94, 0.55)' : (sec === 3 ? 'rgba(251, 146, 60, 0.42)' : 'rgba(250, 204, 21, 0.30)'));
+    const radius = 19 * dpr * baseScale;
+
+    fxCtx.save();
+    fxCtx.translate(cx + jx, cy + jy);
+
+    // Translucent dark badge disc (high contrast without blocking court view)
+    fxCtx.beginPath();
+    fxCtx.arc(0, 0, radius, 0, Math.PI * 2);
+    fxCtx.fillStyle = sec <= 2 ? 'rgba(30, 6, 14, 0.78)' : 'rgba(10, 16, 30, 0.72)';
+    fxCtx.shadowColor = glowColor;
+    /* zero-blur fast path */
+    fxCtx.fill();
+
+    // Subtle background ring track
+    fxCtx.shadowBlur = 0;
+    fxCtx.beginPath();
+    fxCtx.arc(0, 0, radius - 3 * dpr, 0, Math.PI * 2);
+    fxCtx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    fxCtx.lineWidth = (3.2 + urgency * 0.4) * dpr;
+    fxCtx.stroke();
+
+    // Smooth radial draining arc (5.0s -> 0.0s)
+    const progress = Math.max(0, Math.min(1, rem / 5.0));
+    fxCtx.beginPath();
+    fxCtx.arc(0, 0, radius - 3 * dpr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+    fxCtx.strokeStyle = ringColor;
+    fxCtx.lineWidth = (3.8 + urgency * 0.55) * dpr;
+    fxCtx.lineCap = 'round';
+    fxCtx.shadowColor = glowColor;
+    /* zero-blur fast path */
+    fxCtx.stroke();
+
+    // Crisp countdown digit in center
+    fxCtx.shadowBlur = 0;
+    fxCtx.fillStyle = sec <= 2 ? '#ffffff' : ringColor;
+    fxCtx.font = `900 ${Math.round((18 + urgency * 1.8) * dpr * (1 + popPulse * 0.6))}px "Black Han Sans", "Noto Sans KR", sans-serif`;
+    fxCtx.textAlign = 'center';
+    fxCtx.textBaseline = 'middle';
+    fxCtx.fillText(String(sec), 0, 1 * dpr);
+    fxCtx.restore();
+  }
+
+  // Vertical Serve Precision Bar Gauge next to server (hit center gold zone for pro serve!)
+  if (state.phase === 'serve' && state.server === activePlayer.id) {
+    const sp = worldToScreen(activePlayer.x + (-activePlayer.attackDir) * 0.72, activePlayer.y + 1.15, activePlayer.z);
+    const barW = 14 * dpr, barH = 112 * dpr;
+    const bx = sp.x - barW / 2, by = sp.y - barH / 2;
+    const cursor = Math.sin(state.serveGaugePhase); // -1..+1
+    const cy = sp.y + cursor * (barH * 0.46);
+    const absC = Math.abs(cursor);
+
+    fxCtx.save();
+    // Outer dark capsule
+    fxCtx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+    fxCtx.strokeStyle = 'rgba(248, 250, 252, 0.75)';
+    fxCtx.lineWidth = 2 * dpr;
+    fxCtx.beginPath();
+    fxCtx.roundRect(bx, by, barW, barH, 7 * dpr);
+    fxCtx.fill(); fxCtx.stroke();
+
+    // Colored precision zones (Red outer -> Green mid -> Gold center sweet spot!)
+    const pad = 2.5 * dpr, innerW = barW - pad * 2, innerH = barH - pad * 2;
+    fxCtx.fillStyle = 'rgba(239, 68, 68, 0.65)';
+    fxCtx.fillRect(bx + pad, by + pad, innerW, innerH);
+    fxCtx.fillStyle = 'rgba(16, 185, 129, 0.80)';
+    fxCtx.fillRect(bx + pad, sp.y - innerH * 0.25, innerW, innerH * 0.50);
+    fxCtx.fillStyle = '#facc15';
+    fxCtx.fillRect(bx + pad, sp.y - innerH * 0.085, innerW, innerH * 0.17);
+
+    // Moving crisp white/gold indicator bar
+    fxCtx.fillStyle = absC <= 0.17 ? '#fef08a' : '#ffffff';
+    fxCtx.strokeStyle = '#020617';
+    fxCtx.lineWidth = 1.8 * dpr;
+    fxCtx.beginPath();
+    fxCtx.roundRect(bx - 4 * dpr, cy - 3.5 * dpr, barW + 8 * dpr, 7 * dpr, 3 * dpr);
+    fxCtx.fill(); fxCtx.stroke();
+
+    fxCtx.font = `900 ${10 * dpr}px Inter, sans-serif`;
+    fxCtx.textAlign = 'center';
+    fxCtx.fillStyle = absC <= 0.17 ? '#fde047' : '#e2e8f0';
+    fxCtx.fillText('서브 타이밍', sp.x, by - 8 * dpr);
+    fxCtx.restore();
+  }
+  // Subtle Live Aim Direction Pointer on court (shows exact L/R direction your joystick will send the shot!)
+  if (state.phase === 'rally') {
+    const isGuestAim = (state.mode === 'p2p' && state.p2pRole === 'guest');
+    const guestAx = isGuestAim ? (-getGuestInputVec().ix) : 0;
+    const ax = isGuestAim
+      ? (Math.abs(guestAx) > 0.14 ? guestAx : 0)
+      : (Math.abs(activePlayer.moveX) > 0.14 ? activePlayer.moveX : (activePlayer.lastAimTimer > 0 ? activePlayer.lastAimX : 0));
+    if (Math.abs(ax) > 0.14) {
+      const curved = Math.sign(ax) * Math.pow(Math.min(1, Math.abs(ax)), 0.72);
+      const pBase = worldToScreen(activePlayer.x, 0.05, activePlayer.z + activePlayer.attackDir * 0.55);
+      const pTip  = worldToScreen(activePlayer.x + curved * 1.35, 0.05, activePlayer.z + activePlayer.attackDir * 2.15);
+      fxCtx.save();
+      fxCtx.strokeStyle = 'rgba(250, 204, 21, 0.58)';
+      fxCtx.fillStyle = 'rgba(250, 204, 21, 0.72)';
+      fxCtx.lineWidth = 3 * dpr;
+      fxCtx.lineCap = 'round';
+      fxCtx.setLineDash([6 * dpr, 5 * dpr]);
+      fxCtx.beginPath(); fxCtx.moveTo(pBase.x, pBase.y); fxCtx.lineTo(pTip.x, pTip.y); fxCtx.stroke();
+      fxCtx.setLineDash([]);
+      const ang = Math.atan2(pTip.y - pBase.y, pTip.x - pBase.x);
+      const hs = 8 * dpr;
+      fxCtx.beginPath();
+      fxCtx.moveTo(pTip.x, pTip.y);
+      fxCtx.lineTo(pTip.x - Math.cos(ang - 0.5) * hs, pTip.y - Math.sin(ang - 0.5) * hs);
+      fxCtx.lineTo(pTip.x - Math.cos(ang + 0.5) * hs, pTip.y - Math.sin(ang + 0.5) * hs);
+      fxCtx.closePath(); fxCtx.fill();
+      fxCtx.restore();
+    }
+  }
+
+  // Pro Sports Curved Side-Arc Timing Meter (NBA 2K / Mario Tennis style) + Synchronized Foot-Ring Glow!
+  // Positioned cleanly beside the player's body — ZERO obstruction over the shuttlecock!
+  let footRingHex = activePlayer.isFemale ? 0xf43f5e : 0x38bdf8;
+  let footRingScale = 1.0, footRingOp = 0.52;
+  if (state.phase === 'rally' && canPlayerHitShuttle(activePlayer)) {
+    const reach = evaluateShuttleReach(activePlayer);
+    const dist = reach.dist3D;
+    if (dist <= 2.65 && reach.inHeightBox) {
+      const fill = Math.max(0, Math.min(1, 1 - dist / 2.65)); // 0 (far) -> 1 (sweet spot!)
+      const isPerf  = reach.hittable && dist <= 0.44;
+      const isGreat = reach.hittable && !isPerf && dist <= 0.78;
+      const isGood  = reach.hittable && !isPerf && !isGreat && dist <= 1.18;
+      const isWeak  = reach.hittable && !isPerf && !isGreat && !isGood && dist <= 1.48;
+      const meterCol = isPerf ? '#facc15' : (isGreat ? '#22d3ee' : (isGood ? '#34d399' : (isWeak ? '#fdba74' : '#94a3b8')));
+
+      // Synchronized Foot-Ring Glow at player's feet (peripheral timing cue!)
+      if (isPerf)       { footRingHex = 0xfacc15; footRingScale = 1.24; footRingOp = 0.95; }
+      else if (isGreat) { footRingHex = 0x22d3ee; footRingScale = 1.14; footRingOp = 0.82; }
+      else if (isGood)  { footRingHex = 0x34d399; footRingScale = 1.08; footRingOp = 0.72; }
+
+      // Curved Side-Arc Gauge beside player's outer shoulder (never touches shuttlecock!)
+      const sp = worldToScreen(activePlayer.x + (-activePlayer.attackDir) * 0.56, activePlayer.y + 1.12, activePlayer.z);
+      const arcR = 34 * dpr;
+      const startAng = 0.68;   // bottom-right of arc
+      const endAng   = -0.68;  // top-right of arc (PERFECT sweet-spot!)
+      const curAng   = startAng + (endAng - startAng) * fill;
+
+      fxCtx.save();
+      fxCtx.translate(sp.x - arcR * 0.35, sp.y);
+      fxCtx.lineCap = 'round';
+
+      // Dark translucent curved track
+      fxCtx.beginPath();
+      fxCtx.arc(0, 0, arcR, endAng, startAng, false);
+      fxCtx.strokeStyle = 'rgba(2, 6, 23, 0.62)';
+      fxCtx.lineWidth = 9.5 * dpr;
+      fxCtx.stroke();
+
+      // Gold PERFECT sweet-spot zone cap at top of arc
+      const perfZoneAng = startAng + (endAng - startAng) * (1 - 0.44 / 2.65);
+      fxCtx.beginPath();
+      fxCtx.arc(0, 0, arcR, endAng, perfZoneAng, false);
+      fxCtx.strokeStyle = isPerf ? '#fef08a' : 'rgba(250, 204, 21, 0.55)';
+      fxCtx.lineWidth = (isPerf ? 7.5 : 5.5) * dpr;
+      fxCtx.stroke();
+
+      // Live rising timing fill bar
+      fxCtx.beginPath();
+      fxCtx.arc(0, 0, arcR, curAng, startAng, false);
+      fxCtx.strokeStyle = meterCol;
+      fxCtx.lineWidth = (isPerf ? 6.5 : 5.0) * dpr;
+      fxCtx.stroke();
+
+      // Crisp glowing tip dot at current timing position
+      const tx = Math.cos(curAng) * arcR, ty = Math.sin(curAng) * arcR;
+      fxCtx.beginPath();
+      fxCtx.arc(tx, ty, (isPerf ? 5.2 : 3.8) * dpr, 0, Math.PI * 2);
+      fxCtx.fillStyle = isPerf ? '#ffffff' : meterCol;
+      fxCtx.fill();
+      fxCtx.restore();
+    }
+  }
+  if (activePlayer.groundRing) {
+    activePlayer.groundRing.material.color.setHex(footRingHex);
+    activePlayer.groundRing.material.opacity = footRingOp;
+    activePlayer.groundRing.scale.setScalar(footRingScale);
+  }
+  const isSweetNow = footRingHex === 0xfacc15 || footRingHex === 0x22d3ee;
+  if (state._lastSweetGlow !== isSweetNow) {
+    state._lastSweetGlow = isSweetNow;
+    document.querySelectorAll('.shot-pad-btn').forEach((b) => b.classList.toggle('sweet-ready', isSweetNow));
+  }
+
+  for (let i = state.fxRings.length - 1; i >= 0; i--) {
+    const rg = state.fxRings[i];
+    rg.r += (rg.maxR - rg.r) * Math.min(1, dt * 15); rg.alpha -= dt * 2.9;
+    if (rg.alpha <= 0) { state.fxRings.splice(i, 1); continue; }
+    const sp = worldToScreen(rg.x, rg.y, rg.z);
+    fxCtx.beginPath(); fxCtx.arc(sp.x, sp.y, rg.r * dpr, 0, Math.PI * 2);
+    fxCtx.strokeStyle = rg.color; fxCtx.globalAlpha = Math.max(0, rg.alpha);
+    fxCtx.lineWidth = rg.thick * dpr; fxCtx.stroke(); fxCtx.globalAlpha = 1;
+  }
+
+  for (let i = state.fxParticles.length - 1; i >= 0; i--) {
+    const pt = state.fxParticles[i]; pt.life -= dt;
+    if (pt.life <= 0) { state.fxParticles.splice(i, 1); continue; }
+    const sp = worldToScreen(pt.x, pt.y, pt.z), el = pt.maxLife - pt.life;
+    const px = sp.x + pt.vx * el * dpr, py = sp.y + pt.vy * el * dpr + 140 * el * el * dpr;
+    fxCtx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+    if (pt.streak) {
+      fxCtx.strokeStyle = pt.color; fxCtx.lineWidth = pt.size * 0.7 * dpr; fxCtx.lineCap = 'round';
+      fxCtx.beginPath(); fxCtx.moveTo(px, py); fxCtx.lineTo(px - pt.vx * 0.032 * dpr, py - pt.vy * 0.032 * dpr); fxCtx.stroke();
+    } else {
+      fxCtx.fillStyle = pt.color; fxCtx.beginPath(); fxCtx.arc(px, py, pt.size * dpr, 0, Math.PI * 2); fxCtx.fill();
+    }
+    fxCtx.globalAlpha = 1;
+  }
+
+  for (let i = state.fxPopups.length - 1; i >= 0; i--) {
+    const pop = state.fxPopups[i]; pop.life -= dt;
+    if (pop.life <= 0) { state.fxPopups.splice(i, 1); continue; }
+    const prog = 1 - pop.life / pop.maxLife;
+    const sp = worldToScreen(pop.x, pop.y + prog * 0.38, pop.z);
+    const scale = prog < 0.16 ? (0.65 + (prog / 0.16) * 0.43) : (1.08 - Math.min(0.12, (prog - 0.16) * 0.3));
+    const alpha = prog > 0.60 ? Math.max(0, (1 - prog) / 0.40) : 0.92;
+    fxCtx.save(); fxCtx.translate(sp.x, sp.y); fxCtx.scale(scale, scale); fxCtx.globalAlpha = alpha;
+    fxCtx.font = `400 ${Math.round(pop.size * 1.12) * dpr}px 'Black Han Sans', 'Do Hyeon', sans-serif`; fxCtx.textAlign = 'center'; fxCtx.textBaseline = 'middle';
+    fxCtx.lineWidth = 3 * dpr; fxCtx.strokeStyle = pop.stroke; fxCtx.strokeText(pop.text, 0, 0);
+    fxCtx.fillStyle = pop.color; fxCtx.fillText(pop.text, 0, 0); fxCtx.restore();
+  }
+
+  // 6) Sleek Dual-Layer Racket Swoosh Blade (Outer colored energy + crisp white inner core!)
+  [p1, p2].forEach((pl) => {
+    if (pl.swingArc && pl.swingArc.length > 2) {
+      const pts = pl.swingArc.map((pt) => ({ ...worldToScreen(pt.x, pt.y, pt.z), life: pt.life }));
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        const t = i / pts.length;
+        const alpha = Math.max(0, (b.life / 0.18) * t);
+        // Outer colored swoosh
+        fxCtx.beginPath(); fxCtx.moveTo(a.x, a.y); fxCtx.lineTo(b.x, b.y);
+        fxCtx.strokeStyle = pl.swingArcColor || '#facc15';
+        fxCtx.globalAlpha = alpha * 0.62;
+        fxCtx.lineWidth = (14 * t + 2) * dpr; fxCtx.lineCap = 'round';
+        fxCtx.stroke();
+        // Crisp white inner blade core
+        fxCtx.beginPath(); fxCtx.moveTo(a.x, a.y); fxCtx.lineTo(b.x, b.y);
+        fxCtx.strokeStyle = '#ffffff';
+        fxCtx.globalAlpha = alpha * 0.82;
+        fxCtx.lineWidth = (4.2 * t + 0.8) * dpr; fxCtx.lineCap = 'round';
+        fxCtx.stroke();
+      }
+      fxCtx.globalAlpha = 1;
+    }
+  });
+
+  // 7) Subtle Sole-Level Walking Footstep Dust Puffs (stays low on floor, never blocks shuttle!)
+  for (let i = state.fxDust.length - 1; i >= 0; i--) {
+    const ds = state.fxDust[i]; ds.life -= dt;
+    if (ds.life <= 0) { state.fxDust.splice(i, 1); continue; }
+    const sp = worldToScreen(ds.x, ds.y, ds.z);
+    const el = ds.maxLife - ds.life;
+    const px = sp.x + ds.vx * el * dpr, py = sp.y + ds.vy * el * dpr;
+    const prog = el / ds.maxLife;
+    fxCtx.globalAlpha = Math.max(0, (1 - prog) * 0.28);
+    fxCtx.fillStyle = '#f8fafc';
+    const rx = ds.r * (0.85 + prog * 0.55) * dpr;
+    const ry = rx * 0.55;
+    fxCtx.beginPath();
+    fxCtx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+    fxCtx.fill();
+    fxCtx.globalAlpha = 1;
+  }
+
+  // 7B) Point-Only Character Emote Speech Bubbles (3D-anchored above player's head!)
+  for (let i = state.fxEmotes.length - 1; i >= 0; i--) {
+    const em = state.fxEmotes[i]; em.life -= dt;
+    if (em.life <= 0) { state.fxEmotes.splice(i, 1); continue; }
+    const pl = em.playerId === 1 ? p1 : p2;
+    const prog = 1 - em.life / em.maxLife;
+    const popScale = prog < 0.14 ? (0.35 + (prog / 0.14) * 0.78) : (prog < 0.24 ? (1.13 - ((prog - 0.14) / 0.10) * 0.13) : 1.0);
+    const alpha = prog > 0.78 ? Math.max(0, (1 - prog) / 0.22) : 1.0;
+    const floatY = Math.sin(prog * Math.PI * 2.5) * 0.05;
+    const sp = worldToScreen(pl.x, pl.y + 2.08 + floatY, pl.z);
+    const rBub = 24 * dpr;
+    fxCtx.save();
+    fxCtx.translate(sp.x, sp.y);
+    fxCtx.scale(popScale, popScale);
+    fxCtx.globalAlpha = alpha;
+    // Crisp comic speech bubble with little pointer tail
+    fxCtx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+    fxCtx.strokeStyle = '#0f172a';
+    fxCtx.lineWidth = 2.8 * dpr;
+    fxCtx.beginPath();
+    fxCtx.roundRect(-rBub, -rBub * 0.82, rBub * 2, rBub * 1.56, 12 * dpr);
+    fxCtx.fill(); fxCtx.stroke();
+    fxCtx.beginPath();
+    fxCtx.moveTo(-6 * dpr, rBub * 0.72);
+    fxCtx.lineTo(0, rBub * 1.08);
+    fxCtx.lineTo(6 * dpr, rBub * 0.72);
+    fxCtx.closePath();
+    fxCtx.fill(); fxCtx.stroke();
+    // Emoji icon
+    fxCtx.font = `${24 * dpr}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+    fxCtx.textAlign = 'center'; fxCtx.textBaseline = 'middle';
+    fxCtx.fillText(em.emoji, 0, -1 * dpr);
+    fxCtx.restore();
+  }
+
+  // 8) Victory Confetti Shower!
+  for (let i = state.fxConfetti.length - 1; i >= 0; i--) {
+    const cf = state.fxConfetti[i]; cf.life -= dt;
+    if (cf.life <= 0) { state.fxConfetti.splice(i, 1); continue; }
+    cf.x += cf.vx * dt; cf.y += cf.vy * dt; cf.rot += cf.vr * dt;
+    fxCtx.save();
+    fxCtx.translate(cf.x * w, cf.y * h);
+    fxCtx.rotate(cf.rot);
+    fxCtx.fillStyle = cf.color;
+    fxCtx.globalAlpha = Math.min(1, cf.life);
+    fxCtx.fillRect(-cf.w * 0.5 * dpr, -cf.h * 0.5 * dpr, cf.w * dpr, cf.h * dpr);
+    fxCtx.restore();
+  }
+}
+
+// ============================================================
+// 9. P2P MULTIPLAYER, CONTROLS & HUD
+// ============================================================
+const P2P_PEER_OPTS = {
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' }
+    ]
+  }
+};
+
+function updatePingUI(ms) {
+  const pill = document.getElementById('p2pPingPill');
+  const dot = document.getElementById('p2pPingDot');
+  const txt = document.getElementById('p2pPingText');
+  if (!pill || !dot || !txt) return;
+  if (state.mode !== 'p2p') { pill.classList.add('hidden'); return; }
+  pill.classList.remove('hidden');
+  if (ms === null || ms === undefined) {
+    txt.textContent = 'P2P 연결 중';
+    dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+    pill.className = 'pointer-events-auto absolute top-14 left-2 sm:top-16 sm:left-4 z-10 px-2.5 py-1 rounded-full bg-slate-950/82 border border-amber-400/45 backdrop-blur-md shadow-lg flex items-center gap-1.5 text-[10px] font-black text-amber-300';
+  } else {
+    const r = Math.max(1, Math.round(ms));
+    txt.textContent = `${r}ms`;
+    const isGood = r < 75, isMid = r < 150;
+    dot.className = `w-2 h-2 rounded-full ${isGood ? 'bg-emerald-400' : (isMid ? 'bg-amber-400' : 'bg-rose-500')}`;
+    pill.className = `pointer-events-auto absolute top-14 left-2 sm:top-16 sm:left-4 z-10 px-2.5 py-1 rounded-full bg-slate-950/82 border ${isGood ? 'border-emerald-400/45 text-emerald-300' : (isMid ? 'border-amber-400/45 text-amber-300' : 'border-rose-500/50 text-rose-300')} backdrop-blur-md shadow-lg flex items-center gap-1.5 text-[10px] font-black`;
+  }
+}
+
+let _p2pConnectTimeout = null;
+function safeP2PSend(conn, payload) {
+  if (!conn || !conn.open) return false;
+  try { conn.send(payload); return true; } catch (_) { return false; }
+}
+
+function isP2PAuthoritativeHost() {
+  return state.mode === 'p2p' && (state.p2pRole === 'host' || state.p2pRole === 'spec_host');
+}
+function isP2PMatchLocked() {
+  return state.mode === 'p2p' && (state.phase === 'serve' || state.phase === 'rally' || state.phase === 'pointPause' || state.phase === 'review' || state.phase === 'matchOver');
+}
+function updateSpecRoomPill() {
+  const pill = document.getElementById('specRoomCodePill');
+  if (!pill) return;
+  if (state.p2pRole === 'spec_host' && state.p2pRoomCode) {
+    pill.classList.remove('hidden');
+    if (isP2PMatchLocked()) {
+      pill.textContent = `🔒 방 ${state.p2pRoomCode} · 경기 중 (입장 잠금)`;
+    } else {
+      const p1Ok = Boolean(state.p1Conn && state.p1Conn.open);
+      const p2Ok = Boolean(state.p2Conn && state.p2Conn.open);
+      pill.textContent = `방 코드 ${state.p2pRoomCode} · 1P${p1Ok ? '✅' : '⏳'} 2P${p2Ok ? '✅' : '⏳'}`;
+    }
+  } else {
+    pill.classList.add('hidden');
+  }
+}
+function sendToP2PPlayers(payload, useFast = false) {
+  if (state.p2pRole === 'spec_host') {
+    const c1 = (useFast && state.p1FastConn && state.p1FastConn.open) ? state.p1FastConn : state.p1Conn;
+    const c2 = (useFast && state.p2FastConn && state.p2FastConn.open) ? state.p2FastConn : state.p2Conn;
+    if (c1 && c1.open) safeP2PSend(c1, payload);
+    if (c2 && c2.open) safeP2PSend(c2, payload);
+    broadcastSpecs(payload);
+  } else if (state.p2pRole === 'host') {
+    const c = (useFast && state.fastConn && state.fastConn.open) ? state.fastConn : state.conn;
+    if (c && c.open) safeP2PSend(c, payload);
+    broadcastSpecs(payload);
+  }
+}
+function broadcastSpecs(payload) {
+  if ((state.p2pRole !== 'host' && state.p2pRole !== 'spec_host') || !Array.isArray(state.specConns) || !state.specConns.length) return;
+  for (let i = state.specConns.length - 1; i >= 0; i--) {
+    const sc = state.specConns[i];
+    if (!sc || !sc.open) { state.specConns.splice(i, 1); continue; }
+    safeP2PSend(sc, payload);
+  }
+}
+
+function buildLocalP2PProfilePayload() {
+  return {
+    t: 'hi',
+    n: getDisplayNickname(),
+    r: getRankTier(userProfile.wins),
+    fem: Boolean(userProfile.isFemale),
+    ch: userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun'),
+    rk: getActiveP2PRacketId(),
+    out: getActiveP2POutfitId(),
+    sh: userProfile.equippedShoe || 'default',
+    ac: userProfile.equippedAcc || 'no_band',
+    sl: userProfile.equippedSleeve || 'none',
+    lg: userProfile.equippedLegSleeve || 'none',
+    wr: userProfile.equippedWrist || 'none',
+    hr: userProfile.equippedHair || (userProfile.isFemale ? 'ponytail' : 'twoblock'),
+    hd: userProfile.handedness || 'right',
+    wp: userProfile.winPoints || state.winPoints || 11,
+    fx: userProfile.fxSkin || 'default',
+    tl: userProfile.equippedTitle || 'rookie',
+  };
+}
+
+function sendSpecInitTo(targetConn = null) {
+  if (state.p2pRole !== 'host' && state.p2pRole !== 'spec_host') return;
+  const hostP = state.p2pRole === 'spec_host' ? (state.p2pHostProfileCache || null) : buildLocalP2PProfilePayload();
+  const payload = {
+    t: 'spec_init',
+    p1: hostP,
+    p2: state.p2pGuestProfileCache || null,
+    wp: state.winPoints || 11,
+    ph: state.phase,
+    sc: [state.p1Score, state.p2Score, state.p1Sets, state.p2Sets],
+    sv: state.server,
+    rc: state.rallyCount,
+    br: state.bestRally,
+    specs: state.spectators || [],
+  };
+  if (targetConn) safeP2PSend(targetConn, payload);
+  else broadcastSpecs(payload);
+}
+
+function broadcastSpecList() {
+  const list = [];
+  if (state.p2pRole === 'spec_host') {
+    list.push({
+      isHost: true,
+      n: getDisplayNickname(),
+      out: getActiveP2POutfitId(),
+      hr: userProfile.equippedHair || (userProfile.isFemale ? 'ponytail' : 'twoblock'),
+      fem: Boolean(userProfile.isFemale),
+    });
+  }
+  (state.specConns || []).forEach((c) => { if (c && c.open && c._specInfo) list.push(c._specInfo); });
+  syncSpectatorCrowd(list);
+  if (state.p2pRole === 'spec_host') {
+    if (state.p1Conn && state.p1Conn.open) safeP2PSend(state.p1Conn, { t: 'specs', list });
+    if (state.p2Conn && state.p2Conn.open) safeP2PSend(state.p2Conn, { t: 'specs', list });
+  } else if (state.conn && state.conn.open) {
+    safeP2PSend(state.conn, { t: 'specs', list });
+  }
+  broadcastSpecs({ t: 'specs', list });
+}
+
+function setSpectatorCamMode(mode) {
+  state.specCamMode = (mode === 'wide' || mode === 'stand') ? mode : 'tv';
+  const map = { tv: 'btnSpecCamTv', wide: 'btnSpecCamWide', stand: 'btnSpecCamStand' };
+  Object.entries(map).forEach(([k, id]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.className = (k === state.specCamMode)
+      ? 'spec-cam-btn px-2.5 py-1 rounded-xl bg-amber-400 text-slate-950 text-[11px] font-black whitespace-nowrap'
+      : 'spec-cam-btn px-2.5 py-1 rounded-xl bg-slate-800 text-slate-200 text-[11px] font-black whitespace-nowrap';
+  });
+}
+
+function cleanupP2P() {
+  if (_p2pConnectTimeout) { clearTimeout(_p2pConnectTimeout); _p2pConnectTimeout = null; }
+  if (state.fastConn) { try { state.fastConn.close(); } catch (_) {} state.fastConn = null; }
+  if (Array.isArray(state.specConns)) {
+    state.specConns.forEach((sc) => { try { sc.close(); } catch (_) {} });
+    state.specConns = [];
+  }
+  syncSpectatorCrowd([]);
+  _p2pTxSeq = 0; _p2pRxStSeq = 0; _p2pRxInSeq = 0; _p2pLastInX = 9; _p2pLastInY = 9;
+  if (_p2pFlushTimer) { clearTimeout(_p2pFlushTimer); _p2pFlushTimer = null; }
+  if (state.conn) { try { state.conn.close(); } catch (_) {} state.conn = null; }
+  if (state.p1Conn) { try { state.p1Conn.close(); } catch (_) {} state.p1Conn = null; }
+  if (state.p2Conn) { try { state.p2Conn.close(); } catch (_) {} state.p2Conn = null; }
+  if (state.p1FastConn) { try { state.p1FastConn.close(); } catch (_) {} state.p1FastConn = null; }
+  if (state.p2FastConn) { try { state.p2FastConn.close(); } catch (_) {} state.p2FastConn = null; }
+  state.p2pHostProfileCache = null;
+  state.lobbyMembers = []; state.isRoomHost = false; state.myLobbyId = 'host';
+  if (state.peer) { try { state.peer.destroy(); } catch (_) {} state.peer = null; }
+  state.p2pRole = null; state.p2pRoomCode = ''; state.p2pPingMs = null;
+  state.p2pRemoteName = ''; state.p2pRemoteTier = '';
+  state.p2pHostReady = false; state.p2pGuestReady = false;
+  state.p2pGuestProfileCache = null;
+  clearP2PCountdown();
+  updatePingUI(null);
+  document.getElementById('p2pReadyModal')?.classList.add('hidden');
+  document.getElementById('p2pPingPill')?.classList.add('hidden');
+  document.getElementById('spectatorHudBar')?.classList.add('hidden');
+  document.getElementById('touchControls')?.classList.remove('hidden');
+}
+
+let _p2pCdTimers = [];
+function clearP2PCountdown() {
+  _p2pCdTimers.forEach((id) => clearTimeout(id));
+  _p2pCdTimers = [];
+}
+
+// ============================================================
+// UNIFIED 3-COLUMN TOURNAMENT LOBBY (경기자 | 로비 | 관전자)
+// ============================================================
+function getAllHostMemberConns() {
+  const seen = new Set();
+  const list = [];
+  const pushC = (c) => { if (c && c.open && !seen.has(c)) { seen.add(c); list.push(c); } };
+  pushC(state.conn); pushC(state.p1Conn); pushC(state.p2Conn);
+  (state.specConns || []).forEach(pushC);
+  (state.lobbyMembers || []).forEach((m) => pushC(m._conn));
+  return list;
+}
+
+function applyHostLobbyLayoutAndSync() {
+  if (!state.isRoomHost) return;
+  const members = state.lobbyMembers || [];
+  const mP1 = members.find((m) => m.slot === 'p1') || null;
+  const mP2 = members.find((m) => m.slot === 'p2') || null;
+  const hostM = members.find((m) => m.id === 'host');
+  const hostSlot = hostM ? hostM.slot : 'lobby';
+
+  state.p1Conn = null; state.p2Conn = null; state.conn = null;
+  state.p1FastConn = null; state.p2FastConn = null; state.fastConn = null;
+  state.specConns = [];
+
+  if (hostSlot === 'p1') {
+    state.p2pRole = 'host';
+    state.conn = (mP2 && mP2._conn && mP2._conn.open) ? mP2._conn : null;
+    state.fastConn = (mP2 && mP2._fastConn && mP2._fastConn.open) ? mP2._fastConn : null;
+    if (state.conn) state.conn._playerSlot = 2;
+    if (state.fastConn) state.fastConn._playerSlot = 2;
+    state.p2pRemoteName = mP2 ? mP2.name : '';
+    document.getElementById('spectatorHudBar')?.classList.add('hidden');
+    document.getElementById('touchControls')?.classList.remove('hidden');
+  } else if (hostSlot === 'p2') {
+    state.p2pRole = 'host';
+    state.conn = (mP1 && mP1._conn && mP1._conn.open) ? mP1._conn : null;
+    state.fastConn = (mP1 && mP1._fastConn && mP1._fastConn.open) ? mP1._fastConn : null;
+    if (state.conn) state.conn._playerSlot = 2;
+    if (state.fastConn) state.fastConn._playerSlot = 2;
+    state.p2pRemoteName = mP1 ? mP1.name : '';
+    document.getElementById('spectatorHudBar')?.classList.add('hidden');
+    document.getElementById('touchControls')?.classList.remove('hidden');
+  } else {
+    state.p2pRole = 'spec_host';
+    state.p1Conn = (mP1 && mP1._conn && mP1._conn.open) ? mP1._conn : null;
+    state.p2Conn = (mP2 && mP2._conn && mP2._conn.open) ? mP2._conn : null;
+    state.p1FastConn = (mP1 && mP1._fastConn && mP1._fastConn.open) ? mP1._fastConn : null;
+    state.p2FastConn = (mP2 && mP2._fastConn && mP2._fastConn.open) ? mP2._fastConn : null;
+    if (state.p1Conn) state.p1Conn._playerSlot = 1;
+    if (state.p2Conn) state.p2Conn._playerSlot = 2;
+    if (state.p1FastConn) state.p1FastConn._playerSlot = 1;
+    if (state.p2FastConn) state.p2FastConn._playerSlot = 2;
+    state.specP1Name = mP1 ? mP1.name : '빈 자리';
+    state.specP2Name = mP2 ? mP2.name : '빈 자리';
+    document.getElementById('touchControls')?.classList.add('hidden');
+    document.getElementById('spectatorHudBar')?.classList.remove('hidden');
+    setSpectatorCamMode(state.specCamMode || 'tv');
+  }
+
+  const specList = [];
+  members.forEach((m) => {
+    if (m.slot === 'spec') {
+      specList.push({
+        isHost: m.id === 'host',
+        n: m.name,
+        out: (m.profile && m.profile.out) || 'default',
+        hr: (m.profile && m.profile.hr) || 'twoblock',
+        fem: Boolean(m.profile && m.profile.fem),
+      });
+    }
+    if (m.id !== 'host' && m._conn && m._conn.open && (m.slot === 'spec' || m.slot === 'lobby')) {
+      m._conn._playerSlot = 0;
+      m._conn._specInfo = {
+        n: m.name,
+        out: (m.profile && m.profile.out) || 'default',
+        hr: (m.profile && m.profile.hr) || 'twoblock',
+        fem: Boolean(m.profile && m.profile.fem),
+      };
+      state.specConns.push(m._conn);
+    }
+  });
+  syncSpectatorCrowd(specList);
+
+  const publicMembers = members.map((m) => ({
+    id: m.id, name: m.name, slot: m.slot, ready: Boolean(m.ready), isHost: m.id === 'host',
+  }));
+  const lobbyPkt = {
+    t: 'lobby_sync',
+    code: state.p2pRoomCode,
+    members: publicMembers,
+    p1Ready: Boolean(mP1 && mP1.ready),
+    p2Ready: Boolean(mP2 && mP2.ready),
+    specs: specList,
+  };
+  state.p2pHostReady = lobbyPkt.p1Ready;
+  state.p2pGuestReady = lobbyPkt.p2Ready;
+
+  members.forEach((m) => {
+    if (m.id === 'host' || !m._conn || !m._conn.open) return;
+    let assignSlot = 'spec';
+    if (m.slot === 'p1') assignSlot = (hostSlot === 'p1' || hostSlot === 'p2') ? 2 : 1;
+    else if (m.slot === 'p2') assignSlot = 2;
+    else assignSlot = m.slot;
+    safeP2PSend(m._conn, { t: 'role_assign', slot: assignSlot, myId: m.id, wp: state.winPoints || 11 });
+    safeP2PSend(m._conn, lobbyPkt);
+  });
+
+  if (mP1) state.p2pP1FxSkin = (mP1.id === 'host' ? userProfile.fxSkin : (mP1.profile && mP1.profile.fx)) || 'default';
+  if (mP2) state.p2pP2FxSkin = (mP2.id === 'host' ? userProfile.fxSkin : (mP2.profile && mP2.profile.fx)) || 'default';
+  if (mP1 && mP2) {
+    const p1Prof = mP1.id === 'host' ? buildLocalP2PProfilePayload() : mP1.profile;
+    const p2Prof = mP2.id === 'host' ? buildLocalP2PProfilePayload() : mP2.profile;
+    if (mP1.id !== 'host' && mP1._conn?.open && p2Prof) safeP2PSend(mP1._conn, p2Prof);
+    if (mP2.id !== 'host' && mP2._conn?.open && p1Prof) safeP2PSend(mP2._conn, p1Prof);
+    const applyProfHost = (tp, pf) => {
+      if (!pf) return;
+      if (typeof pf.fem === 'boolean' && tp.isFemale !== pf.fem) swapPlayerCharacter(tp, pf.fem);
+      if (pf.rk && RACKETS[pf.rk]) applyRacketToPlayer(tp, pf.rk);
+      applyGearSetToPlayer(tp, {
+        charId: pf.ch || (tp.isFemale ? 'seoyeon' : 'minjun'),
+        outfit: pf.out || 'default', shoe: pf.sh || 'default', acc: pf.ac || 'no_band',
+        sleeve: pf.sl || 'none', legsleeve: pf.lg || 'none', wrist: pf.wr || 'none',
+        hair: pf.hr || (tp.isFemale ? 'ponytail' : 'twoblock'), backName: pf.n || 'PLAYER',
+      });
+      if (pf.hd === 'left' || pf.hd === 'right') applyHandednessToPlayer(tp, pf.hd);
+    };
+    applyProfHost(p1, p1Prof);
+    applyProfHost(p2, p2Prof);
+  }
+  updateSpecRoomPill();
+  updateP2PReadyUI();
+  updateHud();
+}
+
+function hostMoveMember(memberId, dir) {
+  if (!state.isRoomHost || isP2PMatchLocked()) return;
+  const members = state.lobbyMembers || [];
+  const m = members.find((x) => x.id === memberId);
+  if (!m) return;
+  const hasP1 = members.some((x) => x.slot === 'p1');
+  const hasP2 = members.some((x) => x.slot === 'p2');
+  const specCnt = members.filter((x) => x.slot === 'spec').length;
+
+  if (m.slot === 'lobby') {
+    if (dir === 'left') {
+      if (!hasP1) { m.slot = 'p1'; m.ready = false; }
+      else if (!hasP2) { m.slot = 'p2'; m.ready = false; }
+      else return;
+    } else if (dir === 'right') {
+      if (specCnt >= 4) return;
+      m.slot = 'spec'; m.ready = false;
+    }
+  } else if (m.slot === 'p1' || m.slot === 'p2') {
+    if (dir === 'right') { m.slot = 'lobby'; m.ready = false; }
+  } else if (m.slot === 'spec') {
+    if (dir === 'left') { m.slot = 'lobby'; m.ready = false; }
+  }
+  applyHostLobbyLayoutAndSync();
+}
+
+function sendLobbyMove(memberId, dir) {
+  if (state.mode !== 'p2p' || isP2PMatchLocked()) return;
+  if (state.isRoomHost) {
+    hostMoveMember(memberId, dir);
+  } else if (state.conn && state.conn.open) {
+    safeP2PSend(state.conn, { t: 'lobby_move', id: memberId, dir });
+  }
+}
+
+function updateP2PReadyUI() {
+  const modal = document.getElementById('p2pReadyModal');
+  if (!modal) return;
+  const codeBadge = document.getElementById('p2pLobbyCodeBadge');
+  if (codeBadge) codeBadge.textContent = state.p2pRoomCode ? `방 코드 ${state.p2pRoomCode}` : '방 코드 ----';
+
+  const members = Array.isArray(state.lobbyMembers) ? state.lobbyMembers : [];
+  const mP1 = members.find((m) => m.slot === 'p1') || null;
+  const mP2 = members.find((m) => m.slot === 'p2') || null;
+  const lobbyList = members.filter((m) => m.slot === 'lobby');
+  const specList = members.filter((m) => m.slot === 'spec');
+  const myId = state.isRoomHost ? 'host' : (state.myLobbyId || '');
+  const myM = members.find((m) => m.id === myId) || null;
+  const hasOpenPlayer = !mP1 || !mP2;
+  const esc = (s) => String(s || '').replace(/</g, '&lt;');
+
+  const n1 = document.getElementById('p2pReadyName1');
+  const n2 = document.getElementById('p2pReadyName2');
+  const s1 = document.getElementById('p2pReadyState1');
+  const s2 = document.getElementById('p2pReadyState2');
+  const c1 = document.getElementById('p2pReadyCard1');
+  const c2 = document.getElementById('p2pReadyCard2');
+  const bP1R = document.getElementById('btnMoveP1ToSpec');
+  const bP2R = document.getElementById('btnMoveP2ToSpec');
+
+  if (n1) n1.textContent = mP1 ? `${mP1.isHost ? '👑' : ''}${mP1.name}` : '빈 자리';
+  if (n2) n2.textContent = mP2 ? `${mP2.isHost ? '👑' : ''}${mP2.name}` : '빈 자리';
+  if (s1) {
+    s1.textContent = !mP1 ? '비어있음' : (mP1.ready ? '✅ 준비!' : '⏳ 대기');
+    s1.className = !mP1
+      ? 'inline-block mt-0.5 px-1 py-0.5 rounded bg-slate-800/80 text-[8.5px] font-black text-slate-500'
+      : (mP1.ready ? 'inline-block mt-0.5 px-1.5 py-0.5 rounded bg-emerald-400 text-slate-950 text-[8.5px] font-black' : 'inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-800 text-[8.5px] font-black text-slate-300');
+  }
+  if (s2) {
+    s2.textContent = !mP2 ? '비어있음' : (mP2.ready ? '✅ 준비!' : '⏳ 대기');
+    s2.className = !mP2
+      ? 'inline-block mt-0.5 px-1 py-0.5 rounded bg-slate-800/80 text-[8.5px] font-black text-slate-500'
+      : (mP2.ready ? 'inline-block mt-0.5 px-1.5 py-0.5 rounded bg-emerald-400 text-slate-950 text-[8.5px] font-black' : 'inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-800 text-[8.5px] font-black text-slate-300');
+  }
+  if (c1) c1.style.borderColor = mP1 ? (mP1.ready ? '#34d399' : '#38bdf8') : '#334155';
+  if (c2) c2.style.borderColor = mP2 ? (mP2.ready ? '#34d399' : '#fb7185') : '#334155';
+
+  if (bP1R) {
+    const can1 = Boolean(mP1) && (state.isRoomHost || mP1.id === myId);
+    bP1R.classList.toggle('hidden', !can1);
+    bP1R.onclick = () => { if (mP1) sendLobbyMove(mP1.id, 'right'); };
+  }
+  if (bP2R) {
+    const can2 = Boolean(mP2) && (state.isRoomHost || mP2.id === myId);
+    bP2R.classList.toggle('hidden', !can2);
+    bP2R.onclick = () => { if (mP2) sendLobbyMove(mP2.id, 'right'); };
+  }
+
+  const centerBox = document.getElementById('p2pCenterLobbyList');
+  if (centerBox) {
+    if (!lobbyList.length) {
+      centerBox.innerHTML = '<div class="text-[9.5px] font-bold text-slate-500 text-center py-6">로비 비어있음</div>';
+    } else {
+      centerBox.innerHTML = lobbyList.map((m) => {
+        const canCtrl = state.isRoomHost || m.id === myId;
+        const leftBtn = (canCtrl && hasOpenPlayer)
+          ? `<button type="button" data-lm-id="${esc(m.id)}" data-lm-dir="left" title="경기자로 이동" class="flex-1 py-1 rounded-lg bg-sky-500/30 hover:bg-sky-400/60 border border-sky-400/70 text-sky-200 font-black text-[10px] text-center">◀ 경기</button>`
+          : `<span class="flex-1 py-1 rounded-lg bg-slate-800/60 text-slate-600 font-black text-[10px] text-center">◀</span>`;
+        const rightBtn = (canCtrl && specList.length < 4)
+          ? `<button type="button" data-lm-id="${esc(m.id)}" data-lm-dir="right" title="관전자로 이동" class="flex-1 py-1 rounded-lg bg-fuchsia-500/30 hover:bg-fuchsia-400/60 border border-fuchsia-400/70 text-fuchsia-200 font-black text-[10px] text-center">관전 ▶</button>`
+          : `<span class="flex-1 py-1 rounded-lg bg-slate-800/60 text-slate-600 font-black text-[10px] text-center">▶</span>`;
+        return `<div class="rounded-xl bg-slate-900/95 border border-amber-400/55 p-1.5 space-y-1.5"><div class="text-xs font-black text-white text-center leading-tight break-all">${m.isHost ? '👑 ' : ''}${esc(m.name)}</div><div class="flex items-center gap-1">${leftBtn}${rightBtn}</div></div>`;
+      }).join('');
+      centerBox.querySelectorAll('button[data-lm-id]').forEach((b) => {
+        b.onclick = () => sendLobbyMove(b.dataset.lmId, b.dataset.lmDir);
+      });
+    }
+  }
+
+  const specBox = document.getElementById('p2pSpecLobbyList');
+  if (specBox) {
+    if (!specList.length) {
+      specBox.innerHTML = '<div class="text-[9.5px] font-bold text-slate-500 text-center py-6">관전자 없음</div>';
+    } else {
+      specBox.innerHTML = specList.map((m) => {
+        const canCtrl = state.isRoomHost || m.id === myId;
+        const leftBtn = canCtrl
+          ? `<button type="button" data-lm-id="${esc(m.id)}" data-lm-dir="left" title="로비로 이동" class="w-full py-1 rounded-lg bg-amber-500/25 hover:bg-amber-400/50 border border-amber-400/60 text-amber-200 font-black text-[10px] text-center">◀ 로비</button>`
+          : '';
+        return `<div class="rounded-xl bg-slate-900/95 border border-fuchsia-400/50 p-1.5 space-y-1.5"><div class="text-xs font-black text-fuchsia-100 text-center leading-tight break-all">${m.isHost ? '👑 ' : '📺 '}${esc(m.name)}</div>${leftBtn}</div>`;
+      }).join('');
+      specBox.querySelectorAll('button[data-lm-id]').forEach((b) => {
+        b.onclick = () => sendLobbyMove(b.dataset.lmId, b.dataset.lmDir);
+      });
+    }
+  }
+
+  const btn = document.getElementById('btnP2pReady');
+  const sub = document.getElementById('p2pReadySub');
+  const amPlayer = Boolean(myM && (myM.slot === 'p1' || myM.slot === 'p2'));
+  if (btn) {
+    if (!amPlayer) {
+      btn.disabled = true;
+      btn.textContent = (myM && myM.slot === 'spec')
+        ? '📺 관전석 대기 중 (1P·2P 준비 시 자동 중계)'
+        : '🏠 로비 대기 중 (◀ 경기자 또는 ▶ 관전자 선택)';
+      btn.className = 'w-full py-3 rounded-2xl bg-slate-800/90 border-2 border-amber-400/40 text-amber-200 font-black text-xs';
+    } else if (!mP1 || !mP2) {
+      btn.disabled = true;
+      btn.textContent = '⏳ 1P·2P 경기자 2명이 모여야 준비 가능';
+      btn.className = 'w-full py-3 rounded-2xl bg-slate-800/90 border-2 border-slate-600 text-slate-300 font-black text-xs';
+    } else {
+      btn.disabled = false;
+      const myRdy = Boolean(myM.ready);
+      btn.textContent = myRdy ? '✅ 준비 완료 (눌러서 취소)' : '🏸 경기 준비 완료!';
+      btn.className = myRdy
+        ? 'arcade-btn w-full py-3.5 rounded-2xl bg-slate-800 border-2 border-emerald-400 text-emerald-300 font-black text-sm'
+        : 'arcade-btn w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 font-black text-base';
+    }
+  }
+  if (sub) {
+    sub.textContent = (mP1 && mP2 && mP1.ready && mP2.ready)
+      ? '양쪽 모두 준비 완료! 방이 잠기고 경기가 시작됩니다!'
+      : (state.isRoomHost
+        ? '👑 방장 권한: 모든 참가자의 ◀ ▶ 화살표를 눌러 자리를 배치할 수 있어요!'
+        : '가운데 로비에서 ◀(경기자) 또는 ▶(관전자) 화살표를 눌러 이동하세요!');
+  }
+}
+
+function requestMoveSlot(action, specIdx = 0) {
+  if (state.mode !== 'p2p' || isP2PMatchLocked()) return;
+  // Non-host client sends move request to Host!
+  if (state.p2pRole === 'guest' || state.p2pRole === 'client_p1' || state.p2pRole === 'spectator') {
+    if (state.conn && state.conn.open) {
+      safeP2PSend(state.conn, { t: 'move_slot', act: action });
+    }
+    return;
+  }
+  // Authoritative Host (host or spec_host) performs slot swap!
+  if (action === 'p1_to_spec') {
+    if (state.p2pRole === 'host') {
+      // Host moves itself from 1P -> Spectator Host!
+      const prevGuestConn = state.conn;
+      const prevGuestFast = state.fastConn;
+      state.conn = null; state.fastConn = null;
+      state.p2pRole = 'spec_host';
+      state.p2pHostReady = false;
+      state.p1Conn = null; state.p1FastConn = null;
+      state.specP1Name = '1P 대기 중...';
+      if (prevGuestConn && prevGuestConn.open) {
+        prevGuestConn._playerSlot = 2;
+        state.p2Conn = prevGuestConn;
+        state.p2FastConn = prevGuestFast;
+        state.specP2Name = state.p2pRemoteName || '2P';
+      }
+      document.getElementById('touchControls')?.classList.add('hidden');
+      document.getElementById('spectatorHudBar')?.classList.remove('hidden');
+      setSpectatorCamMode('tv');
+      broadcastSpecList();
+      updateSpecRoomPill();
+      updateP2PReadyUI();
+      showCallout('📺 방장이 관전석으로 이동했습니다! (1P 자리 비어 있음)', 'bg-fuchsia-950/95 border-fuchsia-400 text-fuchsia-200');
+    } else if (state.p2pRole === 'spec_host' && state.p1Conn && state.p1Conn.open) {
+      // Move remote 1P player -> Spectator!
+      const movedC = state.p1Conn;
+      state.p1Conn = null; state.p1FastConn = null;
+      state.p2pHostReady = false;
+      state.specP1Name = '1P 대기 중...';
+      movedC._playerSlot = 0;
+      movedC._specInfo = {
+        n: (state.p2pHostProfileCache && state.p2pHostProfileCache.n) || '관전자',
+        out: (state.p2pHostProfileCache && state.p2pHostProfileCache.out) || 'default',
+        hr: (state.p2pHostProfileCache && state.p2pHostProfileCache.hr) || 'twoblock',
+        fem: Boolean(state.p2pHostProfileCache && state.p2pHostProfileCache.fem),
+      };
+      state.p2pHostProfileCache = null;
+      if (!state.specConns.includes(movedC)) state.specConns.push(movedC);
+      safeP2PSend(movedC, { t: 'role_assign', slot: 'spec', wp: state.winPoints || 11 });
+      broadcastSpecList();
+      sendSpecInitTo(movedC);
+      updateSpecRoomPill();
+      updateP2PReadyUI();
+    }
+  } else if (action === 'p2_to_spec') {
+    const movedC = (state.p2pRole === 'spec_host') ? state.p2Conn : state.conn;
+    if (movedC && movedC.open) {
+      if (state.p2pRole === 'spec_host') { state.p2Conn = null; state.p2FastConn = null; }
+      else { state.conn = null; state.fastConn = null; }
+      state.p2pGuestReady = false;
+      state.specP2Name = '2P 대기 중...';
+      state.p2pRemoteName = '';
+      movedC._playerSlot = 0;
+      movedC._specInfo = {
+        n: (state.p2pGuestProfileCache && state.p2pGuestProfileCache.n) || '관전자',
+        out: (state.p2pGuestProfileCache && state.p2pGuestProfileCache.out) || 'default',
+        hr: (state.p2pGuestProfileCache && state.p2pGuestProfileCache.hr) || 'twoblock',
+        fem: Boolean(state.p2pGuestProfileCache && state.p2pGuestProfileCache.fem),
+      };
+      state.p2pGuestProfileCache = null;
+      if (!state.specConns.includes(movedC)) state.specConns.push(movedC);
+      safeP2PSend(movedC, { t: 'role_assign', slot: 'spec', wp: state.winPoints || 11 });
+      broadcastSpecList();
+      sendSpecInitTo(movedC);
+      updateSpecRoomPill();
+      updateP2PReadyUI();
+    }
+  } else if (action === 'to_player') {
+    const specs = Array.isArray(state.spectators) ? state.spectators : [];
+    const targetInfo = specs[specIdx];
+    if (!targetInfo) return;
+    // Case A: Host itself is in spectator seat and clicks ◀ to join 1P!
+    if (state.p2pRole === 'spec_host' && targetInfo.isHost && (!state.p1Conn || !state.p1Conn.open)) {
+      state.p2pRole = 'host';
+      state.conn = state.p2Conn; state.fastConn = state.p2FastConn;
+      state.p2Conn = null; state.p2FastConn = null;
+      state.p2pHostReady = false;
+      document.getElementById('spectatorHudBar')?.classList.add('hidden');
+      document.getElementById('touchControls')?.classList.remove('hidden');
+      if (state.conn && state.conn.open) sendP2PProfile(state.conn);
+      broadcastSpecList();
+      updateSpecRoomPill();
+      updateP2PReadyUI();
+      showCallout('🏸 방장이 1P 경기자로 복귀했습니다!', 'bg-sky-950/95 border-sky-400 text-sky-200');
+      return;
+    }
+    // Case B: Remote spectator moves into an open 1P or 2P slot!
+    const remoteIdx = (state.p2pRole === 'spec_host') ? (specIdx - 1) : specIdx;
+    const specConn = (state.specConns || []).filter((c) => c && c.open && c._specInfo)[remoteIdx];
+    if (!specConn) return;
+    const openSlot = (state.p2pRole === 'spec_host' && (!state.p1Conn || !state.p1Conn.open)) ? 1
+      : ((state.p2pRole === 'spec_host' && (!state.p2Conn || !state.p2Conn.open)) || (state.p2pRole === 'host' && (!state.conn || !state.conn.open)) ? 2 : 0);
+    if (!openSlot) return;
+    state.specConns = state.specConns.filter((c) => c !== specConn);
+    specConn._playerSlot = openSlot;
+    if (state.p2pRole === 'spec_host') {
+      if (openSlot === 1) { state.p1Conn = specConn; state.specP1Name = specConn._specInfo.n; }
+      else { state.p2Conn = specConn; state.specP2Name = specConn._specInfo.n; }
+    } else {
+      state.conn = specConn;
+      state.p2pRemoteName = specConn._specInfo.n;
+    }
+    setupConn(specConn);
+    safeP2PSend(specConn, { t: 'role_assign', slot: openSlot, wp: state.winPoints || 11 });
+    if (state.p2pRole === 'host') sendP2PProfile(specConn);
+    broadcastSpecList();
+    updateSpecRoomPill();
+    updateP2PReadyUI();
+  }
+}
+
+function launchP2PCountdown() {
+  clearP2PCountdown();
+  document.getElementById('p2pReadyModal')?.classList.add('hidden');
+  state.p1Score = 0; state.p2Score = 0;
+  state.p1Sets = 0; state.p2Sets = 0;
+  state.server = 1; state.rallyCount = 0; state.bestRally = 0;
+  state.p1Challenges = 2; state.p2Challenges = 2;
+  state.perfectCount = 0; state.smashWinners = 0; state.maxSpeedKmh = 0;
+  p1.stamina = 100; p2.stamina = 100;
+  p1.emote = null; p2.emote = null;
+  state.shuttleTrail = [];
+  resetServePosition();
+  state.phase = 'readyWait';
+  updateHud();
+  audio.playScore(true);
+  showCallout('⏱️ 3', 'bg-amber-400 border-slate-950 text-slate-950');
+  _p2pCdTimers.push(setTimeout(() => {
+    if (state.mode !== 'p2p' || state.phase !== 'readyWait') return;
+    audio.playScore(true);
+    showCallout('⏱️ 2', 'bg-amber-400 border-slate-950 text-slate-950');
+  }, 650));
+  _p2pCdTimers.push(setTimeout(() => {
+    if (state.mode !== 'p2p' || state.phase !== 'readyWait') return;
+    audio.playScore(true);
+    showCallout('⏱️ 1', 'bg-emerald-400 border-slate-950 text-slate-950');
+  }, 1300));
+  _p2pCdTimers.push(setTimeout(() => {
+    if (state.mode !== 'p2p' || state.phase !== 'readyWait') return;
+    state.phase = 'serve';
+    updateSpecRoomPill();
+    state.serveClock = 8.0;
+    state.serveWarnSec = 4;
+    state.p2pSendTimer = 0.040;
+    updateHud();
+    audio.playWin();
+    showCallout('🏸 LOVE ALL, PLAY! (0:0 경기 시작)', 'bg-amber-950/95 border-amber-400 text-amber-200');
+  }, 1950));
+}
+
+function initP2P(role, code, retryCount = 0) {
+  const statusEl = document.getElementById('p2pStatus');
+  if (typeof window.Peer !== 'function') {
+    statusEl.textContent = '네트워크 문제로 온라인 서버를 불러오지 못했습니다. 새로고침해 주세요.';
+    return;
+  }
+  cleanupP2P();
+  state.p2pRole = role;
+  const prefix = 'highclear-bwf-v2-';
+  if (role === 'host' || role === 'spec_host') {
+    const isSpecHost = (role === 'spec_host');
+    const roomCode = String(Math.floor(1000 + Math.random() * 9000));
+    state.p2pRoomCode = roomCode;
+    document.getElementById('roomCodeBox').classList.remove('hidden');
+    document.getElementById('roomCodeDisplay').textContent = roomCode;
+    statusEl.textContent = isSpecHost ? '📺 대회 중계방 생성 중...' : '방 생성 중...';
+    state.peer = new window.Peer(prefix + roomCode, P2P_PEER_OPTS);
+    state.peer.on('open', () => {
+      if (isSpecHost) {
+        statusEl.textContent = `📺 중계방 ${roomCode} 오픈! 1P·2P 선수가 코드로 입장하면 경기가 시작됩니다.`;
+        state.mode = 'p2p';
+        state.paused = false;
+        state.phase = 'readyWait';
+        state.p2pHostReady = false; state.p2pGuestReady = false;
+        state.specP1Name = '1P 대기 중...'; state.specP2Name = '2P 대기 중...';
+        document.body.classList.remove('in-menu');
+        document.getElementById('menuModal')?.classList.add('hidden');
+        document.getElementById('p2pReadyModal')?.classList.remove('hidden');
+        updateP2PReadyUI();
+        document.getElementById('touchControls')?.classList.add('hidden');
+        document.getElementById('spectatorHudBar')?.classList.remove('hidden');
+        setSpectatorCamMode('tv');
+        broadcastSpecList();
+        updateSpecRoomPill();
+        if (p1.root) p1.root.visible = true;
+        if (p2.root) p2.root.visible = true;
+        if (shuttleMesh) shuttleMesh.visible = true;
+        updateHud();
+        showCallout(`📺 대회 중계방 [${roomCode}] 오픈! 선수 2명 입장 대기 중`, 'bg-fuchsia-950/95 border-fuchsia-400 text-fuchsia-200');
+      } else {
+        statusEl.textContent = `방 ${roomCode} 생성 완료! 로비에서 경기자·관전자를 배치하세요.`;
+        state.isRoomHost = true;
+        state.myLobbyId = 'host';
+        state.mode = 'p2p';
+        state.paused = false;
+        state.phase = 'readyWait';
+        state.p2pRole = 'spec_host';
+        state.p2pHostReady = false; state.p2pGuestReady = false;
+        state.p2pRemoteName = '';
+        state.lobbyMembers = [{
+          id: 'host', name: getDisplayNickname(), slot: 'lobby', ready: false, isHost: true,
+          profile: buildLocalP2PProfilePayload(), _conn: null,
+        }];
+        document.body.classList.remove('in-menu');
+        document.getElementById('menuModal')?.classList.add('hidden');
+        document.getElementById('p2pReadyModal')?.classList.remove('hidden');
+        document.getElementById('p2pPingPill')?.classList.remove('hidden');
+        if (p1.root) p1.root.visible = true;
+        if (p2.root) p2.root.visible = true;
+        if (shuttleMesh) shuttleMesh.visible = true;
+        applyHostLobbyLayoutAndSync();
+        showCallout(`🏠 방 [${roomCode}] 생성! 로비에서 ◀(경기자) / ▶(관전자) 선택하세요`, 'bg-sky-950/95 border-sky-400 text-sky-200');
+      }
+    });
+    state.peer.on('connection', (conn) => {
+      // STRICT MATCH-STARTED ROOM LOCK: Once the match has started, NO new players or spectators can enter!
+      if (conn.label !== 'fast' && isP2PMatchLocked()) {
+        conn.on('open', () => {
+          safeP2PSend(conn, { t: 'full', msg: '이미 경기가 시작된 방입니다! 경기 중에는 입장할 수 없습니다.' });
+          setTimeout(() => { try { conn.close(); } catch (_) {} }, 250);
+        });
+        return;
+      }
+      // Accept Tournament Broadcast Spectators (up to 4) before match starts!
+      if (conn.label === 'spec') {
+        if ((state.specConns || []).length >= 4) {
+          conn.on('open', () => {
+            safeP2PSend(conn, { t: 'full', msg: '관전석(최대 4명)이 가득 찼습니다.' });
+            setTimeout(() => { try { conn.close(); } catch (_) {} }, 250);
+          });
+          return;
+        }
+        state.specConns.push(conn);
+        conn.on('data', (sMsg) => {
+          if (!sMsg || typeof sMsg !== 'object') return;
+          if (sMsg.t === 'spec_hi') {
+            conn._specInfo = {
+              n: String(sMsg.n || '관전자').trim().slice(0, 10),
+              out: String(sMsg.out || 'default'),
+              hr: String(sMsg.hr || 'twoblock'),
+              fem: Boolean(sMsg.fem),
+            };
+            broadcastSpecList();
+            sendSpecInitTo(conn);
+            showCallout(`📺 ${conn._specInfo.n}님이 스탠드에서 관전을 시작했습니다!`, 'bg-fuchsia-950/95 border-fuchsia-400 text-fuchsia-200');
+          } else if (sMsg.t === 'move_slot' && sMsg.act === 'to_player' && !isP2PMatchLocked()) {
+            const idxS = (state.specConns || []).filter((c) => c && c.open && c._specInfo).indexOf(conn);
+            if (idxS >= 0) requestMoveSlot('to_player', (state.p2pRole === 'spec_host' ? idxS + 1 : idxS));
+          } else if (sMsg.t === 'pg') {
+            safeP2PSend(conn, { t: 'po', ts: sMsg.ts });
+          }
+        });
+        conn.on('close', () => {
+          state.specConns = (state.specConns || []).filter((c) => c !== conn);
+          broadcastSpecList();
+        });
+        return;
+      }
+      // Accept secondary UDP-style unreliable 'fast' channel for EVERY lobby member (ZERO TCP Head-of-Line Blocking!)
+      if (conn.label === 'fast') {
+        const lm = (state.lobbyMembers || []).find((m) => m._conn && m._conn.peer === conn.peer);
+        if (lm) {
+          lm._fastConn = conn;
+          conn._memberId = lm.id;
+          conn._playerSlot = lm.slot === 'p1' ? 1 : (lm.slot === 'p2' ? 2 : 0);
+          setupConn(conn);
+          if (state.p2pRole === 'host' && state.conn && state.conn.peer === conn.peer) state.fastConn = conn;
+          else if (state.p2pRole === 'spec_host') {
+            if (state.p1Conn && state.p1Conn.peer === conn.peer) state.p1FastConn = conn;
+            else if (state.p2Conn && state.p2Conn.peer === conn.peer) state.p2FastConn = conn;
+          }
+          return;
+        }
+        if (state.conn && state.conn.peer === conn.peer) {
+          state.fastConn = conn;
+          setupConn(conn);
+        } else {
+          try { conn.close(); } catch (_) {}
+        }
+        return;
+      }
+      // Unified 3-Column Lobby Entry: Every joining friend starts in CENTER LOBBY ('lobby')!
+      if (state.isRoomHost) {
+        if ((state.lobbyMembers || []).length >= 6) {
+          conn.on('open', () => {
+            safeP2PSend(conn, { t: 'full', msg: '방 인원(최대 6명)이 가득 찼습니다!' });
+            setTimeout(() => { try { conn.close(); } catch (_) {} }, 250);
+          });
+          return;
+        }
+        const newId = 'm_' + Math.random().toString(36).slice(2, 7);
+        conn._memberId = newId;
+        const newMember = { id: newId, name: '입장 중...', slot: 'lobby', ready: false, isHost: false, profile: null, _conn: conn };
+        state.lobbyMembers.push(newMember);
+        setupConn(conn);
+        conn.on('close', () => {
+          state.lobbyMembers = (state.lobbyMembers || []).filter((m) => m.id !== newId);
+          if (state.phase === 'readyWait') applyHostLobbyLayoutAndSync();
+        });
+        const onMemOpen = () => {
+          applyHostLobbyLayoutAndSync();
+        };
+        conn.on('open', onMemOpen);
+        if (conn.open) onMemOpen();
+        return;
+      }
+    });
+    state.peer.on('disconnected', () => {
+      if (state.peer && !state.peer.destroyed) {
+        statusEl.textContent = '시그널링 서버 재연결 중...';
+        try { state.peer.reconnect(); } catch (_) {}
+      }
+    });
+    state.peer.on('error', (err) => {
+      if (err && err.type === 'unavailable-id' && retryCount < 5) {
+        statusEl.textContent = '방 코드가 겹쳐 새 번호를 발급 중입니다...';
+        setTimeout(() => initP2P('host', '', retryCount + 1), 220);
+      } else {
+        statusEl.textContent = '연결 오류. 다시 방 만들기를 눌러주세요.';
+      }
+    });
+  } else {
+    if (!/^\d{4}$/.test(code)) { statusEl.textContent = '4자리 숫자 코드를 입력해주세요.'; return; }
+    state.p2pRoomCode = code;
+    statusEl.textContent = `${code}번 방에 연결 중... (모바일/와이파이 자동 최적화)`;
+    state.peer = new window.Peer(P2P_PEER_OPTS);
+    _p2pConnectTimeout = setTimeout(() => {
+      if (state.mode === 'p2p' && (!state.conn || !state.conn.open)) {
+        statusEl.textContent = '응답이 없습니다. 방 번호를 확인하거나 새 방을 만들어 주세요.';
+      }
+    }, 10000);
+    state.peer.on('open', () => {
+      if (role === 'spectator') {
+        const conn = state.peer.connect(prefix + code, { label: 'spec', reliable: true });
+        state.conn = conn; setupConn(conn);
+        conn.on('open', () => {
+          if (_p2pConnectTimeout) { clearTimeout(_p2pConnectTimeout); _p2pConnectTimeout = null; }
+          safeP2PSend(conn, {
+            t: 'spec_hi',
+            n: getDisplayNickname(),
+            out: getActiveP2POutfitId(),
+            hr: userProfile.equippedHair || (userProfile.isFemale ? 'ponytail' : 'twoblock'),
+            fem: Boolean(userProfile.isFemale),
+          });
+          statusEl.textContent = '📺 관전 중계 연결 완료!';
+        });
+        return;
+      }
+      const conn = state.peer.connect(prefix + code, { label: 'rel', reliable: true });
+      state.conn = conn; setupConn(conn);
+      conn.on('open', () => {
+        if (_p2pConnectTimeout) { clearTimeout(_p2pConnectTimeout); _p2pConnectTimeout = null; }
+        sendP2PProfile(conn);
+        statusEl.textContent = '방 입장 확인 중...';
+        // Open parallel UDP-style unreliable channel for high-frequency st/in updates (ZERO TCP retransmit stalls!)
+        try {
+          const fConn = state.peer.connect(prefix + code, { label: 'fast', reliable: false });
+          state.fastConn = fConn; setupConn(fConn);
+        } catch (_) {}
+      });
+    });
+    state.peer.on('disconnected', () => {
+      if (state.peer && !state.peer.destroyed) {
+        try { state.peer.reconnect(); } catch (_) {}
+      }
+    });
+    state.peer.on('error', (err) => {
+      if (_p2pConnectTimeout) { clearTimeout(_p2pConnectTimeout); _p2pConnectTimeout = null; }
+      statusEl.textContent = (err && err.type === 'peer-unavailable')
+        ? `${code}번 방을 찾을 수 없습니다. 친구가 방을 열어뒀는지 확인해 주세요.`
+        : '연결에 실패했습니다. 잠시 후 다시 시도해 주세요.';
+    });
+  }
+}
+
+function sendP2PProfile(conn) {
+  safeP2PSend(conn, {
+    t: 'hi',
+    n: getDisplayNickname(),
+    r: getRankTier(userProfile.wins),
+    fem: Boolean(userProfile.isFemale),
+    ch: userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun'),
+    rk: getActiveP2PRacketId(),
+    out: getActiveP2POutfitId(),
+    sh: userProfile.equippedShoe || 'default',
+    ac: userProfile.equippedAcc || 'no_band',
+    sl: userProfile.equippedSleeve || 'none',
+    lg: userProfile.equippedLegSleeve || 'none',
+    wr: userProfile.equippedWrist || 'none',
+    hr: userProfile.equippedHair || (userProfile.isFemale ? 'ponytail' : 'twoblock'),
+    hd: userProfile.handedness || 'right',
+    wp: userProfile.winPoints || state.winPoints || 11,
+    fx: userProfile.fxSkin || 'default', tl: userProfile.equippedTitle || 'rookie',
+  });
+}
+
+function setupConn(conn) {
+  conn.on('close', () => {
+    if (state.conn !== conn) return;
+    if (state.mode === 'p2p' && state.phase !== 'menu') {
+      updatePingUI(null);
+      showCallout('📡 상대 연결이 끊어졌습니다 · 재연결 대기 중', 'bg-rose-950/95 border-rose-400 text-rose-200');
+      if (state.p2pRole === 'guest' && state.p2pRoomCode && state.peer && !state.peer.destroyed) {
+        setTimeout(() => {
+          if (state.mode === 'p2p' && state.phase !== 'menu' && (!state.conn || !state.conn.open)) {
+            try {
+              const reConn = state.peer.connect('highclear-bwf-v2-' + state.p2pRoomCode, { reliable: true });
+              state.conn = reConn; setupConn(reConn);
+              reConn.on('open', () => {
+                sendP2PProfile(reConn);
+                showCallout('📡 재연결 완료!', 'bg-emerald-950/95 border-emerald-400 text-emerald-200');
+              });
+            } catch (_) {}
+          }
+        }, 1500);
+      }
+    }
+  });
+  conn.on('data', (msg) => {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.t === 'full') {
+      if (_p2pConnectTimeout) { clearTimeout(_p2pConnectTimeout); _p2pConnectTimeout = null; }
+      cleanupP2P();
+      state.phase = 'menu';
+      document.getElementById('menuModal')?.classList.remove('hidden');
+      showLobbyScreen('p2p');
+      const st = document.getElementById('p2pStatus');
+      if (st) st.textContent = msg.msg || '이미 2명이 경기 중인 방입니다. 새 방을 만들어 주세요!';
+      return;
+    }
+    if (msg.t === 'lobby_move' && state.isRoomHost && !isP2PMatchLocked()) {
+      if (conn._memberId && msg.id === conn._memberId) {
+        hostMoveMember(conn._memberId, msg.dir);
+      }
+      return;
+    }
+    if (msg.t === 'lobby_sync' && !state.isRoomHost) {
+      if (msg.code) state.p2pRoomCode = msg.code;
+      state.lobbyMembers = Array.isArray(msg.members) ? msg.members : [];
+      state.p2pHostReady = Boolean(msg.p1Ready);
+      state.p2pGuestReady = Boolean(msg.p2Ready);
+      if (Array.isArray(msg.specs)) syncSpectatorCrowd(msg.specs);
+      if (state.phase === 'menu' || state.phase === 'readyWait') {
+        state.mode = 'p2p';
+        state.paused = false;
+        state.phase = 'readyWait';
+        document.body.classList.remove('in-menu');
+        document.getElementById('menuModal')?.classList.add('hidden');
+        document.getElementById('p2pReadyModal')?.classList.remove('hidden');
+        document.getElementById('p2pPingPill')?.classList.remove('hidden');
+        if (p1.root) p1.root.visible = true;
+        if (p2.root) p2.root.visible = true;
+        if (shuttleMesh) shuttleMesh.visible = true;
+      }
+      updateP2PReadyUI();
+      updateHud();
+      return;
+    }
+    if (msg.t === 'hi' && state.isRoomHost && conn._memberId) {
+      const mObj = (state.lobbyMembers || []).find((m) => m.id === conn._memberId);
+      if (mObj) {
+        mObj.name = String(msg.n || '친구').trim().slice(0, 10);
+        mObj.profile = { ...msg };
+        if (mObj.slot === 'p1') state.p2pHostProfileCache = { ...msg };
+        if (mObj.slot === 'p2') state.p2pGuestProfileCache = { ...msg };
+        applyHostLobbyLayoutAndSync();
+      }
+      return;
+    }
+    if (msg.t === 'move_slot' && (state.p2pRole === 'host' || state.p2pRole === 'spec_host') && !isP2PMatchLocked()) {
+      if (msg.act === 'p1_to_spec' || msg.act === 'p2_to_spec') {
+        requestMoveSlot(msg.act, 0);
+      } else if (msg.act === 'to_player') {
+        const idxS = (state.specConns || []).filter((c) => c && c.open && c._specInfo).indexOf(conn);
+        if (idxS >= 0) requestMoveSlot('to_player', (state.p2pRole === 'spec_host' ? idxS + 1 : idxS));
+      }
+      return;
+    }
+    if (msg.t === 'role_assign') {
+      if (msg.myId) state.myLobbyId = msg.myId;
+      if (msg.slot === 'spec' || msg.slot === 'lobby') {
+        state.p2pRole = 'spectator';
+        document.getElementById('touchControls')?.classList.add('hidden');
+        document.getElementById('spectatorHudBar')?.classList.remove('hidden');
+        setSpectatorCamMode('tv');
+        updateP2PReadyUI();
+        updateHud();
+        return;
+      }
+      if (msg.slot === 1) {
+        state.p2pRole = 'client_p1';
+      } else {
+        state.p2pRole = 'guest';
+      }
+      document.getElementById('spectatorHudBar')?.classList.add('hidden');
+      document.getElementById('touchControls')?.classList.remove('hidden');
+      if (msg.wp === 7 || msg.wp === 11 || msg.wp === 21) state.winPoints = msg.wp;
+      const stEl = document.getElementById('p2pStatus');
+      if (stEl) stEl.textContent = `${msg.slot}P 선수로 입장했습니다!`;
+      if (state.phase === 'menu') startMatch('p2p');
+      updateHud();
+      if (state.phase === 'readyWait') updateP2PReadyUI();
+      return;
+    }
+    if (msg.t === 'hi' && (state.p2pRole === 'host' || state.p2pRole === 'spec_host') && state.specConns && state.specConns.includes(conn)) {
+      conn._specInfo = {
+        n: String(msg.n || '관전자').trim().slice(0, 10),
+        out: String(msg.out || 'default'),
+        hr: String(msg.hr || 'twoblock'),
+        fem: Boolean(msg.fem),
+      };
+      broadcastSpecList();
+      sendSpecInitTo(conn);
+      return;
+    }
+    if (msg.t === 'hi' && state.p2pRole === 'spec_host') {
+      const slot = conn._playerSlot === 1 ? 1 : 2;
+      const targetP = slot === 1 ? p1 : p2;
+      const nm = String(msg.n || (slot === 1 ? '1P' : '2P')).trim().slice(0, 10);
+      if (slot === 1) { state.p2pHostProfileCache = { ...msg }; state.specP1Name = nm; state.specP1Title = String(msg.tl || 'rookie'); }
+      else { state.p2pGuestProfileCache = { ...msg }; state.specP2Name = nm; state.specP2Title = String(msg.tl || 'rookie'); }
+      if (typeof msg.fem === 'boolean' && targetP.isFemale !== msg.fem) swapPlayerCharacter(targetP, msg.fem);
+      if (msg.rk && RACKETS[msg.rk]) applyRacketToPlayer(targetP, msg.rk);
+      applyGearSetToPlayer(targetP, {
+        charId: msg.ch || (targetP.isFemale ? 'seoyeon' : 'minjun'),
+        outfit: msg.out || 'default',
+        shoe: msg.sh || 'default',
+        acc: msg.ac || 'no_band',
+        sleeve: msg.sl || 'none',
+        legsleeve: msg.lg || 'none',
+        wrist: msg.wr || 'none',
+        hair: msg.hr || (targetP.isFemale ? 'ponytail' : 'twoblock'),
+        backName: nm,
+      });
+      if (msg.hd === 'left' || msg.hd === 'right') applyHandednessToPlayer(targetP, msg.hd);
+      // Forward profile to the opposite player & all spectators!
+      const otherConn = slot === 1 ? state.p2Conn : state.p1Conn;
+      if (otherConn && otherConn.open) safeP2PSend(otherConn, msg);
+      sendSpecInitTo(null);
+      updateSpecRoomPill();
+      updateHud();
+      return;
+    }
+    if (msg.t === 'hi') {
+      _p2pRxStSeq = 0; _p2pRxInSeq = 0;
+      state.p2pRemoteName = String(msg.n || '').trim().slice(0, 10);
+      state.p2pRemoteTier = String(msg.r || '').trim().slice(0, 12);
+      state.p2pRemoteOutfit = String(msg.out || 'default');
+      if (msg.fx) state.p2pPeerFxSkin = String(msg.fx);
+          state.p2pRemoteTitle = String(msg.tl || 'rookie');
+      const remoteP = state.p2pRole === 'guest' ? p1 : p2;
+      const myP = state.p2pRole === 'guest' ? p2 : p1;
+      // If Guest hasn't entered the court yet (waiting for Host confirmation), start match now!
+      if ((state.p2pRole === 'guest' || state.p2pRole === 'client_p1') && state.phase === 'menu') {
+        if (msg.wp === 7 || msg.wp === 11 || msg.wp === 21) state.winPoints = msg.wp;
+        const st = document.getElementById('p2pStatus');
+        if (st) st.textContent = '연결 성공!';
+        startMatch('p2p');
+      }
+      if (typeof msg.fem === 'boolean' && remoteP.isFemale !== msg.fem) swapPlayerCharacter(remoteP, msg.fem);
+      if (msg.rk && RACKETS[msg.rk]) applyRacketToPlayer(remoteP, msg.rk);
+      applyGearSetToPlayer(remoteP, {
+        charId: msg.ch || (remoteP.isFemale ? 'seoyeon' : 'minjun'),
+        outfit: msg.out || 'default',
+        shoe: msg.sh || 'default',
+        acc: msg.ac || 'no_band',
+        sleeve: msg.sl || 'none',
+        legsleeve: msg.lg || 'none',
+        wrist: msg.wr || 'none',
+        hair: msg.hr || (remoteP.isFemale ? 'ponytail' : 'twoblock'),
+        backName: state.p2pRemoteName || 'PLAYER',
+      });
+      if (msg.hd === 'left' || msg.hd === 'right') applyHandednessToPlayer(remoteP, msg.hd);
+      // Apply local player's full 7-slot gear + P2P free-pick racket & outfit!
+      if (myP.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(myP, Boolean(userProfile.isFemale));
+      applyRacketToPlayer(myP, getActiveP2PRacketId());
+      applyGearSetToPlayer(myP, getLocalGearSet(getActiveP2POutfitId()));
+      applyHandednessToPlayer(myP, userProfile.handedness || 'right');
+      if (state.p2pRole === 'guest' && (msg.wp === 7 || msg.wp === 11 || msg.wp === 21)) {
+        state.winPoints = msg.wp;
+      }
+      if (state.p2pRole === 'host') {
+        state.p2pGuestProfileCache = { ...msg };
+        sendSpecInitTo(null);
+        broadcastSpecList();
+      }
+      updateHud();
+      if (state.phase === 'readyWait') updateP2PReadyUI();
+      return;
+    }
+    if (msg.t === 'specs' && Array.isArray(msg.list)) {
+      syncSpectatorCrowd(msg.list);
+      return;
+    }
+    if (msg.t === 'spec_init' && state.p2pRole === 'spectator') {
+      _p2pRxStSeq = 0;
+      const applySpecPlayer = (targetP, pData, fallbackName) => {
+        if (!pData) return;
+        const nm = String(pData.n || fallbackName).trim().slice(0, 10);
+        if (targetP.id === 1) { state.specP1Name = nm; state.specP1Title = String(pData.tl || 'rookie'); state.p2pP1FxSkin = String(pData.fx || 'default'); }
+        else { state.specP2Name = nm; state.specP2Title = String(pData.tl || 'rookie'); state.p2pP2FxSkin = String(pData.fx || 'default'); }
+        if (typeof pData.fem === 'boolean' && targetP.isFemale !== pData.fem) swapPlayerCharacter(targetP, pData.fem);
+        if (pData.rk && RACKETS[pData.rk]) applyRacketToPlayer(targetP, pData.rk);
+        applyGearSetToPlayer(targetP, {
+          charId: pData.ch || (targetP.isFemale ? 'seoyeon' : 'minjun'),
+          outfit: pData.out || 'default',
+          shoe: pData.sh || 'default',
+          acc: pData.ac || 'no_band',
+          sleeve: pData.sl || 'none',
+          legsleeve: pData.lg || 'none',
+          wrist: pData.wr || 'none',
+          hair: pData.hr || (targetP.isFemale ? 'ponytail' : 'twoblock'),
+          backName: nm,
+        });
+        if (pData.hd === 'left' || pData.hd === 'right') applyHandednessToPlayer(targetP, pData.hd);
+      };
+      if (msg.wp === 7 || msg.wp === 11 || msg.wp === 21) state.winPoints = msg.wp;
+      if (Array.isArray(msg.sc)) {
+        state.p1Score = msg.sc[0] || 0; state.p2Score = msg.sc[1] || 0;
+        state.p1Sets = msg.sc[2] || 0; state.p2Sets = msg.sc[3] || 0;
+      }
+      if (typeof msg.sv === 'number') state.server = msg.sv;
+      if (typeof msg.rc === 'number') state.rallyCount = msg.rc;
+      if (typeof msg.br === 'number') state.bestRally = msg.br;
+      applySpecPlayer(p1, msg.p1, '1P (방장)');
+      if (msg.p2) applySpecPlayer(p2, msg.p2, '2P (도전자)');
+      else { state.specP2Name = '2P 대기 중...'; state.specP2Title = 'rookie'; }
+      if (Array.isArray(msg.specs)) syncSpectatorCrowd(msg.specs);
+      // Enter TV Broadcast View immediately!
+      state.mode = 'p2p';
+      state.paused = false;
+      state.phase = (msg.ph && msg.ph !== 'menu') ? msg.ph : 'readyWait';
+      document.body.classList.remove('in-menu');
+      document.getElementById('menuModal')?.classList.add('hidden');
+      if (state.phase === 'readyWait') {
+        document.getElementById('p2pReadyModal')?.classList.remove('hidden');
+        updateP2PReadyUI();
+      } else {
+        document.getElementById('p2pReadyModal')?.classList.add('hidden');
+      }
+      document.getElementById('touchControls')?.classList.add('hidden');
+      document.getElementById('spectatorHudBar')?.classList.remove('hidden');
+      document.getElementById('p2pPingPill')?.classList.remove('hidden');
+      setSpectatorCamMode(state.specCamMode || 'tv');
+      if (p1.root) p1.root.visible = true;
+      if (p2.root) p2.root.visible = true;
+      if (shuttleMesh) shuttleMesh.visible = true;
+      updateHud();
+      showCallout('📺 대회 중계(관전) 모드로 입장했습니다!', 'bg-fuchsia-950/95 border-fuchsia-400 text-fuchsia-200');
+      return;
+    }
+    if (msg.t === 'rdy') {
+      if (msg.fx) state.p2pPeerFxSkin = msg.fx;
+      if (state.isRoomHost && conn._memberId) {
+        const mR = (state.lobbyMembers || []).find((m) => m.id === conn._memberId);
+        if (mR && (mR.slot === 'p1' || mR.slot === 'p2')) {
+          mR.ready = Boolean(msg.v);
+          applyHostLobbyLayoutAndSync();
+          const mp1 = state.lobbyMembers.find((m) => m.slot === 'p1');
+          const mp2 = state.lobbyMembers.find((m) => m.slot === 'p2');
+          if (state.phase === 'readyWait' && mp1 && mp2 && mp1.ready && mp2.ready) {
+            getAllHostMemberConns().forEach((c) => safeP2PSend(c, { t: 'go' }));
+            launchP2PCountdown();
+            updateSpecRoomPill();
+          }
+        }
+        return;
+      }
+      if (state.p2pRole === 'spec_host') {
+        const slot = conn._playerSlot === 1 ? 1 : 2;
+        if (slot === 1) state.p2pHostReady = Boolean(msg.v);
+        else state.p2pGuestReady = Boolean(msg.v);
+        const otherConn = slot === 1 ? state.p2Conn : state.p1Conn;
+        if (otherConn && otherConn.open) safeP2PSend(otherConn, msg);
+        if (state.phase === 'readyWait' && state.p2pHostReady && state.p2pGuestReady && state.p1Conn?.open && state.p2Conn?.open) {
+          sendToP2PPlayers({ t: 'go' });
+          launchP2PCountdown();
+          updateSpecRoomPill();
+        }
+        return;
+      }
+      if (state.p2pRole === 'host' || state.p2pRole === 'client_p1') state.p2pGuestReady = Boolean(msg.v);
+      else state.p2pHostReady = Boolean(msg.v);
+      updateP2PReadyUI();
+      if (state.p2pRole === 'host' && state.phase === 'readyWait' && state.p2pHostReady && state.p2pGuestReady) {
+        sendToP2PPlayers({ t: 'go' });
+        launchP2PCountdown();
+      }
+      return;
+    }
+    if (msg.t === 'go' && (state.p2pRole === 'guest' || state.p2pRole === 'client_p1' || state.p2pRole === 'spectator')) {
+      state.p2pHostReady = true; state.p2pGuestReady = true;
+      launchP2PCountdown();
+      return;
+    }
+    if (msg.t === 'over' && (state.p2pRole === 'guest' || state.p2pRole === 'client_p1' || state.p2pRole === 'spectator')) {
+      state.p1Sets = msg.s1 || 0; state.p2Sets = msg.s2 || 0;
+      if (typeof msg.br === 'number') state.bestRally = msg.br;
+      state.phase = 'matchOver';
+      audio.playWin(); audio.playCrowdCheer(1.3); spawnConfetti(60);
+      showResultModal(msg.w === 2 ? 2 : 1);
+      return;
+    }
+    if (msg.t === 'rematch') {
+      startMatch('p2p');
+      return;
+    }
+    if (msg.t === 'pg') {
+      safeP2PSend(conn, { t: 'po', ts: msg.ts });
+      return;
+    }
+    if (msg.t === 'po' && typeof msg.ts === 'number') {
+      state.p2pPingMs = Math.max(1, Math.round(performance.now() - msg.ts));
+      updatePingUI(state.p2pPingMs);
+      return;
+    }
+    if (msg.t === 'em' && msg.e) {
+      spawnEmoteBubble(msg.id === 2 ? 2 : 1, String(msg.e).slice(0, 4));
+      if (state.p2pRole === 'host') broadcastSpecs(msg);
+      return;
+    }
+    if ((state.p2pRole === 'host' || state.p2pRole === 'spec_host') && msg.t === 'ghit') {
+      const hId = (state.p2pRole === 'spec_host' && conn._playerSlot === 1) ? 1 : 2;
+      const hPl = hId === 1 ? p1 : p2;
+      const oPl = hId === 1 ? p2 : p1;
+      const validSrv = Boolean(msg.isSrv) && state.phase === 'serve' && state.server === hId;
+      const validRly = !msg.isSrv && state.phase === 'rally' && shuttle.lastHitter !== hId;
+      if (validSrv || validRly) {
+        shuttle.x = Number(msg.sx) || 0; shuttle.y = Math.max(0.15, Number(msg.sy) || 1.2); shuttle.z = Number(msg.sz) || -1.5;
+        shuttle.vx = Number(msg.vx) || 0; shuttle.vy = Number(msg.vy) || 4; shuttle.vz = Number(msg.vz) || 8;
+        shuttle.inPlay = true; shuttle.lastHitter = hId; shuttle.hitLockTimer = 0.06;
+        shuttle.shotStyle = msg.st || 'clear'; shuttle.hitGrade = msg.gr || 'good';
+        shuttle.isSmash = Boolean(msg.sm); shuttle.isDrivenClear = Boolean(msg.dc); shuttle.isNetPush = Boolean(msg.np); shuttle.isCounterDrive = Boolean(msg.cd);
+        state.phase = 'rally';
+        state.rallyCount = validSrv ? 1 : (state.rallyCount + 1);
+        if (state.rallyCount > state.bestRally) state.bestRally = state.rallyCount;
+        state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
+        hPl.swingMotion = msg.m || 'fhOverhead'; hPl.swingDuration = msg.d || 0.33; hPl.swingTimer = hPl.swingDuration;
+        hPl.swingArc = []; hPl.swingArcColor = msg.gr === 'perfect' ? '#facc15' : (msg.col || '#38bdf8');
+        hPl.hitTargetPos = { x: shuttle.x, y: shuttle.y, z: shuttle.z };
+        oPl.splitStepTimer = 0.22;
+        // Advance shuttle slightly by half-RTT so Host sees Guest's return smoothly on time!
+        const halfRttH = Math.min(0.04, (state.p2pPingMs || 26) * 0.0005);
+        if (halfRttH > 0.004) {
+          shuttle.x += shuttle.vx * halfRttH;
+          shuttle.y = Math.max(0.12, shuttle.y + shuttle.vy * halfRttH - 0.5 * GRAVITY * halfRttH * halfRttH);
+          shuttle.z += shuttle.vz * halfRttH;
+        }
+        audio.playShuttleHit(validSrv ? 'serve' : shuttle.shotStyle, shuttle.hitGrade);
+        spawnHitFX(shuttle.x, shuttle.y, shuttle.z, msg.col || '#facc15', shuttle.hitGrade, Boolean(msg.pw));
+        if (msg.kmh && msg.kmh > 0) {
+          const radEl = document.getElementById('speedRadarPill');
+          if (radEl) {
+            document.getElementById('speedRadarVal').textContent = `${msg.kmh} km/h`;
+            document.getElementById('speedRadarSub').textContent = shuttle.shotStyle === 'jumpSmash' ? 'JUMP SMASH' : (shuttle.shotStyle === 'smash' ? 'SMASH SPEED' : 'DRIVE SPEED');
+            radEl.style.opacity = '1'; radEl.style.transform = 'scale(1.04)';
+            state.speedRadarTimer = 1.65;
+          }
+        }
+        if (msg.lbl) showCallout(msg.lbl, 'bg-rose-950/95 border-rose-400 text-rose-200');
+        const _htMir = {
+          t: 'ht', id: hId, isSrv: validSrv ? 1 : 0, m: hPl.swingMotion, d: hPl.swingDuration,
+          st: shuttle.shotStyle, gr: shuttle.hitGrade, sm: shuttle.isSmash ? 1 : 0, col: msg.col || '#facc15', pw: msg.pw ? 1 : 0,
+          sx: shuttle.x, sy: shuttle.y, sz: shuttle.z, vx: shuttle.vx, vy: shuttle.vy, vz: shuttle.vz,
+          lbl: msg.lbl || '', kmh: msg.kmh || 0,
+        };
+        broadcastSpecs(_htMir);
+        if (state.p2pRole === 'spec_host') {
+          const oppC = hId === 1 ? state.p2Conn : state.p1Conn;
+          if (oppC && oppC.open) safeP2PSend(oppC, _htMir);
+        }
+        state.p2pSendTimer = 0.040;
+        updateHud();
+      }
+      return;
+    }
+    if ((state.p2pRole === 'host' || state.p2pRole === 'spec_host') && msg.t === 'in') {
+      const inSlot = (state.p2pRole === 'spec_host' && conn._playerSlot === 1) ? 1 : 2;
+      const inPl = inSlot === 1 ? p1 : p2;
+      if (typeof msg.sq === 'number' && !msg.s && !msg.j && !msg.b) {
+        const prevSq = inSlot === 1 ? (state._p2pRxInSeq1 || 0) : _p2pRxInSeq;
+        if (msg.sq < prevSq) return;
+        if (inSlot === 1) state._p2pRxInSeq1 = msg.sq; else _p2pRxInSeq = msg.sq;
+      }
+      inPl.joyInput.x = msg.x || 0; inPl.joyInput.y = msg.y || 0;
+      if (state.phase === 'rally' && typeof msg.px === 'number' && typeof msg.pz === 'number') {
+        const cpx = Math.max(-PLAYER_MAX_X, Math.min(PLAYER_MAX_X, msg.px));
+        const cpz = inSlot === 1
+          ? Math.max(PLAYER_MIN_Z, Math.min(PLAYER_MAX_Z, msg.pz))
+          : Math.max(-PLAYER_MAX_Z, Math.min(-PLAYER_MIN_Z, msg.pz));
+        const dHostP = Math.hypot(inPl.x - cpx, inPl.z - cpz);
+        if (dHostP > 0.08 && dHostP < 2.5) {
+          inPl.x += (cpx - inPl.x) * 0.45;
+          inPl.z += (cpz - inPl.z) * 0.45;
+        }
+      }
+      if (typeof msg.ge === 'number') inPl._p2pServeGaugeErr = Math.max(0, Math.min(1, msg.ge));
+      if (msg.b || msg.j) triggerJump(inPl); if (msg.s) attemptHit(inPl, msg.s, typeof msg.ax === 'number' ? msg.ax : null);
+    } else if ((state.p2pRole === 'guest' || state.p2pRole === 'client_p1' || state.p2pRole === 'spectator') && msg.t === 'ht') {
+      const hp = msg.id === 2 ? p2 : p1;
+      hp.swingMotion = msg.m || 'fhOverhead';
+      hp.swingDuration = msg.d || 0.34;
+      hp.swingTimer = hp.swingDuration;
+      hp.swingArc = [];
+      hp.swingArcColor = msg.gr === 'perfect' ? '#facc15' : (msg.col || '#38bdf8');
+      hp.hitTargetPos = { x: msg.sx, y: msg.sy, z: msg.sz };
+      shuttle.shotStyle = msg.st || 'clear';
+      shuttle.hitGrade = msg.gr || 'good';
+      if ((state.p2pRole === 'spectator' || (state.p2pRole === 'guest' && msg.id === 1) || (state.p2pRole === 'client_p1' && msg.id === 2)) && typeof msg.vx === 'number') {
+        state._guestLocalHitHold = 0;
+        shuttle.x = msg.sx; shuttle.y = msg.sy; shuttle.z = msg.sz;
+        shuttle.vx = msg.vx; shuttle.vy = msg.vy; shuttle.vz = msg.vz;
+        shuttle.lastHitter = 1; shuttle.hitLockTimer = 0.06; shuttle.inPlay = true;
+        shuttle.isSmash = Boolean(msg.sm);
+        state.phase = 'rally';
+        state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
+      }
+      audio.playShuttleHit(shuttle.shotStyle, shuttle.hitGrade);
+      spawnHitFX(msg.sx, msg.sy, msg.sz, msg.col || '#facc15', shuttle.hitGrade, Boolean(msg.pw));
+      if (msg.id === 2) {
+        spawnTimingPopup(msg.sx, msg.sy, msg.sz, shuttle.hitGrade);
+        if (shuttle.hitGrade === 'perfect') state.perfectCount++;
+        if (typeof trackDailyMission === 'function') {
+          if (shuttle.shotStyle === 'smash' || shuttle.shotStyle === 'jumpSmash') trackDailyMission('smash', 1);
+          if (shuttle.hitGrade === 'perfect') trackDailyMission('perfect', 1);
+        }
+      }
+      if (msg.kmh && msg.kmh > 0) {
+        if (msg.kmh > state.maxSpeedKmh) state.maxSpeedKmh = msg.kmh;
+        const radEl = document.getElementById('speedRadarPill');
+        if (radEl) {
+          document.getElementById('speedRadarVal').textContent = `${msg.kmh} km/h`;
+          document.getElementById('speedRadarSub').textContent = shuttle.shotStyle === 'jumpSmash' ? 'JUMP SMASH' : (shuttle.shotStyle === 'smash' ? 'SMASH SPEED' : 'DRIVE SPEED');
+          radEl.style.opacity = '1'; radEl.style.transform = 'scale(1.04)';
+          state.speedRadarTimer = 1.65;
+        }
+      }
+      if (msg.pw && shuttle.hitGrade === 'perfect') {
+        state.shakeTimer = 0.16; state.shakePower = 0.16; state.camZoom = 0.85;
+        audio.playCrowdCheer(0.85);
+      }
+      if (msg.lbl) showCallout(msg.lbl, 'bg-sky-950/95 border-sky-400 text-sky-200');
+      return;
+    } else if ((state.p2pRole === 'guest' || state.p2pRole === 'client_p1' || state.p2pRole === 'spectator') && msg.t === 'pt') {
+      audio.playCrowdCheer(0.95); triggerSpectatorCheer();
+      audio.playScore(msg.w === 2);
+      if (msg.sm) {
+        spawnCourtScorch(msg.x || 0, msg.z || 0, true);
+        if (msg.w === 2) state.smashWinners++;
+      }
+      const _guestMythicFx = (msg.fx === 'neon' || msg.fx === 'gold')
+        ? msg.fx
+        : (msg.w === 2 && (userProfile.fxSkin === 'neon' || userProfile.fxSkin === 'gold') ? userProfile.fxSkin : '');
+      if (_guestMythicFx) {
+        spawnStoryScorePillar(msg.x || shuttle.x, msg.z || shuttle.z, _guestMythicFx);
+      }
+      p1.emote = msg.w === 1 ? 'win' : 'lose'; p1.emotePhase = 0;
+      p2.emote = msg.w === 2 ? 'win' : 'lose'; p2.emotePhase = 0;
+      showCallout(String(msg.r || 'POINT!'), msg.w === 2 ? 'bg-sky-950/95 border-sky-400 text-sky-200' : 'bg-rose-950/95 border-rose-400 text-rose-200');
+      return;
+    } else if ((state.p2pRole === 'guest' || state.p2pRole === 'client_p1' || state.p2pRole === 'spectator') && msg.t === 'st') {
+      if (typeof msg.sq === 'number') {
+        if (msg.sq < _p2pRxStSeq) return; // Drop stale out-of-order UDP snapshot
+        _p2pRxStSeq = msg.sq;
+      }
+      state._guestSnap = msg;
+      // Snap immediately on phase change (serve reset) to avoid flying across court
+      const phaseChanged = state.phase !== msg.ph;
+      if (phaseChanged) {
+        p1.x = msg.p1[0]; p1.y = msg.p1[1]; p1.z = msg.p1[2];
+        p2.x = msg.p2[0]; p2.y = msg.p2[1]; p2.z = msg.p2[2];
+        shuttle.x = msg.sh[0]; shuttle.y = msg.sh[1]; shuttle.z = msg.sh[2];
+        p2.vy = 0;
+        if (msg.ph === 'serve') { p1.emote = null; p2.emote = null; state.shuttleTrail = []; }
+      }
+      const isC1Role = state.p2pRole === 'client_p1';
+      const isG2Role = state.p2pRole === 'guest';
+      p1.stamina = msg.p1[5]; p2.stamina = msg.p2[5];
+      if (!isC1Role || msg.ph !== 'rally') { p1.vx = msg.p1[3]; p1.vz = msg.p1[4]; p1.onGround = msg.p1[1] <= 0.02; }
+      if (!isG2Role || msg.ph !== 'rally') { p2.vx = msg.p2[3]; p2.vz = msg.p2[4]; p2.onGround = msg.p2[1] <= 0.02; }
+      const myHitId = isC1Role ? 1 : 2;
+      const holdLocalHit = (state._guestLocalHitHold || 0) > 0 && msg.ph === 'rally' && msg.sh[6] !== myHitId;
+      if (!holdLocalHit) {
+        if (msg.sh[6] === myHitId) state._guestLocalHitHold = 0;
+        const hitterChanged = (shuttle.lastHitter !== msg.sh[6]);
+        const halfRttSt = Math.min(0.05, (state.p2pPingMs || 28) * 0.0005);
+        const targetShX = msg.sh[0] + (msg.sh[3] || 0) * halfRttSt;
+        const targetShY = Math.max(0.06, msg.sh[1] + (msg.sh[4] || 0) * halfRttSt);
+        const targetShZ = msg.sh[2] + (msg.sh[5] || 0) * halfRttSt;
+        const shDrift = Math.hypot(shuttle.x - targetShX, shuttle.y - targetShY, shuttle.z - targetShZ);
+        if (phaseChanged || msg.ph !== 'rally' || hitterChanged || shDrift > 1.25) {
+          shuttle.x = targetShX; shuttle.y = targetShY; shuttle.z = targetShZ;
+          shuttle.vx = msg.sh[3]; shuttle.vy = msg.sh[4]; shuttle.vz = msg.sh[5];
+        } else if (shDrift > 0.45) {
+          // Gentle single-shot 18% nudge on fresh packet arrival only (ZERO 60fps backward yanking!)
+          shuttle.x += (targetShX - shuttle.x) * 0.18;
+          shuttle.y += (targetShY - shuttle.y) * 0.18;
+          shuttle.z += (targetShZ - shuttle.z) * 0.18;
+        }
+        shuttle.lastHitter = msg.sh[6]; if (msg.sh[7]) shuttle.shotStyle = msg.sh[7];
+        shuttle.isSmash = Boolean(msg.sm);
+      }
+      if (typeof msg.clk === 'number') state.serveClock = msg.clk;
+      const hudDirty = phaseChanged
+        || state.server !== msg.sv
+        || state.p1Score !== msg.sc[0] || state.p2Score !== msg.sc[1]
+        || state.p1Sets !== msg.sc[2] || state.p2Sets !== msg.sc[3]
+        || (typeof msg.rc === 'number' && state.rallyCount !== msg.rc)
+        || (typeof msg.br === 'number' && state.bestRally !== msg.br);
+      state.p1Score = msg.sc[0]; state.p2Score = msg.sc[1]; state.p1Sets = msg.sc[2]; state.p2Sets = msg.sc[3];
+      if (typeof msg.rc === 'number') state.rallyCount = msg.rc;
+      if (typeof msg.br === 'number') state.bestRally = msg.br;
+      shuttle.inPlay = (msg.ph === 'rally');
+      if (!(state.phase === 'readyWait' && msg.ph === 'readyWait')) state.phase = msg.ph;
+      state.server = msg.sv;
+      if (hudDirty) updateHud();
+    }
+  });
+}
+
+function getGuestInputVec() {
+  let ix = p2.joyInput.x, iy = p2.joyInput.y;
+  if (Math.abs(ix) < 0.05 && Math.abs(iy) < 0.05) {
+    ix = (p2.keyInput.right ? 1 : 0) - (p2.keyInput.left ? 1 : 0);
+    iy = (p2.keyInput.down ? 1 : 0) - (p2.keyInput.up ? 1 : 0);
+  }
+  const len = Math.hypot(ix, iy);
+  if (len > 1) { ix /= len; iy /= len; }
+  return { ix, iy };
+}
+
+let _p2pLastInAt = 0, _p2pLastInX = 9, _p2pLastInY = 9, _p2pFlushTimer = null, _p2pTxSeq = 0, _p2pRxStSeq = 0, _p2pRxInSeq = 0;
+function sendP2PAction(extra = {}) {
+  if (state.mode !== 'p2p' || (state.p2pRole !== 'guest' && state.p2pRole !== 'client_p1')) return;
+  const isC1 = state.p2pRole === 'client_p1';
+  const locPl = isC1 ? p1 : p2;
+  let ix = locPl.joyInput.x, iy = locPl.joyInput.y;
+  if (Math.abs(ix) < 0.05 && Math.abs(iy) < 0.05) {
+    ix = (locPl.keyInput.right ? 1 : 0) - (locPl.keyInput.left ? 1 : 0);
+    iy = (locPl.keyInput.down ? 1 : 0) - (locPl.keyInput.up ? 1 : 0);
+  }
+  const lenI = Math.hypot(ix, iy);
+  if (lenI > 1) { ix /= lenI; iy /= lenI; }
+  const flip = isC1 ? 1 : -1;
+  const nx = Math.round((ix * flip) * 100) / 100;
+  const ny = Math.round((iy * flip) * 100) / 100;
+  const isAction = Boolean(extra.s || extra.j || extra.b);
+  const isStop = (nx === 0 && ny === 0);
+  const nowMs = performance.now();
+  // 0ms Local Client-Side Prediction for Guest Jump (exact match with triggerJump 6.85) & Swing!
+  if (extra.j && state.phase === 'rally' && p2.onGround && p2.stamina >= 8) {
+    p2.vy = 6.85 * (p2.stamina < 25 ? 0.88 : 1.0);
+    p2.onGround = false; p2.jumpStretch = 1.0;
+  }
+  if (extra.s && state.phase === 'rally' && p2.swingTimer <= 0.04) {
+    p2.swingMotion = extra.s === 'drop' ? 'fhDrop' : (extra.s === 'smash' ? 'fhSmash' : 'fhOverhead');
+    p2.swingDuration = 0.24; p2.swingTimer = 0.24;
+  }
+  // Prevent 120Hz touchmove bufferbloat while GUARANTEEING zero dropped-UDP stuck keys via 100ms movement heartbeat!
+  if (!isAction) {
+    const dirUnchanged = (Math.abs(nx - _p2pLastInX) < 0.02 && Math.abs(ny - _p2pLastInY) < 0.02);
+    if (dirUnchanged && (isStop || (nowMs - _p2pLastInAt) < 100)) return;
+    const waitMs = 16 - (nowMs - _p2pLastInAt);
+    if (!isStop && waitMs > 0) {
+      if (!_p2pFlushTimer) {
+        _p2pFlushTimer = setTimeout(() => { _p2pFlushTimer = null; sendP2PAction(); }, waitMs + 1);
+      }
+      return;
+    }
+  }
+  if (_p2pFlushTimer) { clearTimeout(_p2pFlushTimer); _p2pFlushTimer = null; }
+  _p2pLastInAt = nowMs; _p2pLastInX = nx; _p2pLastInY = ny;
+  const r2p = (n) => Math.round((n || 0) * 100) / 100;
+  const inCh = (!isAction && !isStop && state.fastConn && state.fastConn.open) ? state.fastConn : state.conn;
+  safeP2PSend(inCh, { t: 'in', sq: ++_p2pTxSeq, x: nx, y: ny, px: r2p(locPl.x), pz: r2p(locPl.z), ...extra });
+}
+
+function getLocalControlledPlayer() {
+  return (state.mode === 'p2p' && state.p2pRole === 'guest') ? p2 : p1;
+}
+
+function bindJoystick() {
+  const pad = document.getElementById('joyPad');
+  const zone = document.getElementById('joyZone');
+  const knob = document.getElementById('joyKnob');
+  let activeTouchId = null;
+  let mouseDown = false;
+  let originX = 0, originY = 0;
+  let joyMaxR = 36;
+
+  const placeFloatingOrigin = (clientX, clientY) => {
+    if (typeof userProfile !== 'undefined' && userProfile.fixedJoy === true) {
+      const zRect = zone.getBoundingClientRect();
+      originX = zRect.left + zRect.width / 2;
+      originY = zRect.top + zRect.height / 2;
+      joyMaxR = Math.max(28, zRect.width * 0.30);
+      zone.style.opacity = '0.92';
+      return;
+    }
+    const padRect = pad.getBoundingClientRect();
+    const zw = zone.offsetWidth || 120;
+    const zh = zone.offsetHeight || 120;
+    joyMaxR = Math.max(28, zw * 0.30);
+    const halfW = zw / 2;
+    const halfH = zh / 2;
+    const localX = Math.max(halfW + 6, Math.min(padRect.width - halfW - 6, clientX - padRect.left));
+    const localY = Math.max(halfH + 6, Math.min(padRect.height - halfH - 6, clientY - padRect.top));
+    zone.style.left = `${localX - halfW}px`;
+    zone.style.top = `${localY - halfH}px`;
+    zone.style.bottom = 'auto';
+    zone.style.opacity = '0.88';
+    originX = padRect.left + localX;
+    originY = padRect.top + localY;
+  };
+
+  const updateJoy = (cx0, cy0) => {
+    const maxR = joyMaxR;
+    let dx = cx0 - originX, dy = cy0 - originY;
+    const d = Math.hypot(dx, dy);
+    if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+    knob.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    const p = getLocalControlledPlayer();
+    const normD = d > 2 ? Math.min(1, (Math.min(d, maxR) / maxR) * 1.35) : 0;
+    const ang = Math.atan2(dy, dx);
+    p.joyInput.x = normD ? Math.cos(ang) * normD : 0;
+    p.joyInput.y = normD ? Math.sin(ang) * normD : 0;
+    sendP2PAction();
+  };
+
+  const resetJoy = () => {
+    activeTouchId = null; mouseDown = false;
+    knob.style.transform = 'translate3d(0px, 0px, 0)';
+    zone.style.left = ''; zone.style.top = ''; zone.style.bottom = '';
+    zone.style.opacity = '';
+    const p = getLocalControlledPlayer();
+    p.joyInput.x = 0; p.joyInput.y = 0;
+    sendP2PAction();
+  };
+
+  // Native multi-touch tracking on the wide left #joyPad (touch ANYWHERE on bottom-left!)
+  pad.addEventListener('touchstart', (e) => {
+    e.preventDefault(); audio.ensure();
+    if (activeTouchId === null && e.changedTouches.length > 0) {
+      const t = e.changedTouches[0];
+      activeTouchId = t.identifier;
+      placeFloatingOrigin(t.clientX, t.clientY);
+      updateJoy(t.clientX, t.clientY);
+    }
+  }, { passive: false });
+  window.addEventListener('touchmove', (e) => {
+    if (activeTouchId === null) return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === activeTouchId) { updateJoy(t.clientX, t.clientY); break; }
+    }
+  }, { passive: true });
+  const endTouch = (e) => {
+    if (activeTouchId === null) return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === activeTouchId) { resetJoy(); break; }
+    }
+  };
+  window.addEventListener('touchend', endTouch, { passive: true });
+  window.addEventListener('touchcancel', endTouch, { passive: true });
+
+  // Desktop mouse fallback
+  pad.addEventListener('mousedown', (e) => {
+    e.preventDefault(); audio.ensure();
+    mouseDown = true;
+    placeFloatingOrigin(e.clientX, e.clientY);
+    updateJoy(e.clientX, e.clientY);
+  });
+  window.addEventListener('mousemove', (e) => { if (mouseDown) updateJoy(e.clientX, e.clientY); });
+  window.addEventListener('mouseup', () => { if (mouseDown) resetJoy(); });
+}
+
+function bindTouchControls() {
+  document.querySelectorAll('#touchControls button[data-act]').forEach((btn) => {
+    const act = btn.dataset.act;
+    const spans = btn.querySelectorAll('span');
+    const origTexts = Array.from(spans, (s) => s.textContent);
+    btn._activeTouchId = null;
+    const restoreBtnText = () => {
+      for (let i = 0; i < spans.length; i++) {
+        if (spans[i].textContent !== origTexts[i]) spans[i].textContent = origTexts[i];
+      }
+    };
+    const setBtnText = (a, b, c) => {
+      if (spans[0]) spans[0].textContent = a;
+      if (spans[1]) spans[1].textContent = b;
+      if (spans[2]) spans[2].textContent = c;
+    };
+
+    const fire = (e, explicitTid = null) => {
+      if (e && e.cancelable) e.preventDefault();
+      if (e) e.stopPropagation();
+      audio.ensure();
+      const tid = explicitTid !== null
+        ? explicitTid
+        : (e && e.changedTouches && e.changedTouches.length ? e.changedTouches[0].identifier : 'mouse');
+      btn._activeTouchId = tid;
+      btn.classList.add('pressed');
+      const p = getLocalControlledPlayer();
+      if (act === 'jump') {
+        triggerHaptic(10);
+        if (state.mode === 'p2p' && (state.p2pRole === 'guest' || state.p2pRole === 'client_p1')) { triggerJump(p); sendP2PAction({ j: 1 }); } else { triggerJump(p); }
+      } else if (act === 'serve') {
+        const isP2pGuestNow = state.mode === 'p2p' && state.p2pRole === 'guest';
+        if (isP2pGuestNow) {
+          const { ix, iy } = getGuestInputVec();
+          triggerHaptic(14);
+          const srvAct = iy < -0.25 ? 'clear' : 'drop';
+          attemptHit(p2, srvAct, -ix);
+          return;
+        }
+        // One-tap instant serve works immediately even without dragging joystick (joystick still aims left/right/long!)
+        triggerHaptic(14);
+        if (state.tutorialActive && state.tutorialStep === 0) advanceTutorial(1);
+        attemptHit(p, 'serve', null);
+      } else if (act === 'smash') {
+        triggerHaptic(16);
+        attemptHit(p, 'smash', null);
+      } else if (act === 'clear' || act === 'drop') {
+        if (btn._holdTimer) { clearTimeout(btn._holdTimer); btn._holdTimer = null; }
+        btn._holdArmed = false;
+        // 0ms Zero-Lag Fire/Buffer: if shuttle is ALREADY in reach OR close on your court side (<2.8m), act immediately on touchstart!
+        if (state.phase === 'rally' && canPlayerHitShuttle(p)) {
+          const rNow = evaluateShuttleReach(p);
+          if (rNow.hittable || rNow.dist3D < 2.8) {
+            btn._holdActive = false;
+            triggerHaptic(10);
+            attemptHit(p, act, null);
+            return;
+          }
+        }
+        // Otherwise: Quick-Tap (<140ms = normal Clear/Drop) vs Hold (>=140ms = Armed Driven Clear / Feint!)
+        const isClearBtn = (act === 'clear');
+        const specialAct = isClearBtn ? 'drivenClear' : 'feint';
+        const armedCls = isClearBtn ? 'armed-driven' : 'armed-feint';
+        btn._holdActive = true;
+        btn._holdTimer = setTimeout(() => {
+          btn._holdTimer = null;
+          if (!btn._holdActive) return;
+          btn._holdArmed = true;
+          btn.classList.add(armedCls);
+          if (isClearBtn) setBtnText('💨', '드리븐!', '발동 준비');
+          else setBtnText('🎭', '페인트!', '발동 준비');
+          triggerHaptic([12, 16, 12]);
+          audio.playChargeReady(!isClearBtn);
+          const curP = getLocalControlledPlayer();
+          const hitNow = attemptHit(curP, specialAct, null);
+          if (!hitNow) {
+            curP.swingBufferAct = specialAct;
+            curP.swingBufferTimer = 0.75;
+          }
+        }, 140);
+      }
+    };
+    const onUp = (e, explicitTid = null) => {
+      // Per-finger touch ID guard: lifting an unrelated finger (e.g. joystick or another button) NEVER cancels this button!
+      if (btn._activeTouchId !== null && btn._activeTouchId !== 'mouse') {
+        if (explicitTid !== null) {
+          if (explicitTid !== btn._activeTouchId) return;
+        } else if (e && e.changedTouches) {
+          let matched = false;
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            if (e.changedTouches[i].identifier === btn._activeTouchId) { matched = true; break; }
+          }
+          if (!matched) return;
+        }
+      }
+      btn._activeTouchId = null;
+      btn.classList.remove('pressed', 'armed-feint', 'armed-driven');
+      restoreBtnText();
+      if (act === 'clear' || act === 'drop') {
+        if (btn._holdTimer) { clearTimeout(btn._holdTimer); btn._holdTimer = null; }
+        const wasQuickTap = btn._holdActive && !btn._holdArmed;
+        btn._holdActive = false;
+        btn._holdArmed = false;
+        if (wasQuickTap) {
+          triggerHaptic(10);
+          attemptHit(getLocalControlledPlayer(), act, null);
+        }
+      }
+    };
+    btn.addEventListener('touchstart', (e) => {
+      btn._lastTouchAt = performance.now();
+      const tList = (e.targetTouches && e.targetTouches.length) ? e.targetTouches : e.changedTouches;
+      const tid = (tList && tList.length) ? tList[tList.length - 1].identifier : null;
+      btn._slideFired = false;
+      fire(e, tid);
+    }, { passive: false });
+    if (act === 'jump') {
+      // One-Thumb Jump Smash: sliding thumb directly from Jump down onto Smash/Clear/Drop fires it instantly!
+      btn.addEventListener('touchmove', (e) => {
+        if (btn._activeTouchId === null || btn._slideFired || !e.changedTouches) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier !== btn._activeTouchId) continue;
+          const elUnder = document.elementFromPoint(t.clientX, t.clientY);
+          const shotBtn = elUnder && elUnder.closest && elUnder.closest('#rightActionPad button[data-act]');
+          if (shotBtn && shotBtn !== btn && shotBtn.dataset.act !== 'jump' && shotBtn._firePad) {
+            btn._slideFired = true;
+            shotBtn._lastTouchAt = performance.now();
+            shotBtn._firePad(null, t.identifier);
+          }
+          break;
+        }
+      }, { passive: true });
+    }
+    btn.addEventListener('touchend', (e) => onUp(e, null), { passive: true });
+    btn.addEventListener('touchcancel', (e) => onUp(e, null), { passive: true });
+    btn.addEventListener('mousedown', (e) => { if (performance.now() - (btn._lastTouchAt || 0) < 480) return; fire(e, 'mouse'); });
+    btn.addEventListener('mouseup', (e) => onUp(e, 'mouse'));
+    btn.addEventListener('mouseleave', (e) => { if (btn._activeTouchId === 'mouse') onUp(e, 'mouse'); });
+    btn._firePad = fire;
+    btn._onUpPad = onUp;
+  });
+  // Magnetic Dead-Zone Recovery (per-finger touch.identifier paired so simultaneous presses are NEVER eaten!)
+  const rightPad = document.getElementById('rightActionPad');
+  if (rightPad) {
+    const _magActive = new Map();
+    rightPad.addEventListener('touchstart', (e) => {
+      if (e.target && e.target.closest('button[data-act]')) return;
+      if (!e.changedTouches || !e.changedTouches.length) return;
+      const btns = rightPad.querySelectorAll('button[data-act]');
+      for (let ti = 0; ti < e.changedTouches.length; ti++) {
+        const t = e.changedTouches[ti];
+        let bestBtn = null, bestDist = 34; // 34px generous magnetic forgiveness margin
+        for (let bi = 0; bi < btns.length; bi++) {
+          const b = btns[bi];
+          if (b.offsetParent === null) continue;
+          const r = b.getBoundingClientRect();
+          const cx = r.left + r.width * 0.5, cy = r.top + r.height * 0.5;
+          const edgeDist = Math.max(0, Math.hypot(t.clientX - cx, t.clientY - cy) - Math.max(r.width, r.height) * 0.5);
+          if (edgeDist < bestDist) { bestDist = edgeDist; bestBtn = b; }
+        }
+        if (bestBtn && bestBtn._firePad) {
+          bestBtn._lastTouchAt = performance.now();
+          _magActive.set(t.identifier, bestBtn);
+          bestBtn._firePad(e, t.identifier);
+        }
+      }
+    }, { passive: false });
+    const releaseMag = (e) => {
+      if (!e.changedTouches) return;
+      const padBtns = rightPad.querySelectorAll('button[data-act]');
+      for (let ti = 0; ti < e.changedTouches.length; ti++) {
+        const tid = e.changedTouches[ti].identifier;
+        const b = _magActive.get(tid);
+        if (b) {
+          _magActive.delete(tid);
+          if (b._onUpPad) b._onUpPad(e, tid);
+        }
+        // Also release any slide-activated button holding this exact touch ID
+        for (let bi = 0; bi < padBtns.length; bi++) {
+          const pb = padBtns[bi];
+          if (pb._activeTouchId === tid && pb._onUpPad) pb._onUpPad(e, tid);
+        }
+      }
+    };
+    rightPad.addEventListener('touchend', releaseMag, { passive: true });
+    rightPad.addEventListener('touchcancel', releaseMag, { passive: true });
+  }
+}
+
+window.addEventListener('keydown', (e) => {
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  const code = e.code;
+  if (code === 'Space' || code.startsWith('Arrow')) e.preventDefault();
+  if (e.repeat) return; audio.ensure();
+
+  if (state.mode === 'p2p' && (state.p2pRole === 'spectator' || state.p2pRole === 'spec_host')) {
+    if (code === 'Digit1') setSpectatorCamMode('tv');
+    else if (code === 'Digit2') setSpectatorCamMode('wide');
+    else if (code === 'Digit3') setSpectatorCamMode('stand');
+    else if (code === 'KeyC') setSpectatorCamMode(state.specCamMode === 'tv' ? 'wide' : (state.specCamMode === 'wide' ? 'stand' : 'tv'));
+    return;
+  }
+  const p = getLocalControlledPlayer();
+  const isP2pGuest = state.mode === 'p2p' && (state.p2pRole === 'guest' || state.p2pRole === 'client_p1');
+  let moved = false;
+
+  // Physical key codes (works 100% even when Korean IME is active!)
+  if (code === 'KeyA' || (state.mode !== 'local' && code === 'ArrowLeft'))  { p.keyInput.left = true; moved = true; }
+  if (code === 'KeyD' || (state.mode !== 'local' && code === 'ArrowRight')) { p.keyInput.right = true; moved = true; }
+  if (code === 'KeyW' || (state.mode !== 'local' && code === 'ArrowUp'))    { p.keyInput.up = true; moved = true; }
+  if (code === 'KeyS' || (state.mode !== 'local' && code === 'ArrowDown'))  { p.keyInput.down = true; moved = true; }
+  if (moved && isP2pGuest) sendP2PAction();
+
+  if (code === 'Space') { triggerJump(p); if (isP2pGuest) sendP2PAction({ j: 1 }); }
+  if (code === 'KeyF')  attemptHit(p, 'smash');
+  if (code === 'KeyG')  attemptHit(p, 'clear');
+  if (code === 'KeyH')  attemptHit(p, 'drop');
+  if (code === 'KeyE')  attemptHit(p, 'feint');
+  if (code === 'KeyR')  attemptHit(p, 'drivenClear');
+
+  if (state.mode === 'local') {
+    if (code === 'ArrowLeft')  p2.keyInput.left = true;
+    if (code === 'ArrowRight') p2.keyInput.right = true;
+    if (code === 'ArrowUp')    p2.keyInput.up = true;
+    if (code === 'ArrowDown')  p2.keyInput.down = true;
+    if (code === 'KeyJ') attemptHit(p2, 'smash');
+    if (code === 'KeyU') attemptHit(p2, 'clear');
+    if (code === 'KeyK') triggerJump(p2);
+    if (code === 'KeyL') attemptHit(p2, 'drop');
+    if (code === 'KeyO') attemptHit(p2, 'feint');
+    if (code === 'KeyI') attemptHit(p2, 'drivenClear');
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  const code = e.code;
+  const p = getLocalControlledPlayer();
+  const isP2pGuest = state.mode === 'p2p' && (state.p2pRole === 'guest' || state.p2pRole === 'client_p1');
+  let moved = false;
+
+  if (code === 'KeyA' || (state.mode !== 'local' && code === 'ArrowLeft'))  { p.keyInput.left = false; moved = true; }
+  if (code === 'KeyD' || (state.mode !== 'local' && code === 'ArrowRight')) { p.keyInput.right = false; moved = true; }
+  if (code === 'KeyW' || (state.mode !== 'local' && code === 'ArrowUp'))    { p.keyInput.up = false; moved = true; }
+  if (code === 'KeyS' || (state.mode !== 'local' && code === 'ArrowDown'))  { p.keyInput.down = false; moved = true; }
+  if (moved && isP2pGuest) sendP2PAction();
+
+  if (state.mode === 'local') {
+    if (code === 'ArrowLeft')  p2.keyInput.left = false;
+    if (code === 'ArrowRight') p2.keyInput.right = false;
+    if (code === 'ArrowUp')    p2.keyInput.up = false;
+    if (code === 'ArrowDown')  p2.keyInput.down = false;
+  }
+});
+
+const _clearAllStuckInputs = () => {
+  if (typeof resetArmedShotButtons === 'function') resetArmedShotButtons();
+  [p1, p2].forEach((pl) => {
+    pl.keyInput.left = pl.keyInput.right = pl.keyInput.up = pl.keyInput.down = false;
+    pl.joyInput.x = 0; pl.joyInput.y = 0;
+  });
+  document.querySelectorAll('#touchControls button[data-act]').forEach((b) => {
+    b._activeTouchId = null;
+    b._holdActive = false;
+    b._holdArmed = false;
+    if (b._holdTimer) { clearTimeout(b._holdTimer); b._holdTimer = null; }
+    b.classList.remove('pressed', 'armed-feint', 'armed-driven');
+  });
+  if (state.mode === 'p2p' && state.p2pRole === 'guest') sendP2PAction();
+};
+window.addEventListener('blur', _clearAllStuckInputs);
+document.addEventListener('visibilitychange', () => { if (document.hidden) _clearAllStuckInputs(); });
+
+function updateHud() {
+  document.getElementById('p1ScoreHud').textContent = state.p1Score;
+  document.getElementById('p2ScoreHud').textContent = state.p2Score;
+  document.getElementById('p1SetsHud').textContent = state.p1Sets;
+  document.getElementById('p2SetsHud').textContent = state.p2Sets;
+  document.getElementById('bestRallyHud').textContent = state.bestRally;
+  const comboEl = document.getElementById('rallyComboPill');
+  if (comboEl) {
+    if (state.phase === 'rally' && state.rallyCount >= 3) {
+      comboEl.classList.remove('hidden');
+      comboEl.textContent = state.rallyCount >= 10 ? `⚡ ${state.rallyCount} RALLY · 명승부!!` : (state.rallyCount >= 6 ? `🔥 ${state.rallyCount} RALLY!` : `🔥 ${state.rallyCount} RALLY`);
+    } else {
+      comboEl.classList.add('hidden');
+    }
+  }
+  const storyLabel = (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) ? `${STORY_STAGES[state.storyStageIdx].short} · ` : '';
+  document.getElementById('matchMetaHud').textContent = `${storyLabel}${state.p1Sets + state.p2Sets + 1}세트 · ${state.winPoints}점제`;
+  const tb = document.getElementById('tensionBadge');
+  if (tb) {
+    const tgt = state.winPoints;
+    const isDeuce = state.p1Score >= tgt - 1 && state.p2Score >= tgt - 1 && state.p1Score === state.p2Score;
+    const p1SP = state.p1Score >= tgt - 1 && state.p1Score > state.p2Score;
+    const p2SP = state.p2Score >= tgt - 1 && state.p2Score > state.p1Score;
+    const isMP = (p1SP && state.p1Sets >= 1) || (p2SP && state.p2Sets >= 1);
+    if (isMP) { tb.textContent = '🔥 MATCH POINT'; tb.classList.remove('hidden'); }
+    else if (p1SP || p2SP) { tb.textContent = '⚡ SET POINT'; tb.classList.remove('hidden'); }
+    else if (isDeuce) { tb.textContent = '⚔ DEUCE!'; tb.classList.remove('hidden'); }
+    else { tb.classList.add('hidden'); }
+  }
+  document.getElementById('p1ServeDot').classList.toggle('hidden', state.server !== 1);
+  document.getElementById('p2ServeDot').classList.toggle('hidden', state.server !== 2);
+  const inActiveMatch = (state.mode !== 'practice' && (state.phase === 'serve' || state.phase === 'rally' || state.phase === 'pointPause'));
+  const emDock = document.getElementById('emoteDock');
+  const emBtnHud = document.getElementById('btnEmoteToggle');
+  const emBarHud = document.getElementById('emoteBar');
+  if (emDock) emDock.classList.toggle('hidden', !inActiveMatch);
+  if (!inActiveMatch && emBarHud) emBarHud.classList.add('hidden');
+  if (emBtnHud) {
+    const isPt = (state.phase === 'pointPause');
+    emBtnHud.classList.toggle('border-amber-400', isPt);
+    emBtnHud.classList.toggle('ring-2', isPt);
+    emBtnHud.classList.toggle('ring-amber-400/50', isPt);
+  }
+  const myServeNow = state.phase === 'serve' && state.server === getLocalControlledPlayer().id;
+  const srvBtn = document.getElementById('btnServeOnly');
+  const rlyWrap = document.getElementById('rallyButtonsWrap');
+  if (srvBtn && rlyWrap) {
+    srvBtn.classList.toggle('hidden', !myServeNow);
+    rlyWrap.classList.toggle('hidden', myServeNow);
+  }
+  const jumpBtn = document.getElementById('btnJumpTouch');
+  if (jumpBtn) jumpBtn.style.opacity = state.phase === 'serve' ? '0.45' : '1';
+  const p1Side = document.getElementById('p1BoardSide');
+  const p2Side = document.getElementById('p2BoardSide');
+  if (p1Side && p2Side) {
+    p1Side.style.boxShadow = state.server === 1 ? '0 0 12px rgba(250, 204, 21, 0.45)' : 'none';
+    p1Side.style.borderColor = state.server === 1 ? '#facc15' : 'rgba(56, 189, 248, 0.5)';
+    p2Side.style.boxShadow = state.server === 2 ? '0 0 12px rgba(250, 204, 21, 0.45)' : 'none';
+    p2Side.style.borderColor = state.server === 2 ? '#facc15' : 'rgba(244, 63, 94, 0.5)';
+  }
+  document.getElementById('p1StaminaBar').style.width = `${Math.round(p1.stamina)}%`;
+  document.getElementById('p2StaminaBar').style.width = `${Math.round(p2.stamina)}%`;
+  if (typeof syncTitleNamecards === 'function') syncTitleNamecards();
+  const diffKr = { easy: '쉬움', normal: '보통', hard: '어려움' }[state.aiDiff];
+  const isP2pGuest = state.mode === 'p2p' && (state.p2pRole === 'guest' || state.p2pRole === 'client_p1');
+  const myName = getDisplayNickname();
+  const oppLabel = state.p2pRemoteName
+    ? (state.p2pRemoteTier ? `[${state.p2pRemoteTier}] ${state.p2pRemoteName}` : state.p2pRemoteName)
+    : (isP2pGuest ? '친구 (1P)' : '친구 (2P)');
+  const isP2pSpec = state.mode === 'p2p' && (state.p2pRole === 'spectator' || state.p2pRole === 'spec_host');
+  document.getElementById('p1NameHud').textContent = isP2pSpec ? (state.specP1Name || '1P (방장)') : (isP2pGuest ? oppLabel : myName);
+  document.getElementById('mainScoreboard')?.classList.toggle('hidden', state.mode === 'practice' || state.isCreatingChar || (state.phase === 'menu' && (state.lobbyView === 'shop' || state.lobbyView === 'equip')));
+  const aiNameLabel = state.storyRivalName ? state.storyRivalName : `AI (${diffKr})`;
+  document.getElementById('p2NameHud').textContent = state.mode === 'practice' ? '🤖 피딩 머신' : (state.mode === 'ai' ? aiNameLabel : (state.mode === 'p2p' ? (isP2pSpec ? (state.specP2Name || '2P 대기 중') : (isP2pGuest ? myName : oppLabel)) : '2P'));
+}
+
+const PROFILE_KEY = 'highclear_profile_v1';
+const userProfile = {
+  nickname: '',
+  isFemale: false, racketId: 'starter', handedness: 'right',
+  aiDiff: 'normal', winPoints: 11, muted: false, camMode: 'hero',
+  gfxQuality: 'high', tutorialDone: false,
+  wins: 0, losses: 0, winStreak: 0, bestStreak: 0,
+  recordSpeedKmh: 0, totalPerfects: 0, trophies: 0,
+  coins: 0, storyCleared: 0, storyStars: {}, fxSkin: 'default', ownedFx: ['default'],
+  ownedOutfits: ['default'], equippedOutfit: 'default',
+  ownedShoes: ['default'], equippedShoe: 'default',
+  ownedRackets: ['starter'],
+  ownedAccs: ['no_band'], equippedAcc: 'no_band',
+  ownedSleeves: ['none'], equippedSleeve: 'none',
+  ownedLegSleeves: ['none'], equippedLegSleeve: 'none',
+  ownedWrists: ['none'], equippedWrist: 'none',
+  ownedHairs: ['twoblock', 'ponytail'], equippedHair: 'twoblock',
+  boardBannerText: '',
+  dailyMissions: null,
+  weeklyMissions: null,
+  hapticEnabled: true,
+  smartAssist: true,
+  charLocked: false,
+  demotionShield: false,
+  onboardingDone: false,
+};
+
+const STORY_CHAPTERS = [
+  { id: 1, title: 'CHAPTER 1 · 생활체육 정복', sub: '클래식 그린 코트 (1~4단계)', theme: 'green', badgeCls: 'text-emerald-300 border-emerald-500/40 bg-emerald-950/50' },
+  { id: 2, title: 'CHAPTER 2 · 엘리트 & 국제 투어', sub: '국제대회 블루 코트 (5~8단계)', theme: 'blue',  badgeCls: 'text-sky-300 border-sky-500/40 bg-sky-950/50' },
+  { id: 3, title: 'CHAPTER 3 · 월드 레전드', sub: '챔피언십 골드·크림슨 아레나 (9~12단계)', theme: 'gold',  badgeCls: 'text-amber-300 border-amber-500/40 bg-amber-950/50' },
+];
+
+
+
+function makeShopItemSVG(tab, item) {
+  if (tab === 'fx') {
+    const uid = item.id;
+    return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+      <defs><radialGradient id="fxg_${uid}" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="${item.c2}"/><stop offset="100%" stop-color="${item.c1}" stop-opacity="0.1"/></radialGradient></defs>
+      <circle cx="40" cy="36" r="28" fill="url(#fxg_${uid})"/>
+      <polygon points="40,8 46,28 66,30 50,42 56,62 40,50 24,62 30,42 14,30 34,28" fill="${item.c1}" stroke="#0f172a" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="40" cy="36" r="7" fill="${item.c2}"/>
+    </svg>`;
+  }
+  if (tab === 'outfit') {
+    if (item.longPants) {
+      // Dedicated Casual Streetwear Full-Set SVG (Top/Hoodie + Full-Length Denim/Jogger/Track Pants!)
+      const isHood = item.wear === 'hoodie';
+      const isTrk  = item.wear === 'track';
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        ${isHood ? `<path d="M30 8 Q40 2 50 8 L48 16 L32 16 Z" fill="${item.c1}" stroke="#0f172a" stroke-width="1.8"/>` : ''}
+        <path d="M26 12 L12 22 L15 39 L23 38 L24 26 L24 41 L56 41 L56 26 L57 38 L65 39 L68 22 L54 12 Q40 18 26 12 Z" fill="${item.c1}" stroke="#0f172a" stroke-width="2" stroke-linejoin="round"/>
+        ${isTrk ? `<line x1="40" y1="14" x2="40" y2="41" stroke="#f8fafc" stroke-width="2"/>` : ''}
+        <path d="M26 42 L54 42 L56 68 L44 68 L40 52 L36 68 L24 68 Z" fill="${item.c2}" stroke="#0f172a" stroke-width="2" stroke-linejoin="round"/>
+        ${isTrk ? `<line x1="27" y1="43" x2="25" y2="67" stroke="#f8fafc" stroke-width="2"/><line x1="53" y1="43" x2="55" y2="67" stroke="#f8fafc" stroke-width="2"/>` : ''}
+        ${item.pantsStyle === 'denim' ? `<line x1="28" y1="45" x2="26" y2="66" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="2,2"/><line x1="52" y1="45" x2="54" y2="66" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="2,2"/>` : ''}
+      </svg>`;
+    }
+    const uid = item.id;
+    if (item.wear === 'cas_court') {
+      // Yonex AX-25042U White Oversized Tee with Green Badminton Court Back Print!
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        <path d="M24 11 L8 23 L17 34 L23 29 L23 63 L57 63 L57 29 L63 34 L72 23 L56 11 Q40 20 24 11 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+        <polygon points="32,24 48,24 52,52 28,52" fill="${item.c2}" stroke="#064e3b" stroke-width="1.2"/>
+        <line x1="29" y1="34" x2="51" y2="34" stroke="${item.c3}" stroke-width="3"/>
+        <line x1="40" y1="24" x2="40" y2="52" stroke="#ffffff" stroke-width="1"/>
+      </svg>`;
+    }
+    if (item.wear === 'cas_mascot') {
+      // Technist 25SS Sky-Blue Casual Tee with Cute Back Mascot Illustration!
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        <path d="M24 11 L8 23 L17 34 L23 29 L23 63 L57 63 L57 29 L63 34 L72 23 L56 11 Q40 20 24 11 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+        <circle cx="40" cy="34" r="9" fill="#ffffff" stroke="#1e293b" stroke-width="1.8"/>
+        <circle cx="34" cy="26" r="3" fill="#ffffff" stroke="#1e293b" stroke-width="1.4"/>
+        <circle cx="46" cy="26" r="3" fill="#ffffff" stroke="#1e293b" stroke-width="1.4"/>
+        <circle cx="37" cy="33" r="1.3" fill="#0f172a"/><circle cx="43" cy="33" r="1.3" fill="#0f172a"/>
+        <path d="M35 45 L45 45 L43 52 L37 52 Z" fill="${item.c3}" stroke="#1e293b" stroke-width="1.2"/>
+      </svg>`;
+    }
+    if (item.wear === 'grad_red') {
+      // Ryder ST-10 Black -> Crimson -> White Diagonal Streak Gradient!
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        <defs><linearGradient id="g_${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#111827"/><stop offset="55%" stop-color="#dc2626"/><stop offset="100%" stop-color="#f8fafc"/></linearGradient></defs>
+        <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 L48 16 Q40 21 32 16 Z" fill="url(#g_${uid})" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+        <line x1="25" y1="52" x2="55" y2="34" stroke="#ffffff" stroke-width="3.5" opacity="0.75"/>
+      </svg>`;
+    }
+    if (item.wear === 'grad_pink') {
+      // Victor White -> Hot Pink -> Deep Black Gradient with Pink Shoulder Stripes!
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        <defs><linearGradient id="g_${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f8fafc"/><stop offset="55%" stop-color="#f472b6"/><stop offset="100%" stop-color="#18181b"/></linearGradient></defs>
+        <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 L48 16 Q40 21 32 16 Z" fill="url(#g_${uid})" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M16 17 L28 13 M18 21 L30 17 M64 17 L52 13 M62 21 L50 17" stroke="#ec4899" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>`;
+    }
+    if (item.wear === 'sidemesh') {
+      // Yonex KR-26YX National Team Jersey (Clean Solid + Side Contrast Mesh Panel!)
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 L48 16 Q40 21 32 16 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M24 27 L30 30 L30 61 L24 61 Z" fill="${item.c2}"/>
+        <path d="M56 27 L50 30 L50 61 L56 61 Z" fill="${item.c2}"/>
+        <circle cx="48" cy="24" r="2.2" fill="${item.c3}"/>
+      </svg>`;
+    }
+    if (item.wear === 'black_flare') {
+      // Yonex AX-26029M Black Honeycomb + White/Magenta Side Flare + Neon Yellow Sleeve Trim!
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 L48 16 Q40 21 32 16 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M24 26 L30 38 L24 58 Z" fill="#ffffff"/><path d="M24 38 L29 44 L24 50 Z" fill="${item.c3}"/>
+        <path d="M56 26 L50 38 L56 58 Z" fill="#ffffff"/><path d="M56 38 L51 44 L56 50 Z" fill="${item.c3}"/>
+        <line x1="11" y1="23" x2="18" y2="31" stroke="#eab308" stroke-width="2.5"/>
+        <line x1="69" y1="23" x2="62" y2="31" stroke="#eab308" stroke-width="2.5"/>
+      </svg>`;
+    }
+    if (item.wear === 'casual') {
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        <path d="M24 11 L8 23 L17 34 L23 29 L23 63 L57 63 L57 29 L63 34 L72 23 L56 11 Q40 21 24 11 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M31 12 Q40 20 49 12" fill="none" stroke="${item.c2}" stroke-width="2.5" stroke-linecap="round"/>
+        <rect x="28" y="25" width="24" height="14" rx="3" fill="${item.c2}" stroke="${item.c3}" stroke-width="1.8"/>
+      </svg>`;
+    }
+    if (item.wear === 'anorak') {
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        <path d="M25 8 L55 8 L56 14 L71 24 L64 35 L57 30 L57 63 L23 63 L23 30 L16 35 L9 24 L24 14 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+        <rect x="24" y="22" width="32" height="12" fill="${item.c2}"/>
+        <rect x="24" y="34" width="32" height="4" fill="${item.c3}"/>
+        <line x1="40" y1="10" x2="40" y2="36" stroke="#020617" stroke-width="2.5"/>
+      </svg>`;
+    }
+    return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+      <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 L48 16 Q40 21 32 16 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M24 22 L40 32 L56 22 L56 30 L40 40 L24 30 Z" fill="${item.c3}"/>
+      <path d="M10 22 L18 32 L24 27 L24 16 Z" fill="${item.c2}" opacity="0.85"/>
+      <path d="M70 22 L62 32 L56 27 L56 16 Z" fill="${item.c2}" opacity="0.85"/>
+    </svg>`;
+  }
+  if (tab === 'shoe') {
+    return `<svg viewBox="0 0 88 64" class="w-16 h-14 drop-shadow-md">
+      <path d="M12 42 L14 22 Q24 26 32 18 L48 30 L74 34 Q82 36 80 46 L12 46 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M26 37 L54 31 L62 38 L30 41 Z" fill="${item.c2}"/>
+      <rect x="10" y="45" width="70" height="6" rx="3" fill="#f8fafc" stroke="#020617" stroke-width="2.2"/>
+      <rect x="11" y="50" width="68" height="4.5" rx="2" fill="${item.c3}" stroke="#020617" stroke-width="1.8"/>
+    </svg>`;
+  }
+  if (tab === 'racket') {
+    return `<svg viewBox="0 0 76 76" class="w-16 h-14 drop-shadow-md">
+      <g transform="rotate(32 38 38)">
+        <ellipse cx="38" cy="23" rx="15" ry="19" fill="rgba(255,255,255,0.14)" stroke="${item.c1}" stroke-width="4.5"/>
+        <path d="M26 14 Q38 6 50 14" fill="none" stroke="${item.c2}" stroke-width="3.5" stroke-linecap="round"/>
+        <line x1="29" y1="9" x2="29" y2="37" stroke="#e2e8f0" stroke-width="0.9" opacity="0.7"/>
+        <line x1="38" y1="5" x2="38" y2="41" stroke="#e2e8f0" stroke-width="0.9" opacity="0.7"/>
+        <line x1="47" y1="9" x2="47" y2="37" stroke="#e2e8f0" stroke-width="0.9" opacity="0.7"/>
+        <line x1="24" y1="16" x2="52" y2="16" stroke="#e2e8f0" stroke-width="0.9" opacity="0.7"/>
+        <line x1="24" y1="24" x2="52" y2="24" stroke="#e2e8f0" stroke-width="0.9" opacity="0.7"/>
+        <line x1="26" y1="32" x2="50" y2="32" stroke="#e2e8f0" stroke-width="0.9" opacity="0.7"/>
+        <rect x="36.2" y="41" width="3.6" height="17" fill="${item.c1}"/>
+        <rect x="34.5" y="57" width="7" height="15" rx="2" fill="${item.c3}" stroke="#020617" stroke-width="2"/>
+      </g>
+    </svg>`;
+  }
+  if (tab === 'sleeve') {
+    if (item.id === 'none') {
+      return `<svg viewBox="0 0 76 64" class="w-16 h-14 opacity-60"><circle cx="38" cy="32" r="20" fill="none" stroke="#94a3b8" stroke-width="3" stroke-dasharray="5 4"/><line x1="24" y1="46" x2="52" y2="18" stroke="#94a3b8" stroke-width="3"/></svg>`;
+    }
+    if (item.brand === 'ENERCORE') {
+      return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md">
+        <path d="M18 14 L34 10 L58 52 L44 58 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M23 19 L35 16 M27 26 L41 22 M32 34 L46 30 M37 42 L51 38 M42 50 L55 46" stroke="${item.c2}" stroke-width="2.6" stroke-linecap="round" opacity="0.92"/>
+        <path d="M25 14 L49 54" stroke="${item.c2}" stroke-width="1.8" stroke-dasharray="4 3" opacity="0.75"/>
+      </svg>`;
+    }
+    return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md">
+      <path d="M18 14 L34 10 L58 52 L44 58 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M26 22 L38 19 L49 41 L37 45 Z" fill="${item.c2}" opacity="0.88"/>
+      <line x1="18" y1="14" x2="34" y2="10" stroke="${item.c2}" stroke-width="3.5" stroke-linecap="round"/>
+      <line x1="44" y1="58" x2="58" y2="52" stroke="${item.c2}" stroke-width="3.5" stroke-linecap="round"/>
+    </svg>`;
+  }
+  if (tab === 'legsleeve') {
+    if (item.id === 'none') {
+      return `<svg viewBox="0 0 76 64" class="w-16 h-14 opacity-60"><circle cx="38" cy="32" r="20" fill="none" stroke="#94a3b8" stroke-width="3" stroke-dasharray="5 4"/><line x1="24" y1="46" x2="52" y2="18" stroke="#94a3b8" stroke-width="3"/></svg>`;
+    }
+    if (item.style === 'knee') {
+      return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md">
+        <path d="M26 14 Q40 10 54 14 L52 54 Q40 58 28 54 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+        <ellipse cx="40" cy="34" rx="9" ry="7" fill="none" stroke="${item.c2}" stroke-width="3"/>
+        <line x1="27" y1="20" x2="53" y2="20" stroke="${item.c2}" stroke-width="3"/>
+        <line x1="28" y1="48" x2="52" y2="48" stroke="${item.c2}" stroke-width="3"/>
+      </svg>`;
+    }
+    if (item.style === 'full') {
+      return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md">
+        <path d="M26 8 L54 8 L50 32 L47 60 L33 60 L30 32 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M29 18 L51 18 L49 25 L31 25 Z" fill="${item.c2}" opacity="0.9"/>
+        <ellipse cx="40" cy="34" rx="7" ry="5" fill="none" stroke="${item.c2}" stroke-width="2.5"/>
+        <path d="M33 48 L47 48 L46 53 L34 53 Z" fill="${item.c2}" opacity="0.85"/>
+      </svg>`;
+    }
+    return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md">
+      <path d="M24 12 L56 12 L50 58 L30 58 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M26 18 L54 18 L53 24 L27 24 Z" fill="${item.c2}" opacity="0.92"/>
+      <path d="M34 30 L46 30 L44 48 L36 48 Z" fill="${item.c2}" opacity="0.35"/>
+      <line x1="30" y1="53" x2="50" y2="53" stroke="${item.c2}" stroke-width="2.5"/>
+    </svg>`;
+  }
+  if (tab === 'hair') {
+    if (item.id === 'bob') {
+      return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md"><path d="M22 36 Q20 12 40 12 Q60 12 58 36 L61 54 Q52 58 48 52 L48 34 Q40 28 32 34 L32 52 Q28 58 19 54 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/></svg>`;
+    }
+    if (item.id === 'ponytail') {
+      return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md"><path d="M22 38 Q22 14 42 14 Q58 14 58 34 Z" fill="${item.c1}" stroke="#020617" stroke-width="3"/><path d="M54 22 Q72 22 68 52 Q58 46 56 30 Z" fill="${item.c1}" stroke="#020617" stroke-width="3"/><circle cx="55" cy="24" r="4.5" fill="${item.c2}" stroke="#020617" stroke-width="2"/></svg>`;
+    }
+    if (item.id === 'comma') {
+      return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md"><path d="M20 40 Q18 12 40 12 Q62 12 60 40 Q52 26 42 36 Q38 22 20 40 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/></svg>`;
+    }
+    if (item.id === 'bald') {
+      return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md"><circle cx="40" cy="36" r="20" fill="${item.c1}" stroke="#020617" stroke-width="3"/><ellipse cx="47" cy="24" rx="5.5" ry="2.8" transform="rotate(-25 47 24)" fill="#ffffff" opacity="0.85"/><path d="M52 14 L56 10 M58 19 L63 17" stroke="#facc15" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+    }
+    if (item.id === 'leaf') {
+      return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md"><path d="M18 46 Q18 12 40 12 Q62 12 62 46 Q52 44 48 32 Q40 24 32 32 Q28 44 18 46 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/></svg>`;
+    }
+    if (item.id === 'guile') {
+      return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md"><path d="M20 42 Q18 14 38 10 L58 18 Q62 32 56 44 Q48 32 42 36 Q34 22 20 42 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/></svg>`;
+    }
+    if (item.id === 'hippie') {
+      return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md"><circle cx="24" cy="30" r="9" fill="${item.c1}" stroke="#020617" stroke-width="2.5"/><circle cx="22" cy="44" r="9" fill="${item.c1}" stroke="#020617" stroke-width="2.5"/><circle cx="56" cy="30" r="9" fill="${item.c1}" stroke="#020617" stroke-width="2.5"/><circle cx="58" cy="44" r="9" fill="${item.c1}" stroke="#020617" stroke-width="2.5"/><path d="M24 28 Q40 8 56 28 Q40 22 24 28 Z" fill="${item.c1}" stroke="#020617" stroke-width="2.5"/></svg>`;
+    }
+    if (item.id === 'hime') {
+      return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md"><path d="M20 18 Q40 8 60 18 L62 58 L50 58 L50 30 L30 30 L30 58 L18 58 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/></svg>`;
+    }
+    if (item.id === 'pomade') {
+      return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md"><path d="M22 36 Q24 10 56 14 Q62 22 58 36 Q42 26 22 36 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/><path d="M30 22 Q44 16 54 22" fill="none" stroke="${item.c2}" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+    }
+    if (item.id === 'wolf') {
+      return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md"><path d="M18 48 L22 18 Q40 8 58 18 L62 48 L52 56 L48 34 Q40 26 32 34 L28 56 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/></svg>`;
+    }
+    return `<svg viewBox="0 0 80 68" class="w-16 h-14 drop-shadow-md"><path d="M22 38 Q20 12 40 12 Q60 12 58 38 L52 30 Q40 24 28 32 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/></svg>`;
+  }
+  if (tab === 'wrist') {
+    return `<svg viewBox="0 0 80 64" class="w-16 h-14 drop-shadow-md">
+      <rect x="18" y="16" width="44" height="32" rx="10" fill="${item.c1}" stroke="#020617" stroke-width="3"/>
+      <rect x="20" y="28" width="40" height="8" fill="${item.c2}"/>
+      <line x1="28" y1="18" x2="28" y2="46" stroke="#020617" stroke-width="1.2" opacity="0.25"/>
+      <line x1="52" y1="18" x2="52" y2="46" stroke="#020617" stroke-width="1.2" opacity="0.25"/>
+    </svg>`;
+  }
+  if (item.id === 'shades') {
+    return `<svg viewBox="0 0 84 56" class="w-16 h-14 drop-shadow-md">
+      <path d="M8 22 Q42 14 76 22 L72 38 Q56 42 45 32 L39 32 Q28 42 12 38 Z" fill="${item.c1}" stroke="#020617" stroke-width="3"/>
+      <path d="M16 25 L34 23 L26 33 Z" fill="#ffffff" opacity="0.45"/>
+      <path d="M50 23 L68 25 L60 33 Z" fill="#ffffff" opacity="0.45"/>
+    </svg>`;
+  }
+  if (item.id === 'crown') {
+    return `<svg viewBox="0 0 80 64" class="w-16 h-14 drop-shadow-md">
+      <path d="M12 48 L8 20 L26 32 L40 12 L54 32 L72 20 L68 48 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="40" cy="36" r="4.5" fill="${item.c3}"/>
+      <circle cx="24" cy="39" r="3" fill="#38bdf8"/>
+      <circle cx="56" cy="39" r="3" fill="#38bdf8"/>
+    </svg>`;
+  }
+  if (item.id === 'no_band') {
+    return `<svg viewBox="0 0 76 64" class="w-16 h-14 opacity-60"><circle cx="38" cy="32" r="20" fill="none" stroke="#94a3b8" stroke-width="3" stroke-dasharray="5 4"/><line x1="24" y1="46" x2="52" y2="18" stroke="#94a3b8" stroke-width="3"/></svg>`;
+  }
+  if (item.hbStyle === 'ribbed') {
+    // Wide Beige Ribbed-Knit Headband SVG (like 8220.jpg!)
+    return `<svg viewBox="0 0 84 58" class="w-16 h-14 drop-shadow-md">
+      <path d="M10 34 Q42 12 74 34 L70 48 Q42 30 14 48 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M22 28 L20 43 M30 24 L29 39 M38 22 L38 37 M46 22 L46 37 M54 24 L55 39 M62 28 L64 43" stroke="${item.c2}" stroke-width="2.2" stroke-linecap="round"/>
+    </svg>`;
+  }
+  if (item.hbStyle === 'melange') {
+    // Wide Cooling Melange Gray Headband SVG (like 8222.jpg!)
+    return `<svg viewBox="0 0 84 58" class="w-16 h-14 drop-shadow-md">
+      <path d="M10 34 Q42 12 74 34 L70 48 Q42 30 14 48 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M18 33 Q42 18 66 33" fill="none" stroke="${item.c2}" stroke-width="2.4" stroke-dasharray="6 4"/>
+      <path d="M16 39 Q42 24 68 39" fill="none" stroke="${item.c3}" stroke-width="2.4" stroke-dasharray="5 3"/>
+      <path d="M18 44 Q42 29 66 44" fill="none" stroke="${item.c2}" stroke-width="2" stroke-dasharray="7 4"/>
+    </svg>`;
+  }
+  if (item.hbStyle === 'solid') {
+    // Wide Matte Black Athletic Wrap SVG (like 8218.jpg!)
+    return `<svg viewBox="0 0 84 58" class="w-16 h-14 drop-shadow-md">
+      <path d="M10 34 Q42 12 74 34 L70 48 Q42 30 14 48 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M14 35 Q42 17 70 35" fill="none" stroke="${item.c2}" stroke-width="1.6" stroke-dasharray="4 3"/>
+      <path d="M16 44 Q42 27 68 44" fill="none" stroke="${item.c2}" stroke-width="1.6" stroke-dasharray="4 3"/>
+    </svg>`;
+  }
+  // Wide Pro Team / National / Gold Headband SVG
+  return `<svg viewBox="0 0 84 58" class="w-16 h-14 drop-shadow-md">
+    <path d="M10 34 Q42 12 74 34 L70 48 Q42 30 14 48 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M14 38 Q42 21 70 38" fill="none" stroke="${item.c2}" stroke-width="4" stroke-linecap="round"/>
+    <rect x="36" y="25" width="12" height="7" rx="2" fill="${item.c2}" stroke="#020617" stroke-width="1.5"/>
+  </svg>`;
+}
+let activeShopTab = 'outfit';
+
+function getLocalGearSet(overrideOutfitId) {
+  return {
+    backName: userProfile.nickname || '',
+    charId: userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun'),
+    outfit: overrideOutfitId || userProfile.equippedOutfit || 'default',
+    shoe: userProfile.equippedShoe || 'default',
+    acc: userProfile.equippedAcc || 'no_band',
+    sleeve: userProfile.equippedSleeve || 'none',
+    legsleeve: userProfile.equippedLegSleeve || 'none',
+    wrist: userProfile.equippedWrist || 'none',
+    hair: userProfile.equippedHair || (userProfile.isFemale ? 'ponytail' : 'twoblock'),
+  };
+}
+
+// Cached Procedural 3D Pattern Textures so Shop/Locker patterns appear identically on the 3D character!
+const gearTexCache = new Map();
+function hexNumToCss(n) {
+  return '#' + Number(n).toString(16).padStart(6, '0');
+}
+
+function getJerseyPatternTexture(out, cp, backName = '') {
+  const cleanName = String(backName || '').trim().slice(0, 8);
+  const key = `jersey_real_${out.id}_${cp.id}_${cleanName}`;
+  if (gearTexCache.has(key)) return gearTexCache.get(key);
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const g = c.getContext('2d');
+  const baseCol = out.top !== null ? out.c1 : hexNumToCss(cp.defTop);
+  const accCol  = out.top !== null ? out.c2 : hexNumToCss(cp.defSleeve);
+  const strCol  = out.top !== null ? out.c3 : hexNumToCss(cp.defTrim);
+  g.fillStyle = baseCol; g.fillRect(0, 0, 512, 512);
+
+  if (out.wear === 'plain') {
+    // Pure Unbranded Plain White Basic Tee (clean cotton texture + subtle collar seam only!)
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 512, 512);
+    g.fillStyle = '#f1f5f9'; g.fillRect(0, 0, 512, 18);
+    g.strokeStyle = 'rgba(148,163,184,0.22)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(0, 20); g.lineTo(512, 20); g.stroke();
+  } else if (out.wear === 'cas_court') {
+    // Photo 1: Yonex AX-25042U White Oversized Tee + Iconic Green Badminton Court & Blue Net Back Illustration!
+    g.fillStyle = '#f8fafc'; g.fillRect(0, 0, 512, 512);
+    g.fillStyle = '#e2e8f0'; g.fillRect(0, 0, 512, 18);
+    // Subtle small blue chest mark (front x ~ 160)
+    g.fillStyle = '#2563eb'; g.font = '900 18px "Noto Sans KR", sans-serif'; g.textAlign = 'center';
+    g.fillText('AEROX', 166, 130);
+    // ICONIC BACK GREEN COURT GRAPHIC (back x ~ 384)
+    g.fillStyle = '#10b981';
+    g.beginPath(); g.moveTo(324, 130); g.lineTo(444, 130); g.lineTo(476, 360); g.lineTo(292, 360); g.closePath(); g.fill();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 4;
+    g.strokeRect(326, 132, 116, 226);
+    g.beginPath(); g.moveTo(384, 132); g.lineTo(384, 358); g.stroke();
+    // Blue checkered net across the illustrated court
+    g.fillStyle = '#2563eb'; g.fillRect(306, 200, 156, 36);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 2;
+    for (let nx = 314; nx < 460; nx += 14) { g.beginPath(); g.moveTo(nx, 200); g.lineTo(nx, 236); g.stroke(); }
+    g.fillStyle = '#2563eb'; g.font = '900 20px "Black Han Sans", sans-serif'; g.fillText('GAME · SET · MATCH', 384, 396);
+  } else if (out.wear === 'cas_mascot') {
+    // Photo 3: Technist 25SS Pastel Sky-Blue Casual Tee + Cute Mascot Back Print!
+    g.fillStyle = '#dbeafe'; g.fillRect(0, 0, 512, 512);
+    g.fillStyle = '#bfdbfe'; g.fillRect(0, 0, 512, 18);
+    // Cute pastel badminton mascot graphic on back (x ~ 384)
+    g.fillStyle = '#ffffff'; g.strokeStyle = '#1e293b'; g.lineWidth = 6;
+    g.beginPath(); g.arc(384, 210, 56, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.beginPath(); g.arc(344, 162, 18, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.beginPath(); g.arc(424, 162, 18, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = '#0f172a';
+    g.beginPath(); g.arc(366, 205, 6, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(402, 205, 6, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fda4af';
+    g.beginPath(); g.arc(352, 222, 8, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(416, 222, 8, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#f59e0b'; g.fillRect(354, 266, 60, 44);
+    g.fillStyle = '#1e3a8a'; g.font = 'italic 800 20px "Noto Sans KR", sans-serif'; g.textAlign = 'center';
+    g.fillText('TechPro', 384, 344);
+  } else if (out.wear === 'grad_red') {
+    // Photo 6: Ryder ST-10 Jet Black -> Crimson Red -> Crisp White Diagonal Light-Streak Gradient!
+    const gr = g.createLinearGradient(0, 0, 0, 512);
+    gr.addColorStop(0, '#0f172a'); gr.addColorStop(0.32, '#111827'); gr.addColorStop(0.68, '#dc2626'); gr.addColorStop(0.92, '#f8fafc'); gr.addColorStop(1, '#ffffff');
+    g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
+    // Diagonal radiant white streak across chest & back
+    g.strokeStyle = 'rgba(255,255,255,0.65)'; g.lineWidth = 22;
+    g.beginPath(); g.moveTo(0, 420); g.lineTo(256, 260); g.lineTo(512, 420); g.stroke();
+    g.fillStyle = '#ffffff'; g.font = '900 34px "Black Han Sans", sans-serif'; g.textAlign = 'center';
+    g.fillText('STRIDER', 128, 172); if (out.id !== 'story_kor_pro') g.fillText('STRIDER', 384, 172);
+  } else if (out.wear === 'grad_pink') {
+    // Photo 5: Victor White -> Hot-Pink Shoulder Speed Lines -> Black Lower Gradient!
+    const gr = g.createLinearGradient(0, 0, 0, 512);
+    gr.addColorStop(0, '#f8fafc'); gr.addColorStop(0.45, '#fdf2f8'); gr.addColorStop(0.68, '#f472b6'); gr.addColorStop(0.88, '#18181b'); gr.addColorStop(1, '#09090b');
+    g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
+    // Hot-pink horizontal speed stripes across shoulders
+    g.fillStyle = '#ec4899';
+    for (let y = 18; y < 102; y += 14) g.fillRect(0, y, 512, 6);
+    g.fillStyle = '#18181b'; g.font = '900 30px "Black Han Sans", sans-serif'; g.textAlign = 'center';
+    g.fillText('VECTRA', 128, 174); g.fillText('VECTRA', 384, 174);
+  } else if (out.wear === 'sidemesh') {
+    // Photo 2: Yonex KR-26YX National Team Navy/Mint or Peach/Pink with Clean Side Contrast Panels!
+    g.fillStyle = baseCol; g.fillRect(0, 0, 512, 512);
+    // Subtle geometric jacquard diamond weave
+    g.strokeStyle = 'rgba(255,255,255,0.08)'; g.lineWidth = 2;
+    for (let y = 0; y < 512; y += 36) for (let x = 0; x < 512; x += 36) { g.strokeRect(x, y, 26, 26); }
+    // Crisp side-rib contrast mesh panels (left & right torso flanks at x=0, 256, 512)
+    g.fillStyle = accCol; g.fillRect(0, 110, 38, 402); g.fillRect(220, 110, 72, 402); g.fillRect(474, 110, 38, 402);
+    // Crisp V-neck piping
+    g.fillStyle = strCol; g.fillRect(0, 0, 512, 16);
+    g.fillStyle = strCol; g.font = '900 26px "Noto Sans KR", sans-serif'; g.textAlign = 'center';
+    g.fillText('KOREA', 384, 168);
+  } else if (out.wear === 'black_flare') {
+    // Photo 4: Yonex AX-26029M Stealth Black Honeycomb + White/Magenta Side Flare + Neon Yellow Logo!
+    g.fillStyle = '#111827'; g.fillRect(0, 0, 512, 512);
+    g.strokeStyle = 'rgba(255,255,255,0.07)'; g.lineWidth = 2;
+    for (let y = 0; y < 512; y += 28) for (let x = 0; x < 512; x += 28) { g.strokeRect(x, y, 20, 20); }
+    // White collar trim + side white/magenta gradient flare panels
+    g.fillStyle = '#f8fafc'; g.fillRect(0, 0, 512, 18);
+    [0, 234, 476].forEach((sx) => {
+      const fl = g.createLinearGradient(0, 140, 0, 480);
+      fl.addColorStop(0, '#ffffff'); fl.addColorStop(0.5, '#ec4899'); fl.addColorStop(1, '#ffffff');
+      g.fillStyle = fl; g.fillRect(sx, 140, 36, 350);
+    });
+    g.fillStyle = '#eab308'; g.font = '900 22px "Black Han Sans", sans-serif'; g.textAlign = 'center';
+    g.fillText('AEROX', 166, 134); if (out.id !== 'story_olympic_gold') g.fillText('HIGH CLEAR', 384, 150);
+  } else if (out.wear === 'casual') {
+    // Trendy Casual Cotton Tee: soft matte cotton knit + minimalist retro chest box graphic + clean back!
+    g.fillStyle = 'rgba(0,0,0,0.03)';
+    for (let y = 0; y < 512; y += 6) g.fillRect(0, y, 512, 2);
+    // Clean rib-knit round collar
+    g.fillStyle = accCol; g.fillRect(0, 0, 512, 24);
+    // Front Chest Retro Box Logo Graphic (x ~ 128 center on Lathe/Cylinder UV)
+    g.fillStyle = accCol; g.beginPath(); g.roundRect(62, 140, 132, 82, 12); g.fill();
+    g.strokeStyle = strCol; g.lineWidth = 6; g.stroke();
+    g.fillStyle = strCol; g.font = '900 26px "Black Han Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(out.brand === 'VECTRA' ? 'VECTRA' : 'AEROX', 128, 172);
+    g.fillStyle = baseCol; g.font = '800 15px "Noto Sans KR", sans-serif';
+    g.fillText('CLUB DAILY', 128, 202);
+    // Back Minimalist Street Graphic Tag (x ~ 384)
+    g.fillStyle = accCol; g.globalAlpha = 0.85;
+    g.font = '900 22px "Black Han Sans", sans-serif';
+    g.fillText('GAME ROUTINE', 384, 150);
+    g.fillStyle = strCol; g.fillRect(334, 172, 100, 6);
+    g.globalAlpha = 1.0;
+  } else if (out.wear === 'anorak') {
+    // 2026 S/S Half-Zip Anorak Warmup: bold horizontal chest color-block + center zipper + kangaroo pocket!
+    g.fillStyle = accCol; g.fillRect(0, 110, 512, 98);
+    g.fillStyle = strCol; g.fillRect(0, 208, 512, 18);
+    // High stand-collar trim
+    g.fillStyle = '#0f172a'; g.fillRect(0, 0, 512, 34);
+    g.fillStyle = strCol; g.fillRect(0, 34, 512, 8);
+    // Front half-zipper track + pull tab (x ~ 128)
+    g.fillStyle = '#0f172a'; g.fillRect(123, 0, 10, 224);
+    g.fillStyle = strCol; g.beginPath(); g.roundRect(119, 214, 18, 22, 5); g.fill();
+    // Front kangaroo pouch pocket
+    g.fillStyle = 'rgba(255,255,255,0.16)'; g.beginPath(); g.roundRect(66, 300, 124, 92, 12); g.fill();
+    g.strokeStyle = accCol; g.lineWidth = 4; g.stroke();
+    // Back subtle warm-up print
+    g.fillStyle = '#0f172a'; g.font = '900 28px "Black Han Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('HIGH CLEAR PRO', 384, 158);
+  } else {
+    // Tournament Game Wear: breathable honeycomb mesh + dynamic V-chevron + Korea/High Clear back print!
+    g.fillStyle = 'rgba(255,255,255,0.065)';
+    for (let y = 0; y < 512; y += 16) for (let x = (y % 32 === 0 ? 0 : 8); x < 512; x += 16) g.fillRect(x, y, 3, 3);
+    g.fillStyle = strCol;
+    g.beginPath(); g.moveTo(0, 156); g.lineTo(128, 232); g.lineTo(256, 156); g.lineTo(384, 232); g.lineTo(512, 156);
+    g.lineTo(512, 212); g.lineTo(384, 288); g.lineTo(256, 212); g.lineTo(128, 288); g.lineTo(0, 212); g.closePath(); g.fill();
+    g.fillStyle = accCol;
+    g.beginPath(); g.moveTo(0, 224); g.lineTo(128, 300); g.lineTo(256, 224); g.lineTo(384, 300); g.lineTo(512, 224);
+    g.lineTo(512, 246); g.lineTo(384, 322); g.lineTo(256, 246); g.lineTo(128, 322); g.lineTo(0, 246); g.closePath(); g.fill();
+    g.fillStyle = accCol; g.fillRect(0, 0, 512, 42);
+    g.fillStyle = strCol; g.fillRect(0, 42, 512, 14);
+    g.fillStyle = accCol; g.fillRect(0, 0, 20, 512); g.fillRect(246, 0, 20, 512); g.fillRect(492, 0, 20, 512);
+    g.fillStyle = '#ffffff'; g.globalAlpha = 0.92;
+    g.font = '900 28px "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(out.id.startsWith('kor') || out.id.includes('kor') ? 'KOREA' : 'HIGH CLEAR', 384, 118);
+    g.font = '900 76px "Black Han Sans", sans-serif';
+    g.strokeStyle = 'rgba(2,6,23,0.65)'; g.lineWidth = 8;
+    g.strokeText('01', 384, 368); g.fillText('01', 384, 368);
+    g.fillStyle = accCol; g.beginPath(); g.arc(166, 120, 16, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(166, 120, 7, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 1.0;
+  }
+
+  // Dedicated Trendy Streetwear Tops: Melange Hoodie, Collegiate Sweatshirt, Retro 2-Stripe Track Jacket!
+  if (out.wear === 'hoodie') {
+    g.fillStyle = baseCol; g.fillRect(0, 0, 512, 512);
+    // Authentic Korean Heather-Gray Melange speckled fleece knit texture!
+    for (let i = 0; i < 4200; i++) {
+      const mx = (i * 73) % 512, my = (i * 137) % 512;
+      g.fillStyle = (i % 3 === 0) ? 'rgba(255,255,255,0.22)' : 'rgba(30,41,59,0.12)';
+      g.fillRect(mx, my, 2, 1);
+    }
+    // Subtle minimal left-chest woven emblem + ribbed waist hem band
+    g.fillStyle = '#334155'; g.font = '900 18px "Black Han Sans", sans-serif'; g.textAlign = 'center';
+    g.fillText('HC · 26', 164, 150);
+    g.fillStyle = 'rgba(15,23,42,0.14)'; g.fillRect(0, 456, 512, 56);
+    g.fillStyle = 'rgba(15,23,42,0.16)';
+    for (let x = 0; x < 512; x += 6) g.fillRect(x, 458, 2, 54);
+  } else if (out.wear === 'sweatshirt') {
+    g.fillStyle = baseCol; g.fillRect(0, 0, 512, 512);
+    // Heavyweight French terry cotton grain + V-gusset rib collar + clean collegiate chest graphic
+    for (let i = 0; i < 2400; i++) {
+      const mx = (i * 97) % 512, my = (i * 151) % 512;
+      g.fillStyle = (i % 2 === 0) ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
+      g.fillRect(mx, my, 2, 1);
+    }
+    const isLightTop = (out.top === 0xf5f0e6 || out.top === 0xf8fafc);
+    const inkCol = isLightTop ? '#1e293b' : '#f8fafc';
+    // Classic sweatshirt V-stitch triangle under collar
+    g.strokeStyle = isLightTop ? 'rgba(30,41,59,0.25)' : 'rgba(255,255,255,0.28)'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(108, 42); g.lineTo(128, 72); g.lineTo(148, 42); g.stroke();
+    // Minimalist Korean streetwear chest typography
+    g.fillStyle = inkCol; g.globalAlpha = 0.88;
+    g.font = '900 24px "Black Han Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('HIGH CLEAR', 128, 178);
+    g.font = '700 11px "Noto Sans KR", sans-serif';
+    g.fillText('SEOUL BADMINTON CLUB · EST. 2026', 128, 206);
+    g.globalAlpha = 1.0;
+    // Ribbed bottom waistband
+    g.fillStyle = isLightTop ? 'rgba(30,41,59,0.10)' : 'rgba(0,0,0,0.22)'; g.fillRect(0, 456, 512, 56);
+    for (let x = 0; x < 512; x += 6) g.fillRect(x, 458, 2, 54);
+  } else if (out.wear === 'track') {
+    g.fillStyle = baseCol; g.fillRect(0, 0, 512, 512);
+    // Classic retro athletic tricot sheen + center full-zip line + twin crisp side stripes!
+    g.fillStyle = '#f8fafc';
+    g.fillRect(126, 20, 4, 492);
+    // Side twin racing stripes
+    g.fillRect(0, 0, 10, 512); g.fillRect(16, 0, 10, 512);
+    g.fillRect(244, 0, 10, 512); g.fillRect(260, 0, 10, 512);
+    g.fillRect(486, 0, 10, 512); g.fillRect(502, 0, 10, 512);
+    // Left chest vintage crest
+    g.fillStyle = '#38bdf8'; g.beginPath(); g.arc(174, 152, 16, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff'; g.font = '900 12px "Black Han Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('HC', 174, 153);
+    g.fillStyle = 'rgba(255,255,255,0.14)'; g.fillRect(0, 464, 512, 48);
+  }
+
+  // STORY-EXCLUSIVE BACK-OF-JERSEY NICKNAME MARKING (ONLY for Story 12★ Korea & 36★ Olympic Gold! Zero stat effect!)
+  if (out.id === 'story_olympic_gold' || out.id === 'story_kor_pro') {
+    const displayNick = cleanName || 'PLAYER';
+    g.save();
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const isGold36 = (out.id === 'story_olympic_gold');
+    // Huge, crisp, undistorted back typography centered on the flat mid-upper torso (y = 268)
+    const fontSize = displayNick.length <= 3 ? 64 : (displayNick.length <= 5 ? 52 : 40);
+
+    if (isGold36) {
+      // 👑 36★ Olympic Gold Champion
+      g.fillStyle = '#fde047';
+      g.font = '900 22px "Pretendard Variable", "Noto Sans KR", sans-serif';
+      g.strokeStyle = '#020617'; g.lineWidth = 6;
+      g.strokeText('★ ★ ★  CHAMPION  ★ ★ ★', 384, 198);
+      g.fillText('★ ★ ★  CHAMPION  ★ ★ ★', 384, 198);
+
+      const goldGrad = g.createLinearGradient(290, 232, 478, 304);
+      goldGrad.addColorStop(0, '#fef9c3');
+      goldGrad.addColorStop(0.5, '#facc15');
+      goldGrad.addColorStop(1, '#f59e0b');
+      g.font = `900 ${fontSize}px "Pretendard Variable", "Black Han Sans", "Noto Sans KR", sans-serif`;
+      g.strokeStyle = '#020617'; g.lineWidth = 11;
+      g.strokeText(displayNick, 384, 268);
+      g.fillStyle = goldGrad;
+      g.fillText(displayNick, 384, 268);
+
+      // Metallic 24K Gold Underline + 36★ Prestige Sub-mark
+      g.fillStyle = '#fde047';
+      g.fillRect(304, 316, 160, 7);
+      g.font = '900 22px "Black Han Sans", "Noto Sans KR", sans-serif';
+      g.strokeStyle = '#020617'; g.lineWidth = 6;
+      g.strokeText('36★ LEGEND', 384, 352);
+      g.fillStyle = '#fef08a';
+      g.fillText('36★ LEGEND', 384, 352);
+    } else {
+      // 🏆 12★ Korea National Team
+      g.fillStyle = '#f8fafc';
+      g.font = '900 26px "Black Han Sans", "Noto Sans KR", sans-serif';
+      g.strokeStyle = '#020617'; g.lineWidth = 6;
+      g.strokeText('KOREA', 384, 198);
+      g.fillText('KOREA', 384, 198);
+
+      g.font = `900 ${fontSize}px "Pretendard Variable", "Black Han Sans", "Noto Sans KR", sans-serif`;
+      g.strokeStyle = '#020617'; g.lineWidth = 11;
+      g.strokeText(displayNick, 384, 268);
+      g.fillStyle = '#ffffff';
+      g.fillText(displayNick, 384, 268);
+
+      // Bold Taegeuk Red + Blue Twin Bar + National Team Sub-mark
+      g.fillStyle = '#ef4444'; g.fillRect(304, 316, 80, 8);
+      g.fillStyle = '#38bdf8'; g.fillRect(384, 316, 80, 8);
+      g.font = '900 20px "Pretendard Variable", "Noto Sans KR", sans-serif';
+      g.strokeStyle = '#020617'; g.lineWidth = 5;
+      g.strokeText('NATIONAL TEAM', 384, 352);
+      g.fillStyle = '#bae6fd';
+      g.fillText('NATIONAL TEAM', 384, 352);
+    }
+    g.restore();
+  }
+
+  // HIGH-CRAFT REAL GARMENT DETAILS PASS (Makes Shop Jerseys & Streetwear Look Like Real Desirable Clothes!)
+  if (out.wear !== 'plain') {
+    g.save();
+    const isProJersey = (out.wear === 'game' || out.wear === 'grad_red' || out.wear === 'grad_pink' || out.wear === 'sidemesh' || out.wear === 'black_flare');
+    if (isProJersey) {
+      // 1) Tailored Pro BWF V-Neck Collar & Henley Placket with Micro-Buttons (front center x=128)
+      g.fillStyle = '#0f172a';
+      g.beginPath(); g.moveTo(96, 0); g.lineTo(128, 72); g.lineTo(160, 0); g.closePath(); g.fill();
+      g.strokeStyle = strCol; g.lineWidth = 6;
+      g.beginPath(); g.moveTo(96, 0); g.lineTo(128, 72); g.lineTo(160, 0); g.stroke();
+      // Placket tab + 2 crisp buttons
+      g.fillStyle = 'rgba(15,23,42,0.55)'; g.fillRect(120, 68, 16, 52);
+      g.fillStyle = '#f8fafc';
+      g.beginPath(); g.arc(128, 84, 3.2, 0, Math.PI * 2); g.arc(128, 104, 3.2, 0, Math.PI * 2); g.fill();
+
+      // 2) Dynamic Asymmetric BWF 2026 Speed-Brush Shards across Front Chest
+      g.globalAlpha = 0.28;
+      g.fillStyle = strCol;
+      g.beginPath(); g.moveTo(28, 290); g.lineTo(228, 130); g.lineTo(240, 168); g.lineTo(42, 336); g.closePath(); g.fill();
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.moveTo(52, 355); g.lineTo(212, 215); g.lineTo(220, 232); g.lineTo(62, 372); g.closePath(); g.fill();
+      g.globalAlpha = 1.0;
+
+      // 3) Authentic Breathable Micro-Vent Mesh Dots along Side Ribs
+      g.fillStyle = 'rgba(255,255,255,0.16)';
+      for (let my = 120; my < 460; my += 14) {
+        for (let mx = 8; mx < 36; mx += 10) g.fillRect(mx, my, 3, 3);
+        for (let mx = 238; mx < 274; mx += 10) g.fillRect(mx, my, 3, 3);
+        for (let mx = 478; mx < 504; mx += 10) g.fillRect(mx, my, 3, 3);
+      }
+
+      // 4) Woven Left-Chest Pro Club Shield Crest (front-left x=176, y=132)
+      g.fillStyle = '#0f172a';
+      g.beginPath(); g.moveTo(164, 118); g.lineTo(190, 118); g.lineTo(190, 138); g.lineTo(177, 150); g.lineTo(164, 138); g.closePath(); g.fill();
+      g.strokeStyle = strCol; g.lineWidth = 3; g.stroke();
+      g.fillStyle = strCol; g.beginPath(); g.arc(177, 131, 5, 0, Math.PI * 2); g.fill();
+    } else if (out.wear === 'hoodie') {
+      // Real Korean Melange Hoodie: Stitched Front Kangaroo Pocket + Metallic Drawstring Eyelets + Clean Back Street Graphic!
+      g.fillStyle = 'rgba(15,23,42,0.08)';
+      g.beginPath(); g.moveTo(64, 318); g.lineTo(192, 318); g.lineTo(206, 444); g.lineTo(50, 444); g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(15,23,42,0.28)'; g.lineWidth = 3; g.setLineDash([6, 4]); g.stroke(); g.setLineDash([]);
+      // Metallic grommet eyelets near collar
+      g.fillStyle = '#64748b'; g.strokeStyle = '#e2e8f0'; g.lineWidth = 2;
+      g.beginPath(); g.arc(114, 52, 5, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.beginPath(); g.arc(142, 52, 5, 0, Math.PI * 2); g.fill(); g.stroke();
+      // Back minimalist Seoul Athletics typography
+      g.fillStyle = '#1e293b'; g.globalAlpha = 0.78; g.textAlign = 'center';
+      g.font = '900 28px "Black Han Sans", sans-serif'; g.fillText('SEOUL CLUB', 384, 210);
+      g.font = '800 13px "Pretendard Variable", sans-serif'; g.fillText('ATHLEISURE · EDITION 2026', 384, 238);
+      g.fillStyle = '#334155'; g.fillRect(334, 254, 100, 3);
+      g.globalAlpha = 1.0;
+    } else if (out.wear === 'track') {
+      // Retro Track Jacket: Silver Zipper Teeth + Angled Side Zip Pockets!
+      g.fillStyle = '#cbd5e1';
+      for (let zy = 24; zy < 495; zy += 10) g.fillRect(124, zy, 8, 4);
+      g.strokeStyle = 'rgba(248,250,252,0.55)'; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(56, 330); g.lineTo(84, 415); g.moveTo(200, 330); g.lineTo(172, 415); g.stroke();
+    }
+    g.restore();
+  }
+
+  // UNIVERSAL REAL-CLOTHES FABRIC & DRAPE FINISHING PASS (Upgrades ALL uniforms & casual tops from flat plastic to real garments!)
+  // 1) Soft upper-collarbone & shoulder ambient shading + lower-hem depth shadow
+  const topAO = g.createLinearGradient(0, 0, 0, 88);
+  topAO.addColorStop(0, 'rgba(15,23,42,0.28)');
+  topAO.addColorStop(1, 'rgba(15,23,42,0)');
+  g.fillStyle = topAO; g.fillRect(0, 0, 512, 88);
+  const botAO = g.createLinearGradient(0, 410, 0, 512);
+  botAO.addColorStop(0, 'rgba(15,23,42,0)');
+  botAO.addColorStop(1, 'rgba(15,23,42,0.24)');
+  g.fillStyle = botAO; g.fillRect(0, 410, 512, 102);
+
+  // 2) Natural subtle draped fabric fold creases (chest/waist/back drape depth!)
+  const drawFold = (x1, y1, x2, y2, alpha) => {
+    const fg = g.createLinearGradient(x1, y1, x2, y2);
+    fg.addColorStop(0, 'rgba(0,0,0,0)');
+    fg.addColorStop(0.5, `rgba(15,23,42,${alpha})`);
+    fg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.strokeStyle = fg; g.lineWidth = 14; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x1, y1); g.quadraticCurveTo((x1 + x2) * 0.5, (y1 + y2) * 0.5 + 18, x2, y2); g.stroke();
+  };
+  drawFold(62, 185, 118, 295, 0.085);
+  drawFold(194, 185, 138, 295, 0.085);
+  drawFold(76, 360, 124, 462, 0.075);
+  drawFold(180, 360, 134, 462, 0.075);
+  drawFold(328, 210, 384, 345, 0.075);
+  drawFold(440, 210, 384, 345, 0.075);
+
+  // 3) Crisp double-needle tailored side seams, shoulder seam & bottom hem stitch + tiny woven authentic hem tag!
+  g.strokeStyle = 'rgba(15,23,42,0.22)'; g.lineWidth = 2; g.setLineDash([5, 4]);
+  g.beginPath(); g.moveTo(0, 488); g.lineTo(512, 488); g.stroke();
+  g.beginPath(); g.moveTo(0, 495); g.lineTo(512, 495); g.stroke();
+  g.beginPath(); g.moveTo(256, 30); g.lineTo(256, 512); g.stroke();
+  g.setLineDash([]);
+  // Subtle woven side-hem authenticity label tag
+  g.fillStyle = '#0f172a'; g.fillRect(198, 466, 26, 16);
+  g.fillStyle = '#f8fafc'; g.fillRect(202, 471, 18, 3); g.fillRect(202, 476, 12, 2);
+
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.anisotropy = 4;
+  gearTexCache.set(key, tex);
+  return tex;
+}
+
+function getSleevePatternTexture(item, isLeg = false) {
+  const key = `slv_${isLeg ? 'leg' : 'arm'}_${item.id}`;
+  if (gearTexCache.has(key)) return gearTexCache.get(key);
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = item.c1 || '#111827'; g.fillRect(0, 0, 256, 256);
+  const pat = item.c2 || '#38bdf8';
+  if (item.brand === 'ENERCORE') {
+    // Signature ENERSKIN C75 Geometric Silicone Taping Ribs!
+    g.strokeStyle = pat; g.lineWidth = 10; g.lineCap = 'round';
+    for (let y = 26; y <= 230; y += 34) {
+      g.beginPath(); g.moveTo(12, y); g.lineTo(128, y - 16); g.lineTo(244, y); g.stroke();
+    }
+    g.strokeStyle = pat; g.lineWidth = 5; g.setLineDash([12, 8]);
+    g.beginPath(); g.moveTo(64, 10); g.lineTo(64, 246); g.moveTo(192, 10); g.lineTo(192, 246); g.stroke();
+    g.setLineDash([]);
+  } else {
+    // Signature ZAMST Dual Compression Bands + Patella / Knit Accent!
+    g.fillStyle = pat;
+    g.fillRect(0, 18, 256, 16);
+    g.fillRect(0, 222, 256, 14);
+    g.globalAlpha = 0.35; g.fillRect(0, 112, 256, 32); g.globalAlpha = 1.0;
+    if (isLeg && (item.style === 'knee' || item.style === 'full')) {
+      // 3D Patella Support Ring (ZG-MOTION style)
+      g.strokeStyle = pat; g.lineWidth = 12;
+      g.beginPath(); g.ellipse(128, 128, 44, 34, 0, 0, Math.PI * 2); g.stroke();
+    } else {
+      // Sleek vertical compression seam stripe
+      g.fillStyle = pat; g.fillRect(118, 34, 20, 188);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
+  gearTexCache.set(key, tex);
+  return tex;
+}
+
+function getShortsPatternTexture(out, cp) {
+  const key = `shorts_v2_${out.id}_${cp.id}`;
+  if (gearTexCache.has(key)) return gearTexCache.get(key);
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  if (out.wear === 'plain') {
+    g.fillStyle = '#111827'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(0, 0, c.width, 14);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
+    gearTexCache.set(key, tex);
+    return tex;
+  }
+  const base = out.shorts !== null ? hexNumToCss(out.shorts) : hexNumToCss(cp.defShorts);
+  const trim = out.trim !== null ? hexNumToCss(out.trim) : hexNumToCss(cp.defTrim);
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+
+  if (out.pantsStyle === 'denim') {
+    // Authentic Korean Washed Denim Fades + Contrast Ochre-Gold Topstitching + Curved Front Pockets & Rivets!
+    const _dWash = g.createRadialGradient(128, 128, 18, 128, 128, 125);
+    _dWash.addColorStop(0, 'rgba(255,255,255,0.16)');
+    _dWash.addColorStop(1, 'rgba(0,0,0,0.12)');
+    g.fillStyle = _dWash; g.fillRect(0, 0, c.width, c.height);
+    g.strokeStyle = '#d97706'; g.lineWidth = 3; g.setLineDash([6, 4]);
+    // Side outseam double-stitch & front curved jean pockets
+    g.beginPath(); g.moveTo(10, 0); g.lineTo(10, c.height); g.moveTo(246, 0); g.lineTo(246, c.height); g.stroke();
+    g.beginPath(); g.arc(46, 22, 44, 0, Math.PI * 0.55); g.stroke();
+    g.beginPath(); g.arc(210, 22, 44, Math.PI * 0.45, Math.PI); g.stroke();
+    g.setLineDash([]);
+    // Copper pocket rivets
+    g.fillStyle = '#f59e0b';
+    g.beginPath(); g.arc(82, 48, 4, 0, Math.PI * 2); g.arc(174, 48, 4, 0, Math.PI * 2); g.fill();
+    // Authentic Washed Denim Jeans (Diagonal twill weave + thigh/knee fade + golden-orange contrast stitching & rivets!)
+    for (let i = 0; i < 3200; i++) {
+      const dx = (i * 59) % 256, dy = (i * 113) % 256;
+      g.fillStyle = (i % 3 === 0) ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.14)';
+      g.fillRect(dx, dy, 2, 1);
+    }
+    // Soft natural washed thigh/knee fade highlight
+    const wash = g.createRadialGradient(128, 128, 12, 128, 128, 95);
+    wash.addColorStop(0, 'rgba(255,255,255,0.16)');
+    wash.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = wash; g.fillRect(0, 0, 256, 256);
+    // Classic golden-orange denim outer double-stitching & pocket arc!
+    g.strokeStyle = '#f59e0b'; g.lineWidth = 2.5; g.setLineDash([5, 3]);
+    g.beginPath(); g.moveTo(8, 0); g.lineTo(8, 256); g.moveTo(248, 0); g.lineTo(248, 256); g.stroke();
+    g.beginPath(); g.arc(46, 26, 36, 0.2, Math.PI * 0.65); g.stroke();
+    g.setLineDash([]);
+    // Metallic copper jean pocket rivet + folded hem shadow
+    g.fillStyle = '#fbbf24'; g.beginPath(); g.arc(76, 48, 4, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(0, 232, 256, 24);
+  } else if (out.pantsStyle === 'melange') {
+    // Authentic Melange Heather Fleece Jogger Sweatpants!
+    for (let i = 0; i < 3600; i++) {
+      const mx = (i * 67) % 256, my = (i * 131) % 256;
+      g.fillStyle = (i % 3 === 0) ? 'rgba(255,255,255,0.20)' : 'rgba(15,23,42,0.12)';
+      g.fillRect(mx, my, 2, 1);
+    }
+    // Crisp vertical side-seam + diagonal pocket slit shadow + ribbed cuff
+    g.strokeStyle = 'rgba(15,23,42,0.22)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(12, 0); g.lineTo(12, 256); g.moveTo(244, 0); g.lineTo(244, 256); g.stroke();
+    g.strokeStyle = 'rgba(15,23,42,0.30)'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(28, 12); g.lineTo(52, 74); g.stroke();
+    g.fillStyle = 'rgba(15,23,42,0.16)'; g.fillRect(0, 228, 256, 28);
+  } else if (out.pantsStyle === 'track') {
+    // Classic Retro 2-Stripe Track Pants!
+    g.fillStyle = '#f8fafc';
+    g.fillRect(4, 0, 10, 256); g.fillRect(20, 0, 10, 256);
+    g.fillRect(226, 0, 10, 256); g.fillRect(242, 0, 10, 256);
+    g.fillStyle = 'rgba(255,255,255,0.05)';
+    for (let y = 0; y < 256; y += 8) g.fillRect(0, y, 256, 2);
+  } else {
+    // Upgraded Realistic Athletic Tournament Shorts (micro-weave + fabric drape shadow + stitched hem!)
+    g.fillStyle = 'rgba(255,255,255,0.045)';
+    for (let y = 0; y < 256; y += 6) g.fillRect(0, y, 256, 2);
+    const sAO = g.createLinearGradient(0, 0, 0, 256);
+    sAO.addColorStop(0, 'rgba(15,23,42,0.20)');
+    sAO.addColorStop(0.5, 'rgba(0,0,0,0)');
+    sAO.addColorStop(1, 'rgba(15,23,42,0.22)');
+    g.fillStyle = sAO; g.fillRect(0, 0, 256, 256);
+    g.fillStyle = trim; g.fillRect(0, 0, 14, 256); g.fillRect(242, 0, 14, 256);
+    g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = 2; g.setLineDash([5, 3]);
+    g.beginPath(); g.moveTo(0, 236); g.lineTo(256, 236); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#ffffff'; g.globalAlpha = 0.88;
+    g.beginPath(); g.arc(46, 206, 8, 0, Math.PI * 2); g.fill();
+    g.fillStyle = trim; g.beginPath(); g.arc(46, 206, 4, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 1.0;
+  }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
+  gearTexCache.set(key, tex);
+  return tex;
+}
+
+function getJerseySleeveTexture(out, cp) {
+  const key = `jslv_${out.id}_${cp.id}`;
+  if (gearTexCache.has(key)) return gearTexCache.get(key);
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  const base = out.sleeve !== null ? hexNumToCss(out.sleeve) : hexNumToCss(cp.defSleeve);
+  const trim = out.trim !== null ? hexNumToCss(out.trim) : hexNumToCss(cp.defTrim);
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+  // Subtle fabric micro-weave
+  g.fillStyle = 'rgba(255,255,255,0.05)';
+  for (let y = 0; y < 256; y += 10) g.fillRect(0, y, 256, 2);
+  if (out.wear === 'grad_pink') {
+    // Pink shoulder speed stripes flowing onto the sleeve!
+    g.fillStyle = '#ec4899';
+    for (let y = 16; y < 96; y += 16) g.fillRect(0, y, 256, 6);
+  } else if (out.wear === 'black_flare') {
+    // Neon yellow cuff edge + subtle white sleeve print (like 8202!)
+    g.fillStyle = '#eab308'; g.fillRect(0, 230, 256, 26);
+    g.fillStyle = '#ffffff'; g.font = '900 22px "Black Han Sans", sans-serif'; g.textAlign = 'center';
+    g.fillText('AEROX', 128, 186);
+  } else if (out.wear !== 'cas_court' && out.wear !== 'cas_mascot' && out.wear !== 'casual') {
+    // Sporty game-wear sleeve cuff accent stripe
+    g.fillStyle = trim; g.fillRect(0, 224, 256, 20);
+    g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(0, 214, 256, 6);
+  } else if (out.wear === 'hoodie') {
+    for (let i = 0; i < 1800; i++) {
+      g.fillStyle = (i % 3 === 0) ? 'rgba(255,255,255,0.22)' : 'rgba(30,41,59,0.12)';
+      g.fillRect((i * 53) % 256, (i * 97) % 256, 2, 1);
+    }
+  } else if (out.wear === 'track') {
+    g.fillStyle = '#f8fafc'; g.fillRect(108, 0, 12, 256); g.fillRect(136, 0, 12, 256);
+  } else {
+    // Clean casual cotton double-stitched cuff seam
+    g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(0, 232, 256, 4); g.fillRect(0, 242, 256, 3);
+  }
+  const slAO = g.createLinearGradient(0, 0, 0, 256);
+  slAO.addColorStop(0, 'rgba(15,23,42,0.18)'); slAO.addColorStop(0.5, 'rgba(0,0,0,0)'); slAO.addColorStop(1, 'rgba(15,23,42,0.22)');
+  g.fillStyle = slAO; g.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
+  gearTexCache.set(key, tex);
+  return tex;
+}
+
+function getShoePatternTexture(sh, cp) {
+  const key = `shoe_hd_${sh.id}_${cp.id}`;
+  if (gearTexCache.has(key)) return gearTexCache.get(key);
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const g = c.getContext('2d');
+  const base = sh.color !== null ? sh.c1 : hexNumToCss(cp.defShoe);
+  const acc  = sh.color !== null ? sh.c2 : '#ffffff';
+  const trim = sh.color !== null ? sh.c3 : hexNumToCss(cp.defTrim);
+  g.fillStyle = base; g.fillRect(0, 0, 512, 512);
+  // Breathable engineered court-shoe mesh perforations
+  g.fillStyle = 'rgba(0,0,0,0.12)';
+  for (let y = 70; y < 440; y += 22) for (let x = (y % 44 === 0 ? 12 : 24); x < 512; x += 24) {
+    g.beginPath(); g.arc(x, y, 3.2, 0, Math.PI * 2); g.fill();
+  }
+  // Sharp Aerodynamic Side Claw Slashes + Contrast Piping
+  g.fillStyle = acc;
+  g.beginPath(); g.moveTo(0, 290); g.lineTo(512, 165); g.lineTo(512, 226); g.lineTo(0, 355); g.closePath(); g.fill();
+  g.fillStyle = trim;
+  g.beginPath(); g.moveTo(0, 366); g.lineTo(512, 240); g.lineTo(512, 274); g.lineTo(0, 400); g.closePath(); g.fill();
+  // Lateral forefoot stabilizer overlay & heel counter
+  g.fillStyle = trim; g.fillRect(0, 0, 512, 46); g.fillRect(0, 456, 512, 56);
+  g.fillStyle = '#ffffff'; g.globalAlpha = 0.7; g.fillRect(0, 48, 512, 8); g.globalAlpha = 1.0;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
+  gearTexCache.set(key, tex);
+  return tex;
+}
+
+function getHeadbandPatternTexture(accItem, cp) {
+  const key = `hb_${accItem.id}_${cp.id}`;
+  if (gearTexCache.has(key)) return gearTexCache.get(key);
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const g = c.getContext('2d');
+  const base = accItem.id === 'none' ? hexNumToCss(cp.defBand) : (accItem.c1 || '#18181b');
+  const acc  = accItem.c2 || '#ffffff';
+  const dark = accItem.c3 || '#09090b';
+  g.fillStyle = base; g.fillRect(0, 0, 256, 128);
+  if (accItem.hbStyle === 'ribbed') {
+    // Cozy vertical ribbed-knit texture (like 8220.jpg!)
+    for (let x = 0; x < 256; x += 8) {
+      g.fillStyle = (x % 16 === 0) ? acc : dark;
+      g.globalAlpha = 0.48; g.fillRect(x, 0, 4, 128);
+    }
+    g.globalAlpha = 1.0;
+  } else if (accItem.hbStyle === 'melange') {
+    // Heathered cooling melange horizontal marl weave (like 8222.jpg!)
+    for (let y = 0; y < 128; y += 4) {
+      for (let x = 0; x < 256; x += 14) {
+        const hash = ((x * 37 + y * 17) % 100);
+        g.fillStyle = hash < 42 ? acc : (hash < 76 ? dark : base);
+        g.globalAlpha = 0.72;
+        g.fillRect(x + (y % 8), y, 10 + (hash % 8), 3);
+      }
+    }
+    g.globalAlpha = 1.0;
+  } else if (accItem.hbStyle === 'solid') {
+    // Sleek matte black fabric + crisp top/bottom stitched seams (like 8218.jpg!)
+    g.strokeStyle = acc; g.lineWidth = 3; g.setLineDash([8, 5]);
+    g.beginPath(); g.moveTo(0, 12); g.lineTo(256, 12); g.moveTo(0, 116); g.lineTo(256, 116); g.stroke();
+    g.setLineDash([]);
+  } else {
+    // Pro athletic wide band with bold center twin stripes
+    g.fillStyle = acc; g.fillRect(0, 52, 256, 24);
+    g.fillStyle = dark; g.globalAlpha = 0.25; g.fillRect(0, 10, 256, 6); g.fillRect(0, 112, 256, 6); g.globalAlpha = 1.0;
+  }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
+  gearTexCache.set(key, tex);
+  return tex;
+}
+
+function getWristPatternTexture(wb, cp) {
+  const key = `wrist_${wb.id}_${cp.id}`;
+  if (gearTexCache.has(key)) return gearTexCache.get(key);
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = wb.color !== null ? wb.c1 : hexNumToCss(cp.defBand);
+  g.fillRect(0, 0, 128, 128);
+  // Bold center athletic stripe matching Shop SVG!
+  g.fillStyle = wb.color !== null ? wb.c2 : '#ffffff';
+  g.fillRect(0, 48, 128, 32);
+  // Authentic terry-cloth vertical ribs + crisp center mini sport emblem!
+  g.fillStyle = 'rgba(0,0,0,0.15)';
+  for (let x = 0; x < 128; x += 8) g.fillRect(x, 0, 2, 128);
+  g.fillStyle = '#0f172a'; g.beginPath(); g.roundRect(48, 50, 32, 28, 6); g.fill();
+  g.fillStyle = '#ffffff'; g.beginPath(); g.arc(64, 64, 6, 0, Math.PI * 2); g.fill();
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
+  gearTexCache.set(key, tex);
+  return tex;
+}
+
+function applyGearSetToPlayer(p, gear) {
+  if (!p || !p.rig || !p.rig.mats || !gear) return;
+  const m = p.rig.mats;
+  const cp = CHAR_PRESETS[gear.charId || (p.isFemale ? 'seoyeon' : 'minjun')] || CHAR_PRESETS.minjun;
+  if (m.hairMat) {
+    const chosenHairId = gear.hair || (p.isFemale ? 'ponytail' : 'twoblock');
+    const hItem = (SHOP_ITEMS.hair || []).find((x) => x.id === chosenHairId);
+    // Free default styles (twoblock/ponytail) keep character's signature color; Shop styles apply their signature pro salon color + glossy anime halo sheen!
+    const useSalonHex = (hItem && hItem.price > 0 && hItem.c1) ? hItem.c1 : ('#' + cp.hair.toString(16).padStart(6, '0'));
+    const hiCol = (hItem && hItem.price > 0 && hItem.c2) ? hItem.c2 : '#ffffff';
+    const hKey = `hair_gloss_${useSalonHex}_${hiCol}`;
+    let hTex = gearTexCache.get(hKey);
+    if (!hTex) {
+      const hc = document.createElement('canvas'); hc.width = 256; hc.height = 256;
+      const hg = hc.getContext('2d');
+      // Rich multi-tone vertical hair gradient (deep crown -> vibrant body -> crisp anime halo highlight -> darker tips!)
+      const gr = hg.createLinearGradient(0, 0, 0, 256);
+      gr.addColorStop(0.00, useSalonHex);
+      gr.addColorStop(0.28, useSalonHex);
+      gr.addColorStop(0.38, hiCol);
+      gr.addColorStop(0.46, useSalonHex);
+      gr.addColorStop(1.00, '#0f172a');
+      hg.fillStyle = gr; hg.fillRect(0, 0, 256, 256);
+      // Blend main color back over bottom so tips stay rich rather than pitch black
+      hg.globalAlpha = 0.65; hg.fillStyle = useSalonHex; hg.fillRect(0, 120, 256, 136);
+      // Crisp vertical hair strand highlights
+      hg.globalAlpha = 0.14; hg.fillStyle = '#ffffff';
+      for (let sx = 0; sx < 256; sx += 12) hg.fillRect(sx, 0, 4, 256);
+      // Bright glossy anime halo highlight strip
+      hg.globalAlpha = 0.34; hg.fillStyle = '#ffffff';
+      hg.fillRect(0, 76, 256, 18);
+      hg.globalAlpha = 1.0;
+      hTex = new THREE.CanvasTexture(hc);
+      hTex.colorSpace = THREE.SRGBColorSpace;
+      hTex.wrapS = THREE.RepeatWrapping;
+      gearTexCache.set(hKey, hTex);
+    }
+    m.hairMat.map = hTex;
+    m.hairMat.color.setHex(0xffffff);
+    m.hairMat.needsUpdate = true;
+  }
+  if (m.skinMat) m.skinMat.color.setHex(cp.skin);
+  if (m.faceMat && m.makePaintedFaceTexture && m.faceMat.userData?.lastSkin !== cp.skin) {
+    const fKey = `face_${p.isFemale ? 'f' : 'm'}_${cp.skin}`;
+    let fTex = gearTexCache.get(fKey);
+    if (!fTex) { fTex = m.makePaintedFaceTexture(p.isFemale, cp.skin); gearTexCache.set(fKey, fTex); }
+    m.faceMat.map = fTex;
+    m.faceMat.userData = { lastSkin: cp.skin };
+    m.faceMat.needsUpdate = true;
+  }
+
+  const out = SHOP_ITEMS.outfit.find((x) => x.id === gear.outfit) || SHOP_ITEMS.outfit[0];
+  // Apply patterned jersey CanvasTexture AND physically morph 3D garment fit (Athletic vs Oversized Tee vs 3D Anorak)!
+  const _backNick = (typeof gear.backName === 'string') ? gear.backName : (p.id === 1 ? (userProfile.nickname || '') : '');
+  m.topMat.map = getJerseyPatternTexture(out, cp, _backNick);
+  m.topMat.color.setHex(0xffffff);
+  m.topMat.needsUpdate = true;
+  if (p.rig.garment) {
+    const isCasual = (out.wear === 'casual' || out.wear === 'cas_court' || out.wear === 'cas_mascot' || out.wear === 'sweatshirt');
+    const isAnorak = (out.wear === 'anorak' || out.wear === 'track');
+    const isHoodie = (out.wear === 'hoodie');
+    const gX = p.isFemale ? 0.925 : 1.02;
+    const gZ = p.isFemale ? 0.96 : 1.02;
+    if (p.rig.garment.hoodieGroup) p.rig.garment.hoodieGroup.visible = isHoodie;
+    if (p.rig.garment.storyGoldGroup) p.rig.garment.storyGoldGroup.visible = (out.id === 'story_olympic_gold');
+    if (p.rig.garment.storyKorGroup)  p.rig.garment.storyKorGroup.visible  = (out.id === 'story_kor_pro');
+    if (isHoodie) {
+      // Cozy oversized Korean melange hoodie silhouette + 3D back hood & drawstrings!
+      p.rig.garment.waistMesh.scale.set(1.18 * gX, 1.14, 1.00 * gZ);
+      p.rig.garment.chestMesh.scale.set(1.16 * gX, 1.04, 0.97 * gZ);
+      p.rig.garment.anorakGroup.visible = false;
+      [p.rig.rArm, p.rig.lArm].forEach((arm) => { if (arm && arm.sleeveGrp) arm.sleeveGrp.scale.set(1.18, 1.22, 1.18); });
+    } else if (isCasual) {
+      // Boxy, relaxed oversized streetwear T-shirt / sweatshirt silhouette preserving male/female frame!
+      p.rig.garment.waistMesh.scale.set(1.16 * gX, 1.14, 0.98 * gZ);
+      p.rig.garment.chestMesh.scale.set(1.14 * gX, 1.02, 0.94 * gZ);
+      p.rig.garment.anorakGroup.visible = false;
+      [p.rig.rArm, p.rig.lArm].forEach((arm) => { if (arm && arm.sleeveGrp) arm.sleeveGrp.scale.set(1.18, 1.26, 1.18); });
+    } else if (isAnorak) {
+      // Structured windbreaker / track jacket fit + raised 3D Stand-Collar & Zip-Pull!
+      p.rig.garment.waistMesh.scale.set(1.14 * gX, 1.10, 0.96 * gZ);
+      p.rig.garment.chestMesh.scale.set(1.13 * gX, 1.03, 0.95 * gZ);
+      p.rig.garment.anorakGroup.visible = true;
+      [p.rig.rArm, p.rig.lArm].forEach((arm) => { if (arm && arm.sleeveGrp) arm.sleeveGrp.scale.set(1.14, 1.18, 1.14); });
+    } else {
+      // Tailored athletic tournament Game Wear silhouette preserving male V-taper vs female sleek contour!
+      p.rig.garment.waistMesh.scale.set(1.04 * gX, 1.0, 0.86 * gZ);
+      p.rig.garment.chestMesh.scale.set(1.06 * gX, 1.0, 0.88 * gZ);
+      p.rig.garment.anorakGroup.visible = false;
+      [p.rig.rArm, p.rig.lArm].forEach((arm) => { if (arm && arm.sleeveGrp) arm.sleeveGrp.scale.set(1.0, 1.0, 1.0); });
+    }
+  }
+  // Toggle 3D Long Sleeves (for Hoodies, Sweatshirts & Track Jackets)
+  const isLongSlv = Boolean(out.longSleeve);
+  [p.rig.rArm, p.rig.lArm].forEach((arm) => {
+    if (!arm) return;
+    if (arm.longSleeveUpper) arm.longSleeveUpper.visible = isLongSlv;
+    if (arm.longSleeveLower) arm.longSleeveLower.visible = isLongSlv;
+    if (arm.longSleeveCuff)  arm.longSleeveCuff.visible  = isLongSlv;
+  });
+  // Toggle 3D Full-Length Streetwear Pants (Wide Denim Jeans / Melange Joggers / 2-Stripe Track Pants)!
+  const isLongPants = Boolean(out.longPants);
+  if (p.rig.skirtMesh) p.rig.skirtMesh.visible = !isLongPants;
+  [p.rig.rLeg, p.rig.lLeg].forEach((leg) => {
+    if (!leg) return;
+    if (leg.shortLeg)  leg.shortLeg.visible  = !isLongPants;
+    if (leg.shortHole) leg.shortHole.visible = !isLongPants;
+    if (leg.shortHem)  leg.shortHem.visible  = !isLongPants;
+    if (leg.sock)      leg.sock.visible      = !isLongPants;
+    if (leg.sockStripe)leg.sockStripe.visible= !isLongPants;
+    if (leg.longPantsUpper) leg.longPantsUpper.visible = isLongPants;
+    if (leg.longPantsLower) leg.longPantsLower.visible = isLongPants;
+    if (leg.pantsCuff)      leg.pantsCuff.visible      = isLongPants;
+  });
+  // Apply matching patterned 3D textures to Jersey Sleeves & Pro Shorts!
+  m.sleeveMat.map = getJerseySleeveTexture(out, cp);
+  m.sleeveMat.color.setHex(0xffffff);
+  m.sleeveMat.needsUpdate = true;
+  m.shortsMat.map = getShortsPatternTexture(out, cp);
+  m.shortsMat.color.setHex(0xffffff);
+  m.shortsMat.needsUpdate = true;
+  m.trimMat.color.setHex(out.trim !== null ? out.trim : cp.defTrim);
+
+  const sh = SHOP_ITEMS.shoe.find((x) => x.id === gear.shoe) || SHOP_ITEMS.shoe[0];
+  m.shoeMat.map = getShoePatternTexture(sh, cp);
+  m.shoeMat.color.setHex(0xffffff);
+  m.shoeMat.needsUpdate = true;
+
+  const acc = (!gear.acc || gear.acc === 'none') ? 'no_band' : gear.acc;
+  const accItem = SHOP_ITEMS.acc.find((x) => x.id === acc) || SHOP_ITEMS.acc[0];
+  const showBand = (acc !== 'no_band' && acc !== 'crown' && acc !== 'shades');
+  if (p.rig.accs) {
+    p.rig.accs.shades.visible = (acc === 'shades');
+    p.rig.accs.crown.visible = (acc === 'crown');
+    if (p.rig.accs.headBand) p.rig.accs.headBand.visible = showBand;
+    if (p.rig.accs.hbBadge) p.rig.accs.hbBadge.visible = showBand && (accItem.hbStyle === 'pro');
+  }
+  if (p.rig.headbandTails) {
+    const showTails = showBand && (accItem.hbStyle === 'pro');
+    p.rig.headbandTails.forEach((t) => { t.visible = showTails; });
+  }
+  if (showBand) {
+    m.bandMat.map = getHeadbandPatternTexture(accItem, cp);
+    m.bandMat.color.setHex(0xffffff);
+    m.bandMat.needsUpdate = true;
+  }
+
+  // 3D Compression Arm Sleeve with ENERSKIN Silicone Taping / ZAMST Band Pattern!
+  const slv = SHOP_ITEMS.sleeve.find((x) => x.id === gear.sleeve) || SHOP_ITEMS.sleeve[0];
+  [p.rig.rArm, p.rig.lArm].forEach((arm) => {
+    if (!arm || !arm.armSleeveUpper) return;
+    const showSlv = slv.color !== null;
+    arm.armSleeveUpper.visible = showSlv;
+    arm.armSleeveFore.visible = showSlv;
+    if (arm.armSleeveGrip) arm.armSleeveGrip.visible = showSlv;
+    if (arm.armSleeveCuff) arm.armSleeveCuff.visible = showSlv;
+    if (showSlv) {
+      arm.armSleeveMat.map = getSleevePatternTexture(slv, false);
+      arm.armSleeveMat.color.setHex(0xffffff);
+      arm.armSleeveMat.needsUpdate = true;
+      if (arm.armSleeveAccentMat && slv.c2) arm.armSleeveAccentMat.color.set(slv.c2);
+    }
+  });
+
+  // 3D Leg / Calf / Knee Sleeve with ENERSKIN Taping / ZAMST ZG-MOTION Patella Ring Pattern!
+  const legSlv = SHOP_ITEMS.legsleeve.find((x) => x.id === gear.legsleeve) || SHOP_ITEMS.legsleeve[0];
+  [p.rig.rLeg, p.rig.lLeg].forEach((leg) => {
+    if (!leg || !leg.legSleeveCalf) return;
+    const showKnee = legSlv.color !== null && (legSlv.style === 'knee' || legSlv.style === 'full');
+    const showCalf = legSlv.color !== null && (legSlv.style === 'calf' || legSlv.style === 'full');
+    leg.legSleeveKnee.visible = showKnee;
+    leg.legSleeveKneeTrim.visible = showKnee;
+    leg.legSleeveCalf.visible = showCalf;
+    leg.legSleeveCalfTrim.visible = showCalf;
+    if (legSlv.color !== null) {
+      leg.legSleeveMat.map = getSleevePatternTexture(legSlv, true);
+      leg.legSleeveMat.color.setHex(0xffffff);
+      leg.legSleeveMat.needsUpdate = true;
+      leg.legSleeveAccentMat.color.setHex(legSlv.accent || legSlv.color);
+    }
+  });
+
+  // 3D Wrist Guard with Center Athletic Stripe Pattern!
+  const wbItem = SHOP_ITEMS.wrist.find((x) => x.id === gear.wrist) || SHOP_ITEMS.wrist[0];
+  const showWb = (wbItem.id !== 'none');
+  [p.rig.rArm, p.rig.lArm].forEach((arm) => {
+    if (arm && arm.wb) arm.wb.visible = (arm === p.rig.rArm && showWb);
+    if (arm && arm.wbMat && showWb) {
+      arm.wbMat.map = getWristPatternTexture(wbItem, cp);
+      arm.wbMat.color.setHex(0xffffff);
+      arm.wbMat.needsUpdate = true;
+    }
+  });
+  // Switch 3D Hairstyle cleanly (and hide hairCap/backHair for authentic 빡빡머리 'bald'!)
+  if (p.rig.hairStyles) {
+    const chosenHair = gear.hair || (p.isFemale ? 'ponytail' : 'twoblock');
+    const isBald = (chosenHair === 'bald');
+    if (p.rig.hairBase) {
+      p.rig.hairBase.hairCap.visible = !isBald;
+      p.rig.hairBase.backHair.visible = !isBald;
+    }
+    Object.entries(p.rig.hairStyles).forEach(([hk, hGrp]) => { hGrp.visible = (hk === chosenHair); });
+  }
+  if (typeof applyOutfitGroundRingStyle === 'function') {
+    applyOutfitGroundRingStyle(p, gear.outfit || 'default');
+  }
+
+}
+
+function getOutfitPrestigeTier(outfitId) {
+  if (outfitId === 'story_olympic_gold') return 'gold36';
+  if (outfitId === 'story_kor_pro') return 'kor12';
+  return 'basic';
+}
+
+function applyOutfitGroundRingStyle(p, outfitId) {
+  if (!p || !p.groundRingOuter) return;
+  const tier = getOutfitPrestigeTier(outfitId);
+  const ud = p.groundRingOuter.userData;
+  ud.tier = tier;
+  if (tier === 'gold36') {
+    ud.matA.color.setHex(0xfde047); ud.matA.opacity = 0.88;
+    ud.matB.color.setHex(0xf59e0b); ud.matB.opacity = 0.78;
+    p.groundRingOuter.visible = p.groundRing.visible;
+  } else if (tier === 'kor12') {
+    ud.matA.color.setHex(0xef4444); ud.matA.opacity = 0.84;
+    ud.matB.color.setHex(0x38bdf8); ud.matB.opacity = 0.84;
+    p.groundRingOuter.visible = p.groundRing.visible;
+  } else if (tier === 'premium') {
+    const out = (SHOP_ITEMS.outfit || []).find((x) => x.id === outfitId);
+    const accentHex = (out && typeof out.trim === 'number') ? out.trim : 0x38bdf8;
+    ud.matA.color.setHex(accentHex); ud.matA.opacity = 0.58;
+    ud.matB.color.setHex(0xe2e8f0); ud.matB.opacity = 0.42;
+    p.groundRingOuter.visible = p.groundRing.visible;
+  } else {
+    p.groundRingOuter.visible = false;
+  }
+}
+
+function applyOutfitNamecardFrame() {
+  const outfitId = userProfile.equippedOutfit || 'default';
+  const tier = getOutfitPrestigeTier(outfitId);
+
+  // 1) Home Profile Card (#btnOpenRecord)
+  const recBtn = document.getElementById('btnOpenRecord');
+  if (recBtn) {
+    recBtn.style.borderColor = '';
+    recBtn.style.boxShadow = '';
+    recBtn.style.background = '';
+    if (tier === 'gold36') {
+      recBtn.style.borderColor = '#fde047';
+      recBtn.style.boxShadow = '0 3px 0 #0b1120, 0 0 18px rgba(251, 191, 36, 0.55), inset 0 1.5px 0 rgba(254, 240, 138, 0.55)';
+      recBtn.style.background = 'linear-gradient(135deg, rgba(24,20,10,0.95), rgba(120,53,15,0.58) 55%, rgba(15,23,42,0.95))';
+    } else if (tier === 'kor12') {
+      recBtn.style.borderColor = '#38bdf8';
+      recBtn.style.boxShadow = '0 3px 0 #0b1120, 0 0 16px rgba(56, 189, 248, 0.48), inset 0 1.5px 0 rgba(248, 113, 113, 0.45)';
+      recBtn.style.background = 'linear-gradient(135deg, rgba(127,29,29,0.55), rgba(15,23,42,0.94) 50%, rgba(30,58,138,0.62))';
+    } else if (tier === 'premium') {
+      recBtn.style.borderColor = '#22d3ee';
+      recBtn.style.boxShadow = '0 3px 0 #0b1120, 0 0 12px rgba(34, 211, 238, 0.30), inset 0 1.5px 0 rgba(255,255,255,0.28)';
+    }
+  }
+
+  // 2) In-Game Scoreboard Player & P2P Opponent Namecards (Syncs Story 12★ / 36★ Frames on BOTH sides!)
+  const localBoardId = (state.mode === 'p2p' && state.p2pRole === 'guest') ? 'p2BoardSide' : 'p1BoardSide';
+  const otherBoardId = localBoardId === 'p1BoardSide' ? 'p2BoardSide' : 'p1BoardSide';
+  const myActiveOutfit = (state.mode === 'p2p') ? getActiveP2POutfitId() : outfitId;
+  const myBoardTier = getOutfitPrestigeTier(myActiveOutfit);
+  const oppBoardTier = (state.mode === 'p2p') ? getOutfitPrestigeTier(state.p2pRemoteOutfit || 'default') : 'basic';
+
+  const applyBoardFrame = (el, bTier) => {
+    if (!el) return;
+    el.style.borderColor = '';
+    el.style.boxShadow = '';
+    if (bTier === 'gold36') {
+      el.style.borderColor = '#fde047';
+      el.style.boxShadow = '0 0 14px rgba(250, 204, 21, 0.62), inset 0 0 10px rgba(250, 204, 21, 0.24)';
+    } else if (bTier === 'kor12') {
+      el.style.borderColor = '#f87171';
+      el.style.boxShadow = '0 0 12px rgba(56, 189, 248, 0.55), inset 0 0 8px rgba(239, 68, 68, 0.25)';
+    }
+  };
+  applyBoardFrame(document.getElementById(localBoardId), myBoardTier);
+  applyBoardFrame(document.getElementById(otherBoardId), oppBoardTier);
+}
+
+function applyCosmeticsToPlayer(p) {
+  if (!p || !p.rig || !p.rig.mats || p.id !== 1) return;
+  const g = getLocalGearSet();
+  applyGearSetToPlayer(p, g);
+  applyOutfitGroundRingStyle(p, g.outfit || 'default');
+  applyOutfitNamecardFrame();
+  const _p2pOSel = document.getElementById('p2pOutfitSelect');
+  if (_p2pOSel && _p2pOSel.options.length > 0) _p2pOSel.value = userProfile.equippedOutfit || 'default';
+  const _p2pRSel = document.getElementById('p2pRacketSelect');
+  if (_p2pRSel && _p2pRSel.options.length > 0) _p2pRSel.value = selectedRacketId;
+}
+
+function applyOutfitIdToPlayer(p, outfitId) {
+  if (!p || !p.rig || !p.rig.mats) return;
+  const m = p.rig.mats;
+  const out = SHOP_ITEMS.outfit.find((x) => x.id === outfitId) || SHOP_ITEMS.outfit[0];
+  if (out.top !== null) {
+    m.topMat.color.setHex(out.top);
+    m.sleeveMat.color.setHex(out.sleeve);
+    m.shortsMat.color.setHex(out.shorts);
+    m.trimMat.color.setHex(out.trim);
+  } else {
+    m.topMat.color.setHex(0xffffff);
+    m.sleeveMat.color.setHex(p.isFemale ? 0x0f172a : 0xf8fafc);
+    m.shortsMat.color.setHex(p.isFemale ? 0x1e293b : 0x1d4ed8);
+    m.trimMat.color.setHex(p.isFemale ? 0xfacc15 : 0xf97316);
+  }
+}
+
+function getActiveP2PRacketId() {
+  const sel = document.getElementById('p2pRacketSelect');
+  return (sel && sel.value && RACKETS[sel.value]) ? sel.value : selectedRacketId;
+}
+
+function getActiveP2POutfitId() {
+  const sel = document.getElementById('p2pOutfitSelect');
+  return (sel && sel.value) ? sel.value : (userProfile.equippedOutfit || 'default');
+}
+
+function populateP2PLoadoutSelectors() {
+  const rSel = document.getElementById('p2pRacketSelect');
+  const oSel = document.getElementById('p2pOutfitSelect');
+  if (rSel && rSel.options.length === 0) {
+    Object.values(RACKETS).forEach((rk) => {
+      const opt = document.createElement('option');
+      opt.value = rk.id;
+      opt.textContent = `${rk.balance.split(' ')[0]} ${rk.short} (${rk.pwr}/${rk.ctrl}/${rk.spd})`;
+      rSel.appendChild(opt);
+    });
+  }
+  if (rSel) rSel.value = selectedRacketId;
+  if (oSel && oSel.options.length === 0) {
+    SHOP_ITEMS.outfit.forEach((o) => {
+      const opt = document.createElement('option');
+      opt.value = o.id;
+      opt.textContent = o.name;
+      oSel.appendChild(opt);
+    });
+  }
+  if (oSel) oSel.value = userProfile.equippedOutfit || 'default';
+}
+
+function getTotalStoryStars() {
+  const stMap = userProfile.storyStars || {};
+  return Object.values(stMap).reduce((sum, v) => sum + Math.max(0, Math.min(3, Number(v) || 0)), 0);
+}
+
+function syncStoryStarRewards() {
+  const totalStars = getTotalStoryStars();
+  const newlyUnlocked = [];
+  if (!Array.isArray(userProfile.ownedOutfits)) userProfile.ownedOutfits = ['default'];
+  if (totalStars >= 12 && !userProfile.ownedOutfits.includes('story_kor_pro')) {
+    userProfile.ownedOutfits.push('story_kor_pro');
+    newlyUnlocked.push('🇰🇷 국가대표 스페셜 스킨 (12★)');
+  }
+  if (!Array.isArray(userProfile.ownedFx)) userProfile.ownedFx = ['default'];
+  if (totalStars >= 24 && !userProfile.ownedFx.includes('neon')) {
+    userProfile.ownedFx.push('neon');
+    newlyUnlocked.push('⚡ 사이버 네온 레전드 이펙트 (24★)');
+  }
+  if (totalStars >= 36 && !userProfile.ownedOutfits.includes('story_olympic_gold')) {
+    userProfile.ownedOutfits.push('story_olympic_gold');
+    newlyUnlocked.push('👑 올림픽 골드 챔피언 스킨 (36★)');
+  }
+  if (totalStars >= 36 && !userProfile.ownedFx.includes('gold')) {
+    userProfile.ownedFx.push('gold');
+    newlyUnlocked.push('👑 황금 불꽃 레전드 이펙트 (36★)');
+  }
+  return { totalStars, newlyUnlocked };
+}
+
+function renderStorySheet() {
+  const wrap = document.getElementById('storyStageList');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  const cleared = userProfile.storyCleared || 0;
+  const stMap = userProfile.storyStars || {};
+  const totalStars = getTotalStoryStars();
+  const curFx = userProfile.fxSkin || 'default';
+  const pct = Math.min(100, Math.round((totalStars / 36) * 100));
+
+  // Top 36-Star Exclusive Skin & Smash FX Milestone Card (ZERO stat difference — pure visual prestige!)
+  const mileCard = document.createElement('div');
+  mileCard.className = 'rounded-2xl p-3 bg-slate-900/95 border-2 border-amber-400/40 space-y-2 mb-2';
+  mileCard.innerHTML = `
+    <div class="flex items-center justify-between gap-2">
+      <div class="text-xs font-black text-amber-300">⭐ 스토리 누적 별 · ${totalStars} / 36 ★</div>
+      <div class="text-[9px] font-bold text-slate-300">스탯 차이 0 · 순수 스킨/이펙트</div>
+    </div>
+    <div class="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+      <div class="h-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 transition-all duration-500" style="width:${pct}%"></div>
+    </div>
+    <div class="grid grid-cols-3 gap-1.5 text-center text-[9px] font-black">
+      <div class="rounded-xl p-1.5 border ${totalStars >= 12 ? 'bg-emerald-950/60 border-emerald-400 text-emerald-200' : 'bg-slate-950/80 border-slate-800 text-slate-400'}">
+        <div>12★ ${totalStars >= 12 ? '✅' : '🔒'}</div>
+        <div class="mt-0.5 truncate">🇰🇷 국대 스킨</div>
+      </div>
+      <div class="rounded-xl p-1.5 border ${totalStars >= 24 ? 'bg-cyan-950/60 border-cyan-400 text-cyan-200' : 'bg-slate-950/80 border-slate-800 text-slate-400'}">
+        <div>24★ ${totalStars >= 24 ? '✅' : '🔒'}</div>
+        <div class="mt-0.5 truncate">⚡ 네온 이펙트</div>
+      </div>
+      <div class="rounded-xl p-1.5 border ${totalStars >= 36 ? 'bg-amber-950/60 border-amber-400 text-amber-200' : 'bg-slate-950/80 border-slate-800 text-slate-400'}">
+        <div>36★ ${totalStars >= 36 ? '✅' : '🔒'}</div>
+        <div class="mt-0.5 truncate">👑 골드 세트</div>
+      </div>
+    </div>
+    <div class="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-800">
+      <span class="text-[10px] font-black text-slate-300 shrink-0">✨ 스매시 이펙트</span>
+      <div class="flex items-center gap-1">
+        <button type="button" data-fx="default" class="fx-pick-btn px-2 py-1 rounded-lg text-[10px] font-black border ${curFx === 'default' ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-slate-800 text-slate-300 border-slate-700'}">기본</button>
+        <button type="button" data-fx="neon" ${totalStars >= 24 ? '' : 'disabled'} class="fx-pick-btn px-2 py-1 rounded-lg text-[10px] font-black border ${curFx === 'neon' ? 'bg-cyan-400 text-slate-950 border-cyan-300' : (totalStars >= 24 ? 'bg-slate-800 text-cyan-200 border-cyan-500/40' : 'bg-slate-900 text-slate-500 border-slate-800')}">⚡ 네온${totalStars >= 24 ? '' : '🔒'}</button>
+        <button type="button" data-fx="gold" ${totalStars >= 36 ? '' : 'disabled'} class="fx-pick-btn px-2 py-1 rounded-lg text-[10px] font-black border ${curFx === 'gold' ? 'bg-amber-300 text-slate-950 border-yellow-200' : (totalStars >= 36 ? 'bg-slate-800 text-amber-200 border-amber-500/40' : 'bg-slate-900 text-slate-500 border-slate-800')}">👑 골드${totalStars >= 36 ? '' : '🔒'}</button>
+      </div>
+    </div>`;
+  mileCard.querySelectorAll('.fx-pick-btn').forEach((b) => {
+    b.onclick = () => {
+      const pick = b.dataset.fx;
+      if (pick === 'neon' && totalStars < 24) return;
+      if (pick === 'gold' && totalStars < 36) return;
+      userProfile.fxSkin = pick;
+      saveProfile();
+      renderStorySheet();
+    };
+  });
+  wrap.appendChild(mileCard);
+
+  STORY_CHAPTERS.forEach((ch) => {
+    const chHdr = document.createElement('div');
+    chHdr.className = `px-3 py-1.5 rounded-xl border ${ch.badgeCls} flex items-center justify-between mt-2`;
+    chHdr.innerHTML = `<span class="text-[11px] font-black">${ch.title}</span><span class="text-[9px] font-bold opacity-85">${ch.sub}</span>`;
+    wrap.appendChild(chHdr);
+
+    STORY_STAGES.filter((s) => s.ch === ch.id).forEach((st) => {
+      const unlocked = st.idx <= cleared;
+      const isDone = st.idx < cleared;
+      const stars = Number(stMap[st.idx] || 0);
+      const starStr = [1, 2, 3].map((k) => (k <= stars ? '★' : '☆')).join('');
+      const card = document.createElement('div');
+      card.className = unlocked
+        ? 'brawl-card rounded-2xl p-3 bg-slate-900/95 flex items-center justify-between gap-2.5'
+        : 'rounded-2xl p-3 bg-slate-950/75 border border-slate-800 opacity-60 flex items-center justify-between gap-2.5';
+      card.innerHTML = `
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1.5">
+            <span class="text-base">${st.icon}</span>
+            <span class="text-xs sm:text-sm font-black text-white truncate">${st.name}</span>
+            <span class="text-[11px] font-black ${stars > 0 ? 'text-amber-300' : 'text-slate-600'} shrink-0 tracking-tight">${starStr}</span>
+          </div>
+          <div class="text-[10px] text-slate-300 mt-0.5">${st.desc}</div>
+          <div class="text-[10px] text-amber-300 font-bold mt-0.5">라이벌: ${st.rival} <span class="text-sky-300">(${st.styleTag})</span> · ${st.pts}점제 · 🪙 ${isDone ? Math.round(st.reward * 0.4) : st.reward} P</div>
+        </div>
+        <button type="button" ${unlocked ? '' : 'disabled'} class="${unlocked ? 'arcade-btn px-3 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-black shrink-0' : 'px-3 py-2 rounded-xl bg-slate-800 text-slate-500 text-xs font-black shrink-0'}">
+          ${unlocked ? (isDone ? '재도전' : '도전!') : '🔒 잠김'}
+        </button>`;
+      if (unlocked) {
+        card.querySelector('button').onclick = () => {
+          audio.ensure();
+          startStoryStage(st.idx);
+        };
+      }
+      wrap.appendChild(card);
+    });
+  });
+}
+
+// Unique Signature Wardrobe & Pro Form for Each of the 12 Story Mode Tournament Rivals!
+const STORY_RIVAL_LOADOUTS = [
+  { fem: false, charId: 'minjun',  hair: 'twoblock', outfit: 'cas_ynx_cream',  shoe: 'default',     acc: 'no_band',      sleeve: 'none',      legsleeve: 'none',     wrist: 'default',  racket: 'bs12' },
+  { fem: false, charId: 'minjun',  hair: 'leaf',     outfit: 'cas_vic_over',   shoe: 'default',     acc: 'wide_blk',     sleeve: 'none',      legsleeve: 'none',     wrist: 'ynx_wht',  racket: 'arc11pro' },
+  { fem: true,  charId: 'seoyeon', hair: 'bob',      outfit: 'cas_vic_mint',   shoe: 'ynx_65z4',    acc: 'wide_beige',   sleeve: 'none',      legsleeve: 'none',     wrist: 'ynx_wht',  racket: 'arc11pro' },
+  { fem: false, charId: 'minjun',  hair: 'comma',    outfit: 'cas_ynx_anorak', shoe: 'ynx_65z3_bl', acc: 'wide_blk',     sleeve: 'none',      legsleeve: 'calf_blk', wrist: 'ynx_wht',  racket: 'ax77pro' },
+  { fem: true,  charId: 'seoyeon', hair: 'ponytail', outfit: 'ynx_peach',      shoe: 'ynx_65z4',    acc: 'wide_melange', sleeve: 'blk_pro',   legsleeve: 'calf_blk', wrist: 'vic_lime', racket: 'nf700pro' },
+  { fem: true,  charId: 'jia',     hair: 'ponytail', outfit: 'ynx_kor_wht',    shoe: 'lime_volt',   acc: 'wide_melange', sleeve: 'blk_pro',   legsleeve: 'knee_pro', wrist: 'vic_lime', racket: 'ax88dpro' },
+  { fem: false, charId: 'taeo',    hair: 'guile',    outfit: 'story_kor_pro',  shoe: 'crimson_fire', acc: 'kor_band',     sleeve: 'blk_pro',   legsleeve: 'calf_wht', wrist: 'red_tape', racket: 'ax88dpro' },
+  { fem: false, charId: 'minjun',  hair: 'wolf',     outfit: 'emerald_pro',    shoe: 'lime_volt',   acc: 'wide_blk',     sleeve: 'blk_pro',   legsleeve: 'knee_pro', wrist: 'ynx_wht',  racket: 'nf1000z' },
+  { fem: false, charId: 'taeo',    hair: 'wolf',     outfit: 'kor_red',        shoe: 'crimson_fire', acc: 'shades',       sleeve: 'red_kor',   legsleeve: 'full_red', wrist: 'red_tape', racket: 'ax100zz' },
+  { fem: true,  charId: 'jia',     hair: 'hime',     outfit: 'cyber_neon',     shoe: 'gold_24k',    acc: 'gold_band',    sleeve: 'neon_cyan', legsleeve: 'full_red', wrist: 'gold_wb',  racket: 'ryuga2p' },
+  { fem: false, charId: 'taeo',    hair: 'bald',     outfit: 'royal_gold',     shoe: 'gold_24k',    acc: 'shades',       sleeve: 'gold_slv',  legsleeve: 'full_gold',wrist: 'gold_wb',  racket: 'axforce100' },
+  { fem: false, charId: 'taeo',    hair: 'pomade',   outfit: 'story_olympic_gold', shoe: 'gold_24k',acc: 'crown',        sleeve: 'gold_slv',  legsleeve: 'full_gold',wrist: 'gold_wb',  racket: 'dragon_gold' },
+];
+
+function startStoryStage(idx) {
+  const st = STORY_STAGES[idx];
+  if (!st) return;
+  state.storyStageIdx = idx;
+  state.storyRivalName = st.rival;
+  state.storySpeedMul = st.spd;
+  state.aiDiff = st.diff;
+  state.winPoints = st.pts;
+  startMatch('ai');
+  applyCourtTheme(st.theme || 'green');
+  // Dress the stage rival in their unique tournament signature gear & pro form!
+  const rv = STORY_RIVAL_LOADOUTS[idx];
+  if (rv) {
+    if (p2.isFemale !== rv.fem) swapPlayerCharacter(p2, rv.fem);
+    applyRacketToPlayer(p2, rv.racket);
+    applyGearSetToPlayer(p2, rv);
+  }
+  const stageAccents = ['#22c55e', '#34d399', '#10b981', '#06b6d4', '#38bdf8', '#3b82f6', '#ef4444', '#f472b6', '#f97316', '#a855f7', '#eab308', '#facc15'];
+  updateArenaBoardBanner(`${st.icon} ${st.name.replace(/^\d+\.\s*/, '')}   •   HIGH CLEAR`, stageAccents[idx] || '#f59e0b');
+  showCallout(`${st.icon} ${st.rival}: ${st.intro}`, 'bg-amber-400 border-slate-950 text-slate-950');
+}
+
+// ==================== LIVE 3D CHARACTER FX SWING & SCORE-PILLAR PREVIEW ====================
+let _fxPrevItem = null;
+let _fxPrevMode = 'swing'; // 'swing' | 'score'
+let _fxPrevTimer = 0;
+let _fxPrevContactFired = false;
+let _fxPrevPillarFired = false;
+
+function triggerFxPreviewCycle() {
+  _fxPrevTimer = 0;
+  _fxPrevContactFired = false;
+  _fxPrevPillarFired = false;
+  if (!_fxPrevItem) return;
+  if (_fxPrevMode === 'swing') {
+    p1.emote = null;
+    p1.swingMotion = 'fhOverhead';
+    p1.swingDuration = 0.44;
+    p1.swingTimer = 0.44;
+    p1.swingArc = [];
+    p1.swingArcColor = _fxPrevItem.c1 || '#38bdf8';
+    if (shuttleMesh) shuttleMesh.visible = true;
+    shuttle.x = p1.x + 0.15;
+    shuttle.y = 2.55;
+    shuttle.z = p1.z + 0.45;
+    shuttle.vx = 0; shuttle.vy = 0; shuttle.vz = 0;
+    shuttle.shotStyle = 'smash';
+    shuttle.isSmash = true;
+    state.shuttleTrail = [];
+  } else {
+    p1.y = 0;
+    p1.onGround = true;
+    p1.root.position.set(p1.x, 0, p1.z);
+    p1.swingTimer = 0;
+    p1.swingArc = [];
+    if (shuttleMesh) shuttleMesh.visible = false;
+    state.shuttleTrail = [];
+    if (_fxPrevItem.id === 'neon' || _fxPrevItem.id === 'gold') {
+      p1.emote = 'win';
+      p1.emotePhase = 0;
+      spawnStoryScorePillar(p1.x, p1.z - 0.55, _fxPrevItem.id);
+      _fxPrevPillarFired = true;
+    } else {
+      p1.emote = null;
+    }
+  }
+}
+
+function updateFxPreview3D(rawDt) {
+  if (!state.fxPreviewActive || !_fxPrevItem) return;
+  _fxPrevTimer += rawDt;
+
+  if (_fxPrevMode === 'swing') {
+    const cycleDur = (_fxPrevItem && (_fxPrevItem.id === 'neon' || _fxPrevItem.id === 'gold')) ? 2.85 : 2.15;
+    if (_fxPrevTimer >= cycleDur) {
+      triggerFxPreviewCycle();
+      return;
+    }
+    // Decrement real 3D swing timer so real 3D arm/torso/racket rig plays full smash swing!
+    if (p1.swingTimer > 0) p1.swingTimer = Math.max(0, p1.swingTimer - rawDt);
+
+    // Clean grounded standing smash (feet firmly planted on court — zero jumpy jitter!)
+    p1.y = 0;
+    p1.onGround = true;
+    p1.root.position.set(p1.x, 0, p1.z);
+
+    // Exact racket contact frame (t = 0.14s): clear 3-tier visual prestige!
+    const isGold = _fxPrevItem.id === 'gold';
+    const isNeon = _fxPrevItem.id === 'neon';
+    const isMythic = isGold || isNeon;
+    if (!_fxPrevContactFired && _fxPrevTimer >= 0.14) {
+      _fxPrevContactFired = true;
+      const rk = getRacketWorldPos(p1);
+      const c1 = _fxPrevItem.c1 || '#38bdf8';
+      const c2 = _fxPrevItem.c2 || '#facc15';
+      // Shop FX: crisp single burst | 24★ Neon: amplified dual burst | 36★ Gold: massive triple 24K burst!
+      spawnHitFX(rk.x, rk.y, rk.z, c1, isMythic ? 'perfect' : 'good', isMythic);
+      if (isNeon) {
+        spawnHitFX(rk.x + 0.14, rk.y + 0.06, rk.z - 0.18, c2, 'perfect', true);
+      } else if (isGold) {
+        spawnHitFX(rk.x + 0.18, rk.y + 0.08, rk.z - 0.18, '#fef08a', 'perfect', true);
+        spawnHitFX(rk.x - 0.16, rk.y + 0.14, rk.z - 0.28, '#f59e0b', 'perfect', true);
+      }
+      shuttle.x = rk.x; shuttle.y = rk.y; shuttle.z = rk.z;
+      // High, sweeping Clear arc so players can admire the full glowing FX ribbon trail across the court!
+      shuttle.vx = 0.55;
+      shuttle.vy = 5.35;
+      shuttle.vz = -6.15;
+      shuttle.isSmash = false;
+      shuttle.shotStyle = 'clear';
+      state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
+      try { audio.playShuttleHit('clear', 'perfect'); } catch (e) {}
+    }
+
+    if (_fxPrevContactFired && _fxPrevTimer < 1.85) {
+      if (!_fxPrevPillarFired) {
+        shuttle.x += shuttle.vx * rawDt;
+        shuttle.y = Math.max(0.08, shuttle.y + shuttle.vy * rawDt);
+        shuttle.vy -= 7.6 * rawDt;
+        shuttle.z += shuttle.vz * rawDt;
+        if (shuttleMesh) {
+          shuttleMesh.visible = true;
+          shuttleMesh.position.set(shuttle.x, shuttle.y, shuttle.z);
+        }
+        state.shuttleTrail.push({ x: shuttle.x, y: shuttle.y, z: shuttle.z });
+        if (state.shuttleTrail.length > (isMythic ? 30 : 22)) state.shuttleTrail.shift();
+        // Story Mythic exclusive: sparkling mid-flight comet embers trailing behind the shuttle!
+        if (isMythic && Math.random() < (isGold ? 0.55 : 0.38)) {
+          spawnHitFX(shuttle.x, shuttle.y, shuttle.z, isGold ? '#fde047' : '#c084fc', 'good', false);
+        }
+        // Landing impact on the far court!
+        if (shuttle.y <= 0.09) {
+          _fxPrevPillarFired = true;
+          if (isMythic) {
+            // STORY EXCLUSIVE: PUBG-style Skyward Light Pillar + Crown/Lightning erupts on landing!!
+            spawnStoryScorePillar(shuttle.x, shuttle.z, _fxPrevItem.id);
+            spawnCourtScorch(shuttle.x, shuttle.z, true);
+          } else {
+            // Normal Shop FX: clean floor spark only (no light pillar!)
+            spawnHitFX(shuttle.x, 0.22, shuttle.z, _fxPrevItem.c1 || '#38bdf8', 'good', false);
+          }
+        }
+      } else {
+        if (shuttleMesh) shuttleMesh.visible = false;
+        if (state.shuttleTrail.length) state.shuttleTrail.shift();
+      }
+    } else if (!_fxPrevContactFired && shuttleMesh) {
+      // Shuttle hovering right above racket before impact
+      const pre = _fxPrevTimer / 0.14;
+      shuttle.x = p1.x + 0.10;
+      shuttle.y = 2.25 - pre * 0.25;
+      shuttle.z = p1.z - 0.28;
+      shuttleMesh.visible = true;
+      shuttleMesh.position.set(shuttle.x, shuttle.y, shuttle.z);
+    } else {
+      if (shuttleMesh) shuttleMesh.visible = false;
+      if (state.shuttleTrail.length) state.shuttleTrail.shift();
+    }
+  } else {
+    // Score Finisher 3D Light Pillar loop (repeats every 2.45s for Story 24★ & 36★)
+    if (_fxPrevTimer >= 2.45) {
+      triggerFxPreviewCycle();
+    }
+  }
+}
+
+function closeFxPreviewModal(restoreShop = true) {
+  state.fxPreviewActive = false;
+  _fxPrevItem = null;
+  p1.y = 0;
+  p1.onGround = true;
+  p1.root.position.set(p1.x, 0, p1.z);
+  p1.swingTimer = 0;
+  p1.swingArc = [];
+  p1.emote = null;
+  if (shuttleMesh) shuttleMesh.visible = false;
+  state.shuttleTrail = [];
+  document.getElementById('fxPreviewModal')?.classList.add('hidden');
+  if (restoreShop && state.lobbyView === 'shop') {
+    document.getElementById('shopSheet')?.classList.remove('hidden');
+  }
+}
+
+function _updateFxPreviewButtons() {
+  if (!_fxPrevItem) return;
+  const item = _fxPrevItem;
+  const owned = userProfile.ownedFx || ['default'];
+  const isOwned = (!item.storyOnly && item.price === 0) || owned.includes(item.id);
+  const isEq = (userProfile.fxSkin || 'default') === item.id;
+  const canBuy = (userProfile.coins || 0) >= item.price;
+  const isStoryMythic = (item.id === 'neon' || item.id === 'gold');
+
+  const bSwing = document.getElementById('btnFxPrevSwing');
+  const bScore = document.getElementById('btnFxPrevScore');
+  if (bSwing && bScore) {
+    bSwing.className = _fxPrevMode === 'swing'
+      ? 'py-1.5 px-2 rounded-xl text-[11px] font-black border bg-amber-400 text-slate-950 border-amber-300 transition'
+      : 'py-1.5 px-2 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-300 border-slate-700 transition';
+    bScore.className = _fxPrevMode === 'score'
+      ? (isStoryMythic
+        ? 'py-1.5 px-2 rounded-xl text-[11px] font-black border bg-gradient-to-r from-cyan-400 to-amber-300 text-slate-950 border-amber-200 transition'
+        : 'py-1.5 px-2 rounded-xl text-[11px] font-black border bg-slate-700 text-amber-200 border-slate-500 transition')
+      : 'py-1.5 px-2 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-300 border-slate-700 transition';
+  }
+  const noteEl = document.getElementById('fxPrevOverlayNote');
+  if (noteEl) noteEl.classList.toggle('hidden', !(_fxPrevMode === 'score' && !isStoryMythic));
+
+  const actBtn = document.getElementById('btnFxPrevAction');
+  if (!actBtn) return;
+  if (isEq) {
+    actBtn.className = 'arcade-btn flex-1 py-2.5 px-3 rounded-xl bg-emerald-400 text-slate-950 text-xs font-black';
+    actBtn.textContent = '✓ 현재 장착 중';
+  } else if (isOwned) {
+    actBtn.className = 'arcade-btn flex-1 py-2.5 px-3 rounded-xl bg-sky-400 text-slate-950 text-xs font-black';
+    actBtn.textContent = '✨ 이펙트 장착하기';
+  } else if (item.storyOnly) {
+    actBtn.className = 'arcade-btn flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-violet-400 to-amber-300 text-slate-950 text-xs font-black';
+    actBtn.textContent = `🏆 스토리 투어 도전 (${item.brand})`;
+  } else if (canBuy) {
+    actBtn.className = 'arcade-btn flex-1 py-2.5 px-3 rounded-xl bg-amber-400 text-slate-950 text-xs font-black';
+    actBtn.textContent = `🪙 ${item.price.toLocaleString()} P 구매 · 장착`;
+  } else {
+    actBtn.className = 'flex-1 py-2.5 px-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 text-xs font-black';
+    actBtn.textContent = `🪙 ${item.price.toLocaleString()} P (포인트 부족)`;
+  }
+}
+
+function openFxPreviewModal(item, startMode = 'swing') {
+  _fxPrevItem = item;
+  _fxPrevMode = startMode;
+  state.fxPreviewActive = true;
+  // Temporarily hide shop drawer so the REAL 3D character & court fill the center viewport cleanly!
+  document.getElementById('shopSheet')?.classList.add('hidden');
+  const isMythic = (item.id === 'neon' || item.id === 'gold');
+  const badge = document.getElementById('fxPrevBadge');
+  if (badge) badge.textContent = item.brand || 'FX';
+  document.getElementById('fxPrevMythicTag')?.classList.toggle('hidden', !isMythic);
+  const title = document.getElementById('fxPrevTitle');
+  if (title) title.textContent = item.name;
+  const desc = document.getElementById('fxPrevDesc');
+  if (desc) desc.textContent = item.desc || '스윙·타격 시 전용 컬러 이펙트가 적용됩니다.';
+  _updateFxPreviewButtons();
+  document.getElementById('fxPreviewModal')?.classList.remove('hidden');
+  triggerFxPreviewCycle();
+}
+
+document.getElementById('btnCloseFxPrev')?.addEventListener('click', () => closeFxPreviewModal(true));
+document.getElementById('btnFxPrevSwing')?.addEventListener('click', () => {
+  audio.ensure();
+  _fxPrevMode = 'swing';
+  _updateFxPreviewButtons();
+  triggerFxPreviewCycle();
+});
+document.getElementById('btnFxPrevScore')?.addEventListener('click', () => {
+  audio.ensure();
+  _fxPrevMode = 'score';
+  _updateFxPreviewButtons();
+  triggerFxPreviewCycle();
+});
+document.getElementById('btnFxPrevReplay')?.addEventListener('click', () => {
+  audio.ensure();
+  triggerFxPreviewCycle();
+});
+document.getElementById('btnFxPrevAction')?.addEventListener('click', () => {
+  if (!_fxPrevItem) return;
+  audio.ensure();
+  const item = _fxPrevItem;
+  const owned = userProfile.ownedFx || (userProfile.ownedFx = ['default']);
+  const isOwned = (!item.storyOnly && item.price === 0) || owned.includes(item.id);
+  const isEq = (userProfile.fxSkin || 'default') === item.id;
+  if (isEq) { closeFxPreviewModal(true); return; }
+  if (!isOwned) {
+    if (item.storyOnly) {
+      closeFxPreviewModal(false);
+      showLobbyScreen('story');
+      showCallout(`🏆 스토리 투어 ${item.brand} 달성 시 자동 해금됩니다!`, 'bg-purple-950/95 border-amber-400 text-amber-200');
+      return;
+    }
+    if ((userProfile.coins || 0) < item.price) {
+      showCallout('🪙 포인트가 부족해요! 일일·주간 미션이나 스토리를 클리어해보세요!', 'bg-rose-950/95 border-rose-400 text-rose-200');
+      return;
+    }
+    userProfile.coins -= item.price;
+    owned.push(item.id);
+    audio.playWin();
+    showCallout(`🛍️ [${item.name}] 구매 완료!`, 'bg-emerald-400 border-slate-950 text-slate-950');
+  }
+  userProfile.fxSkin = item.id;
+  saveProfile();
+  renderShopSheet();
+  _updateFxPreviewButtons();
+  triggerFxPreviewCycle();
+});
+
+function renderShopSheet() {
+  const coinsEl = document.getElementById('shopCoinsBadge');
+  if (coinsEl) coinsEl.textContent = `🪙 ${userProfile.coins || 0} P`;
+  document.querySelectorAll('.shop-tab-btn').forEach((b) => {
+    b.className = b.dataset.shopTab === activeShopTab
+      ? 'shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-amber-400 text-slate-950 border-amber-300'
+      : 'shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700';
+  });
+  const grid = document.getElementById('shopItemGrid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  const isCasualOutfitItem = (it) => Boolean(it && (it.longPants || ['casual', 'cas_court', 'cas_mascot', 'anorak', 'hoodie', 'sweatshirt', 'track'].includes(it.wear)));
+  const shopKey = (activeShopTab === 'casual') ? 'outfit' : activeShopTab;
+  const rawList = SHOP_ITEMS[shopKey] || [];
+  const list = activeShopTab === 'outfit'
+    ? rawList.filter((it) => !isCasualOutfitItem(it))
+    : (activeShopTab === 'casual' ? rawList.filter((it) => isCasualOutfitItem(it)) : rawList);
+  if (!userProfile.ownedSleeves) userProfile.ownedSleeves = ['none'];
+  if (!userProfile.ownedLegSleeves) userProfile.ownedLegSleeves = ['none'];
+  if (!userProfile.ownedWrists) userProfile.ownedWrists = ['default'];
+  if (!userProfile.ownedHairs) userProfile.ownedHairs = ['twoblock', 'ponytail'];
+  const ownedMap = {
+    outfit: userProfile.ownedOutfits || ['default'],
+    shoe: userProfile.ownedShoes || ['default'],
+    racket: userProfile.ownedRackets || ['bs12', 'arc11pro'],
+    acc: userProfile.ownedAccs || ['none'],
+    sleeve: userProfile.ownedSleeves,
+    legsleeve: userProfile.ownedLegSleeves,
+    wrist: userProfile.ownedWrists,
+    hair: userProfile.ownedHairs,
+    fx: userProfile.ownedFx || ['default'],
+  };
+  const eqMap = {
+    outfit: userProfile.equippedOutfit || 'default',
+    shoe: userProfile.equippedShoe || 'default',
+    racket: selectedRacketId,
+    acc: userProfile.equippedAcc || 'no_band',
+    sleeve: userProfile.equippedSleeve || 'none',
+    legsleeve: userProfile.equippedLegSleeve || 'none',
+    wrist: userProfile.equippedWrist || 'none',
+    hair: userProfile.equippedHair || 'twoblock',
+    fx: userProfile.fxSkin || 'default', tl: userProfile.equippedTitle || 'rookie',
+  };
+  const owned = ownedMap[shopKey];
+  const equipped = eqMap[shopKey];
+
+  list.forEach((item) => {
+    const isOwned = (!item.storyOnly && item.price === 0) || owned.includes(item.id);
+    const isEq = equipped === item.id;
+    const canBuy = (userProfile.coins || 0) >= item.price;
+    const isPreviewing = shopPreviewState && shopPreviewState.tab === shopKey && shopPreviewState.item.id === item.id;
+    const card = document.createElement('div');
+    card.className = isPreviewing
+      ? 'cursor-pointer rounded-2xl p-2.5 bg-cyan-500/15 border-2 border-cyan-400 flex flex-col items-center justify-between gap-1.5 text-center transition'
+      : (isEq
+        ? 'cursor-pointer rounded-2xl p-2.5 bg-amber-500/15 border-2 border-amber-400 flex flex-col items-center justify-between gap-1.5 text-center transition'
+        : 'cursor-pointer rounded-2xl p-2.5 bg-slate-900/90 border border-slate-700 hover:border-cyan-400/70 flex flex-col items-center justify-between gap-1.5 text-center transition');
+    card.onclick = (ev) => {
+      if (ev.target && ev.target.closest('button')) return;
+      triggerHaptic(10);
+      if (activeShopTab === 'fx') {
+        audio.ensure();
+        openFxPreviewModal(item, 'swing');
+        return;
+      }
+      applyShopPreview(shopKey, item);
+      renderShopSheet();
+    };
+    const bCol = item.brand === 'AEROX' ? 'bg-sky-500/25 text-sky-300 border-sky-400/50' : (item.brand === 'VECTRA' ? 'bg-emerald-500/25 text-emerald-300 border-emerald-400/50' : (item.brand === 'ENERCORE' ? 'bg-rose-500/25 text-rose-300 border-rose-400/50' : (item.brand === 'Z-GUARD' ? 'bg-violet-500/25 text-violet-300 border-violet-400/50' : (item.brand === 'STRIDER' ? 'bg-red-500/25 text-red-300 border-red-400/50' : (item.brand === 'TECHPRO' ? 'bg-cyan-500/25 text-cyan-300 border-cyan-400/50' : 'bg-amber-500/25 text-amber-300 border-amber-400/50')))));
+    card.innerHTML = `
+      <div class="w-full flex items-center justify-between">
+        <span class="px-1.5 py-0.5 rounded text-[9px] font-black border ${bCol}">${item.brand || 'PRO'}</span>
+        ${isEq ? '<span class="text-[9px] font-black text-emerald-300">장착됨</span>' : ''}
+      </div>
+      <div class="py-0.5 flex items-center justify-center">${makeShopItemSVG(shopKey, item)}</div>
+      ${item.wearLabel ? `<span class="px-1.5 py-0.5 rounded-md text-[8px] font-black ${item.wear === 'casual' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40' : (item.wear === 'anorak' ? 'bg-orange-500/20 text-orange-300 border border-orange-400/40' : 'bg-sky-500/20 text-sky-300 border border-sky-400/40')}">${item.wearLabel}</span>` : ''}
+      <div class="text-[11px] font-black text-white leading-tight min-h-[26px] flex items-center justify-center">${item.name}</div>
+      ${activeShopTab === 'fx' ? `<span class="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-cyan-500/20 text-cyan-200 border border-cyan-400/40">▶ 스윙 미리보기</span>` : ''}
+      ${activeShopTab === 'racket' && RACKETS[item.id] ? (() => {
+        const rs = RACKETS[item.id];
+        return `<div class="w-full space-y-0.5 text-[9px] text-left bg-slate-950/75 rounded-lg p-1.5 border border-slate-800">
+          <div class="text-center font-black text-amber-300 mb-0.5">${rs.balance}</div>
+          <div class="flex items-center gap-1"><span class="w-7 text-rose-300">파워</span><div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-rose-500" style="width:${rs.pwr * 10}%"></div></div></div>
+          <div class="flex items-center gap-1"><span class="w-7 text-emerald-300">컨트롤</span><div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-emerald-400" style="width:${rs.ctrl * 10}%"></div></div></div>
+          <div class="flex items-center gap-1"><span class="w-7 text-sky-300">스피드</span><div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-sky-400" style="width:${rs.spd * 10}%"></div></div></div>
+        </div>`;
+      })() : ''}
+      <button type="button" class="w-full py-1.5 rounded-xl text-[11px] font-black ${isEq ? 'bg-emerald-400 text-slate-950' : (isOwned ? 'bg-sky-400 text-slate-950' : (canBuy ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-400'))}">
+        ${isEq ? '✓ 장착 중' : (isOwned ? '장착하기' : (item.storyOnly ? `🏆 ${item.brand} 해금` : `🪙 ${item.price} P`))}
+      </button>`;
+    card.querySelector('button').onclick = () => {
+      audio.ensure();
+      if (isEq) return;
+      if (!isOwned) {
+        if (item.storyOnly) {
+          if (activeShopTab === 'fx' && (item.id === 'neon' || item.id === 'gold')) {
+            openFxPreviewModal(item, 'swing');
+            return;
+          }
+          showCallout('🏆 스토리 투어 누적 별 달성 시 자동 해금되는 한정 스킨입니다!', 'bg-purple-950/95 border-purple-400 text-purple-200');
+          return;
+        }
+        if ((userProfile.coins || 0) < item.price) {
+          showCallout('🪙 포인트가 부족해요! 스토리 대회를 클리어해보세요!', 'bg-rose-950/95 border-rose-400 text-rose-200');
+          return;
+        }
+        userProfile.coins -= item.price;
+        owned.push(item.id);
+        audio.playWin();
+        showCallout(`🛍️ [${item.name}] 구매 완료!`, 'bg-emerald-400 border-slate-950 text-slate-950');
+      }
+      if (shopKey === 'outfit') userProfile.equippedOutfit = item.id;
+      else if (activeShopTab === 'shoe') userProfile.equippedShoe = item.id;
+      else if (activeShopTab === 'acc') userProfile.equippedAcc = item.id;
+      else if (activeShopTab === 'sleeve') userProfile.equippedSleeve = item.id;
+      else if (activeShopTab === 'legsleeve') userProfile.equippedLegSleeve = item.id;
+      else if (activeShopTab === 'wrist') userProfile.equippedWrist = item.id;
+      else if (activeShopTab === 'hair') userProfile.equippedHair = item.id;
+      else if (activeShopTab === 'fx') { userProfile.fxSkin = item.id; if (item.id === 'neon' || item.id === 'gold') spawnStoryScorePillar(p1.x, p1.z, item.id); else spawnHitFX(p1.x, 1.35, p1.z, item.c1 || '#facc15', 'perfect', true); }
+      else if (activeShopTab === 'racket') {
+        selectedRacketId = item.id;
+        userProfile.racketId = item.id;
+        applyRacketToPlayer(p1, item.id);
+        renderRacketSelector();
+      }
+      applyCosmeticsToPlayer(p1);
+      saveProfile();
+      renderShopSheet();
+    };
+    grid.appendChild(card);
+  });
+}
+
+let activeEquipSlot = 'racket';
+function renderEquipSheet() {
+  const cp = CHAR_PRESETS[userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun')] || CHAR_PRESETS.minjun;
+  const emojiMap = { minjun: '👦', seoyeon: '👧', taeo: '🧑', jia: '👩' };
+  document.getElementById('equipCharAvatar').textContent = emojiMap[cp.id] || '👦';
+  document.getElementById('equipCharName').textContent = `${getDisplayNickname()} (${cp.name})`;
+  const _eqR = getRankInfo(userProfile.trophies || 0);
+  document.getElementById('equipCharTier').innerHTML = `<span class="inline-flex items-center gap-1">${makeTierEmblemSVG(_eqR.idx, 18)}<span>${_eqR.name} · ${_eqR.isMax ? `${_eqR.tierRp} RP` : `${_eqR.tierRp}/100 RP`}</span></span>`;
+  document.getElementById('equipRecordMini').textContent = `최고 ${userProfile.recordSpeedKmh || 0}km/h · 스토리 ${userProfile.storyCleared || 0}/${STORY_STAGES.length} · ${getTotalStoryStars()}★`;
+
+  const eqOut = SHOP_ITEMS.outfit.find((x) => x.id === userProfile.equippedOutfit) || SHOP_ITEMS.outfit[0];
+  const eqShoe = SHOP_ITEMS.shoe.find((x) => x.id === userProfile.equippedShoe) || SHOP_ITEMS.shoe[0];
+  const eqAcc = SHOP_ITEMS.acc.find((x) => x.id === userProfile.equippedAcc) || SHOP_ITEMS.acc[0];
+  const eqSlv = SHOP_ITEMS.sleeve.find((x) => x.id === userProfile.equippedSleeve) || SHOP_ITEMS.sleeve[0];
+  const eqLeg = SHOP_ITEMS.legsleeve.find((x) => x.id === userProfile.equippedLegSleeve) || SHOP_ITEMS.legsleeve[0];
+  const eqWb  = SHOP_ITEMS.wrist.find((x) => x.id === userProfile.equippedWrist) || SHOP_ITEMS.wrist[0];
+  const eqHr  = SHOP_ITEMS.hair.find((x) => x.id === userProfile.equippedHair) || SHOP_ITEMS.hair[0];
+  const eqRkItem = SHOP_ITEMS.racket.find((x) => x.id === selectedRacketId) || SHOP_ITEMS.racket[0];
+  const rkSpec = RACKETS[selectedRacketId] || RACKETS.bs12;
+
+  document.getElementById('slotImgOutfit').innerHTML = makeShopItemSVG('outfit', eqOut);
+  document.getElementById('slotNameOutfit').textContent = eqOut.name;
+  document.getElementById('slotImgSleeve').innerHTML = makeShopItemSVG('sleeve', eqSlv);
+  document.getElementById('slotNameSleeve').textContent = eqSlv.name;
+  document.getElementById('slotImgLegSleeve').innerHTML = makeShopItemSVG('legsleeve', eqLeg);
+  document.getElementById('slotNameLegSleeve').textContent = eqLeg.name;
+  document.getElementById('slotImgShoe').innerHTML = makeShopItemSVG('shoe', eqShoe);
+  document.getElementById('slotNameShoe').textContent = eqShoe.name;
+  document.getElementById('slotImgAcc').innerHTML = makeShopItemSVG('acc', eqAcc);
+  document.getElementById('slotNameAcc').textContent = eqAcc.name;
+  document.getElementById('slotImgWrist').innerHTML = makeShopItemSVG('wrist', eqWb);
+  document.getElementById('slotNameWrist').textContent = eqWb.name;
+  document.getElementById('slotImgHair').innerHTML = makeShopItemSVG('hair', eqHr);
+  document.getElementById('slotNameHair').textContent = eqHr.name;
+  document.getElementById('slotImgRacket').innerHTML = makeShopItemSVG('racket', eqRkItem);
+  document.getElementById('slotNameRacket').textContent = rkSpec.short;
+  document.getElementById('slotBalRacket').textContent = rkSpec.balance;
+
+  // Update live stat bars
+  document.getElementById('statBarPwr').style.width = `${rkSpec.pwr * 10}%`;
+  document.getElementById('statValPwr').textContent = `${rkSpec.pwr} / 10`;
+  document.getElementById('statBarCtrl').style.width = `${rkSpec.ctrl * 10}%`;
+  document.getElementById('statValCtrl').textContent = `${rkSpec.ctrl} / 10`;
+  document.getElementById('statBarSpd').style.width = `${rkSpec.spd * 10}%`;
+  document.getElementById('statValSpd').textContent = `${rkSpec.spd} / 10`;
+
+  // Highlight active slot
+  document.querySelectorAll('.eq-slot-btn').forEach((b) => {
+    const on = b.dataset.eqSlot === activeEquipSlot;
+    b.classList.toggle('border-amber-400', on);
+    b.classList.toggle('bg-amber-500/15', on);
+    b.classList.toggle('border-slate-700', !on);
+  });
+
+  // Populate owned inventory bag for selected slot
+  const labelMap = { outfit: '유니폼', shoe: '배드민턴화', racket: '라켓', acc: '헤어밴드', sleeve: '암 슬리브', legsleeve: '레그 슬리브', wrist: '손목 보호대', hair: '헤어스타일' };
+  const ownedMap = {
+    outfit: userProfile.ownedOutfits || ['default'],
+    shoe: userProfile.ownedShoes || ['default'],
+    racket: userProfile.ownedRackets || ['bs12', 'arc11pro'],
+    acc: userProfile.ownedAccs || ['none'],
+    sleeve: userProfile.ownedSleeves || ['none'],
+    legsleeve: userProfile.ownedLegSleeves || ['none'],
+    wrist: userProfile.ownedWrists || ['default'],
+    hair: userProfile.ownedHairs || ['twoblock', 'ponytail'],
+  };
+  const curIdMap = {
+    outfit: userProfile.equippedOutfit || 'default',
+    shoe: userProfile.equippedShoe || 'default',
+    racket: selectedRacketId,
+    acc: userProfile.equippedAcc || 'no_band',
+    sleeve: userProfile.equippedSleeve || 'none',
+    legsleeve: userProfile.equippedLegSleeve || 'none',
+    wrist: userProfile.equippedWrist || 'none',
+    hair: userProfile.equippedHair || 'twoblock',
+  };
+  const ownedIds = ownedMap[activeEquipSlot];
+  const curId = curIdMap[activeEquipSlot];
+  const ownedItems = (SHOP_ITEMS[activeEquipSlot] || []).filter((it) => it.price === 0 || ownedIds.includes(it.id));
+
+  document.getElementById('equipBagTitle').textContent = `🎒 보유 중인 ${labelMap[activeEquipSlot]} (클릭해 장착)`;
+  document.getElementById('equipBagCount').textContent = `${ownedItems.length}개 보유`;
+  const bag = document.getElementById('equipBagGrid');
+  bag.innerHTML = '';
+  ownedItems.forEach((it) => {
+    const isEq = it.id === curId;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = isEq
+      ? 'rounded-xl p-1.5 bg-emerald-500/20 border-2 border-emerald-400 flex flex-col items-center gap-0.5 text-center transition'
+      : 'rounded-xl p-1.5 bg-slate-900/90 border border-slate-700 hover:border-amber-400 flex flex-col items-center gap-0.5 text-center transition';
+    btn.innerHTML = `<div class="scale-75 -my-2">${makeShopItemSVG(activeEquipSlot, it)}</div><div class="text-[10px] font-bold text-white truncate w-full">${it.name}</div><div class="text-[9px] font-black ${isEq ? 'text-emerald-300' : 'text-slate-400'}">${isEq ? '✓ 장착 중' : '장착'}</div>`;
+    btn.onclick = () => {
+      audio.ensure();
+      if (activeEquipSlot === 'outfit') userProfile.equippedOutfit = it.id;
+      else if (activeEquipSlot === 'shoe') userProfile.equippedShoe = it.id;
+      else if (activeEquipSlot === 'acc') userProfile.equippedAcc = it.id;
+      else if (activeEquipSlot === 'sleeve') userProfile.equippedSleeve = it.id;
+      else if (activeEquipSlot === 'legsleeve') userProfile.equippedLegSleeve = it.id;
+      else if (activeEquipSlot === 'wrist') userProfile.equippedWrist = it.id;
+      else if (activeEquipSlot === 'hair') userProfile.equippedHair = it.id;
+      else if (activeEquipSlot === 'racket') {
+        selectedRacketId = it.id;
+        userProfile.racketId = it.id;
+        applyRacketToPlayer(p1, it.id);
+        renderRacketSelector();
+      }
+      applyCosmeticsToPlayer(p1);
+      saveProfile();
+      renderEquipSheet();
+    };
+    bag.appendChild(btn);
+  });
+}
+
+function makeTierEmblemSVG(tierIdx = 0, size = 32) {
+  const t = RANK_TIERS[Math.max(0, Math.min(RANK_TIERS.length - 1, tierIdx))] || RANK_TIERS[0];
+  const gid = `tg_${t.idx}_${size}`;
+  const isNat = t.group === 'national';
+  const isSemi = t.group === 'semipro';
+  const isPro = t.group === 'pro';
+  const wings = (isNat || isSemi || isPro)
+    ? `<path d="M12 24 L2 18 L6 30 L2 38 L14 42 Z" fill="${t.rim}" opacity="0.92"/>
+       <path d="M52 24 L62 18 L58 30 L62 38 L50 42 Z" fill="${t.rim}" opacity="0.92"/>`
+    : '';
+  const proWings = (isSemi || isPro)
+    ? `<path d="M10 18 L1 10 L5 22 Z" fill="${t.c1}" opacity="0.95"/>
+       <path d="M54 18 L63 10 L59 22 Z" fill="${t.c1}" opacity="0.95"/>`
+    : '';
+  const crown = isPro
+    ? `<path d="M21 12 L25 4 L32 9 L39 4 L43 12 Z" fill="#fde047" stroke="#92400e" stroke-width="1.5"/>`
+    : (isSemi
+      ? `<polygon points="32,3 37,10 32,14 27,10" fill="#f5d0fe" stroke="#581c87" stroke-width="1.4"/>`
+      : (isNat
+        ? `<polygon points="32,4 34.5,9 40,9.5 35.8,13 37,18 32,15 27,18 28.2,13 24,9.5 29.5,9" fill="#fde047" stroke="#78350f" stroke-width="1"/>`
+        : `<circle cx="32" cy="10" r="3.2" fill="${t.rim}" opacity="0.9"/>`));
+  const ribbonTxt = t.group === 'local' ? '지역' : (t.group === 'national' ? '전국' : (isSemi ? 'SEMI' : 'KING'));
+  const fontSize = t.letter.length >= 2 ? 15 : 22;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" class="shrink-0 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]" aria-hidden="true">
+    <defs>
+      <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${t.c1}"/>
+        <stop offset="100%" stop-color="${t.c2}"/>
+      </linearGradient>
+    </defs>
+    ${wings}${proWings}${crown}
+    <path d="M32 11 L52 18 L49 41 L32 56 L15 41 L12 18 Z" fill="url(#${gid})" stroke="${t.rim}" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M32 16 L47 21 L44.5 39 L32 50 L19.5 39 L17 21 Z" fill="#0f172a" fill-opacity="0.34"/>
+    <text x="32" y="38" text-anchor="middle" fill="${t.txt}" font-family="'Black Han Sans','Noto Sans KR',sans-serif" font-size="${fontSize}" font-weight="900" stroke="#0f172a" stroke-width="1.2" paint-order="stroke">${t.letter}</text>
+    <rect x="20" y="45" width="24" height="10" rx="4" fill="#0f172a" stroke="${t.rim}" stroke-width="1.2"/>
+    <text x="32" y="52.5" text-anchor="middle" fill="${t.rim}" font-family="'Noto Sans KR',sans-serif" font-size="6.8" font-weight="900">${ribbonTxt}</text>
+  </svg>`;
+}
+function getRankInfo(trophies = userProfile.trophies || 0) {
+  const rp = Math.max(0, Math.floor(trophies || 0));
+  let cur = RANK_TIERS[0];
+  for (const tier of RANK_TIERS) { if (rp >= tier.min) cur = tier; }
+  const isMax = cur.idx === RANK_TIERS.length - 1;
+  const tierRp = rp - cur.min;
+  const span = isMax ? 100 : (cur.next - cur.min);
+  const pct = isMax ? 100 : Math.min(100, Math.round((tierRp / span) * 100));
+  const nextTier = !isMax ? RANK_TIERS[cur.idx + 1] : null;
+  return {
+    idx: cur.idx, name: cur.name, short: cur.short, group: cur.group,
+    min: cur.min, next: cur.next, isMax, tierRp, totalRp: rp,
+    pct, rem: isMax ? 0 : Math.max(0, cur.next - rp),
+    nextName: nextTier ? nextTier.name : '',
+    c1: cur.c1, rim: cur.rim,
+  };
+}
+function getRankTier() {
+  return getRankInfo(userProfile.trophies || 0).name;
+}
+
+function loadProfile() {
+  try {
+    const raw = window.localStorage?.getItem(PROFILE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      Object.assign(userProfile, parsed);
+      if (typeof parsed.trophies !== 'number') userProfile.trophies = (userProfile.wins || 0) * 25;
+      if (!Array.isArray(userProfile.ownedOutfits)) userProfile.ownedOutfits = ['default'];
+      if (!Array.isArray(userProfile.ownedShoes)) userProfile.ownedShoes = ['default'];
+      if (!Array.isArray(userProfile.ownedRackets)) userProfile.ownedRackets = ['bs12', 'arc11pro'];
+      if (!Array.isArray(userProfile.ownedAccs)) userProfile.ownedAccs = ['none'];
+      if (!Array.isArray(userProfile.ownedSleeves)) userProfile.ownedSleeves = ['none'];
+      if (!Array.isArray(userProfile.ownedLegSleeves)) userProfile.ownedLegSleeves = ['none'];
+      if (!Array.isArray(userProfile.ownedWrists)) userProfile.ownedWrists = ['default'];
+      if (!Array.isArray(userProfile.ownedHairs)) userProfile.ownedHairs = ['twoblock', 'ponytail'];
+      if (!userProfile.equippedHair) userProfile.equippedHair = userProfile.isFemale ? 'ponytail' : 'twoblock';
+      if (!userProfile.equippedLegSleeve) userProfile.equippedLegSleeve = 'none';
+      if (typeof userProfile.boardBannerText !== 'string') userProfile.boardBannerText = '';
+      if (!userProfile.storyStars || typeof userProfile.storyStars !== 'object') userProfile.storyStars = {};
+      if (!userProfile.fxSkin) userProfile.fxSkin = 'default';
+      if (!Array.isArray(userProfile.ownedFx)) userProfile.ownedFx = ['default'];
+    }
+  } catch (_) {}
+}
+
+let _profileSaveDirty = false;
+let _profileSaveTimer = null;
+function flushProfileSave(skipUI = false) {
+  if (_profileSaveTimer) { clearTimeout(_profileSaveTimer); _profileSaveTimer = null; }
+  if (!_profileSaveDirty) return;
+  _profileSaveDirty = false;
+  try { window.localStorage?.setItem(PROFILE_KEY, JSON.stringify(userProfile)); } catch (_) {}
+  if (!skipUI) refreshProfileUI();
+}
+function saveProfile() {
+  _profileSaveDirty = true;
+  if (typeof state !== 'undefined' && state.phase === 'rally') {
+    if (!_profileSaveTimer) {
+      const deferFlush = () => {
+        _profileSaveTimer = null;
+        if (typeof state !== 'undefined' && state.phase === 'rally') {
+          _profileSaveTimer = setTimeout(deferFlush, 450);
+          return;
+        }
+        flushProfileSave(false);
+      };
+      _profileSaveTimer = setTimeout(deferFlush, 650);
+    }
+    return;
+  }
+  flushProfileSave(false);
+}
+window.addEventListener('pagehide', () => flushProfileSave(true));
+window.addEventListener('beforeunload', () => flushProfileSave(true));
+
+function getDisplayNickname() {
+  const n = (userProfile.nickname || '').trim();
+  return n ? n.slice(0, 10) : '1P (나)';
+}
+
+function applyNickname(raw) {
+  const clean = String(raw || '').trim().slice(0, 10);
+  userProfile.nickname = clean || '플레이어';
+  saveProfile();
+  updateHud();
+  if (state.mode === 'p2p' && state.conn && state.conn.open) sendP2PProfile(state.conn);
+}
+
+function refreshProfileUI() {
+  const rInfo = getRankInfo(userProfile.trophies || 0);
+  const nick = getDisplayNickname();
+  const hem = document.getElementById('homeTierEmblem'); if (hem) hem.innerHTML = makeTierEmblemSVG(rInfo.idx, 32);
+  const hb = document.getElementById('homeRankBadge'); if (hb) hb.textContent = `${rInfo.name} · ${nick}`;
+  const hr = document.getElementById('homeRecordText');
+  if (hr) hr.textContent = `${rInfo.isMax ? `${rInfo.tierRp} RP` : `${rInfo.tierRp}/100 RP`} · ${userProfile.wins}승 ${userProfile.losses}패`;
+  const hc = document.getElementById('homeCoinsText'); if (hc) hc.textContent = `${userProfile.coins || 0} P`;
+  const sni = document.getElementById('settingsNickInput'); if (sni && document.activeElement !== sni) sni.value = userProfile.nickname || '';
+  const stem = document.getElementById('settingsTierEmblem');
+  if (stem) stem.innerHTML = makeTierEmblemSVG(rInfo.idx, 40);
+  const st = document.getElementById('settingsRankTier');
+  if (st) st.textContent = `${rInfo.name} · ${rInfo.isMax ? `${rInfo.tierRp} RP` : `${rInfo.tierRp}/100 RP`}${userProfile.demotionShield ? ' 🛡️' : ''}`;
+  const stBar = document.getElementById('settingsTierBar');
+  if (stBar) stBar.style.width = `${rInfo.pct}%`;
+  const stNext = document.getElementById('settingsTierNext');
+  if (stNext) stNext.textContent = rInfo.isMax ? '최고 등급 👑' : `${rInfo.nextName}까지 ${rInfo.rem} RP`;
+  const rw = document.getElementById('recWinLoss'); if (rw) rw.textContent = `${userProfile.wins}승 ${userProfile.losses}패`;
+  const rs = document.getElementById('recBestStreak'); if (rs) rs.textContent = `${userProfile.bestStreak}연승`;
+  const rm = document.getElementById('recMaxSpeed'); if (rm) rm.textContent = `${userProfile.recordSpeedKmh} km/h`;
+  const rp = document.getElementById('recPerfects'); if (rp) rp.textContent = `${userProfile.totalPerfects}회`;
+}
+
+function applyGraphicsQuality(q) {
+  state.gfxQuality = q === 'eco' ? 'eco' : 'high';
+  userProfile.gfxQuality = state.gfxQuality;
+  const isHigh = state.gfxQuality === 'high';
+  renderer.shadowMap.enabled = isHigh;
+  mainLight.castShadow = isHigh;
+  const bH = document.getElementById('btnGfxHigh');
+  const bE = document.getElementById('btnGfxEco');
+  if (bH && bE) {
+    bH.className = isHigh
+      ? 'py-1.5 rounded-lg text-[11px] font-black border bg-emerald-500/25 border-emerald-400 text-emerald-200'
+      : 'py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+    bE.className = !isHigh
+      ? 'py-1.5 rounded-lg text-[11px] font-black border bg-emerald-500/25 border-emerald-400 text-emerald-200'
+      : 'py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+  }
+  handleResize();
+  saveProfile();
+}
+
+
+function planNextMachineFeed() {
+  const L = ACADEMY_LESSONS[state.lessonIdx] || ACADEMY_LESSONS[0];
+  if (L.id === 'footwork') { shuttleMachine.nextFeed = null; return; }
+  state.machineCycle++;
+  let tx = 0, tz = 3.35, apexY = 4.6, flightT = 1.32;
+  const dir = state.machineDir;
+  if (dir === 'front') {
+    tx = (Math.random() - 0.5) * 1.15;
+    tz = 1.65 + Math.random() * 0.55;
+    apexY = 3.55; flightT = 1.06;
+  } else if (dir === 'back') {
+    tx = (Math.random() - 0.5) * 1.75;
+    tz = 5.45 + Math.random() * 0.85;
+    apexY = 5.35; flightT = 1.58;
+  } else if (dir === 'edge') {
+    // Pro Out-Line Edge Drill: kisses sidelines (±2.34m) & deep back boundary (6.28m) / tight front corners!
+    const corners = [
+      { x: -2.32, z: 6.28, a: 5.45, ft: 1.62 },
+      { x:  2.32, z: 6.28, a: 5.45, ft: 1.62 },
+      { x: -2.28, z: 1.85, a: 3.65, ft: 1.12 },
+      { x:  2.28, z: 1.85, a: 3.65, ft: 1.12 },
+      { x: -2.36, z: 4.15, a: 4.55, ft: 1.36 },
+      { x:  2.36, z: 4.15, a: 4.55, ft: 1.36 },
+    ];
+    const pick = corners[(state.machineCycle - 1) % corners.length];
+    tx = pick.x; tz = pick.z; apexY = pick.a; flightT = pick.ft;
+  } else if (dir === 'lr') {
+    tx = (state.machineCycle % 2 === 1 ? -1 : 1) * 2.15;
+    tz = 3.65;
+  } else if (dir === 'fb') {
+    const isFront = (state.machineCycle % 2 === 1);
+    tx = (Math.random() - 0.5) * 1.45;
+    tz = isFront ? 1.75 : 6.05;
+    apexY = isFront ? 3.60 : 5.35;
+    flightT = isFront ? 1.06 : 1.58;
+  } else if (dir === 'random') {
+    tx = (Math.random() * 2 - 1) * 2.28;
+    tz = 1.75 + Math.random() * 4.50;
+    apexY = 3.60 + ((tz - 1.75) / 4.50) * 1.80;
+    flightT = 1.06 + (tz - 1.75) * 0.12;
+  } else {
+    tx = (Math.random() - 0.5) * 0.45;
+    tz = (L.id === 'smash' || L.id === 'feint') ? 3.15 : (L.id === 'drop' ? 2.85 : 3.55);
+  }
+  if (L.id === 'smash' && dir === 'center') { apexY = 5.1; flightT = 1.45; }
+  else if (L.id === 'drop' && dir === 'center') { apexY = 3.9; flightT = 1.24; }
+
+  const startX = shuttleMachine.group.position.x;
+  const startZ = shuttleMachine.group.position.z + 0.35;
+  shuttleMachine.targetYaw = Math.atan2(tx - startX, tz - startZ);
+  // Natural barrel elevation pitch: tilts slightly higher for deep backcourt feeds, flatter for front net feeds!
+  shuttleMachine.targetPitch = Math.PI / 2 - (0.22 + Math.min(0.32, (apexY - 3.3) * 0.14));
+  shuttleMachine.nextFeed = { tx, tz, apexY, flightT };
+}
+
+function setMachineDir(dir) {
+  state.machineDir = dir;
+  document.querySelectorAll('.mdir-btn').forEach((b) => {
+    b.className = b.dataset.mdir === dir
+      ? 'mdir-btn flex-1 py-1 rounded-md text-[11px] font-bold border bg-amber-400 text-slate-950 border-amber-300'
+      : 'mdir-btn flex-1 py-1 rounded-md text-[11px] font-bold border bg-slate-800 text-slate-200 border-slate-600 hover:bg-slate-700';
+  });
+  if (state.mode === 'practice' && !shuttle.inPlay) planNextMachineFeed();
+}
+
+function renderLessonHUD() {
+  const ov = document.getElementById('tutorialOverlay');
+  if (!ov) return;
+  if (state.mode !== 'practice') { ov.classList.add('hidden'); return; }
+  const L = ACADEMY_LESSONS[state.lessonIdx] || ACADEMY_LESSONS[0];
+  document.getElementById('tutStepBadge').textContent = `L${state.lessonIdx + 1}/${ACADEMY_LESSONS.length}`;
+  document.getElementById('tutProgressBadge').textContent = `${Math.min(state.lessonHits, L.goal)}/${L.goal}`;
+  const ts = document.getElementById('tutTitleShort'); if (ts) ts.textContent = L.title;
+  document.getElementById('tutTitle').textContent = L.title;
+  const crs = L.courses ? L.courses[Math.min(state.lessonHits, L.courses.length - 1)] : null;
+  state.shotCourseTarget = crs;
+  if (crs) {
+    shotTargetZone.visible = true;
+    shotTargetZone.position.set(crs.x, 0.026, crs.z);
+    document.getElementById('tutDesc').textContent = `🎯 목표 코스: [${crs.name}] — ${L.desc}`;
+  } else {
+    shotTargetZone.visible = false;
+    document.getElementById('tutDesc').textContent = L.desc;
+  }
+  homePosPad.visible = (state.mode === 'practice');
+  document.getElementById('tutCoachTip').textContent = L.tip;
+  const dirRow = document.getElementById('machineDirRow');
+  if (dirRow) dirRow.classList.toggle('hidden', L.id === 'footwork');
+  updateTutorialButtonHighlights();
+  ov.classList.remove('hidden');
+}
+
+function updateTutorialButtonHighlights() {
+  const joyEl = document.getElementById('joyZone');
+  const btnJump = document.getElementById('btnJumpTouch');
+  const btnClear = document.querySelector('#touchControls button[data-act="clear"]');
+  const btnDrop = document.querySelector('#touchControls button[data-act="drop"]');
+  const btnSmash = document.querySelector('#touchControls button[data-act="smash"]');
+  [joyEl, btnJump, btnClear, btnDrop, btnSmash].forEach((el) => el?.classList.remove('tut-blink'));
+  if (state.mode !== 'practice') return;
+  const L = ACADEMY_LESSONS[state.lessonIdx];
+  if (!L) return;
+  if (L.id === 'footwork' || L.id === 'course') joyEl?.classList.add('tut-blink');
+  else if (L.id === 'clear' || L.id === 'drivenClear') btnClear?.classList.add('tut-blink');
+  else if (L.id === 'drop' || L.id === 'feint') btnDrop?.classList.add('tut-blink');
+  else if (L.id === 'smash') {
+    btnJump?.classList.add('tut-blink');
+    btnSmash?.classList.add('tut-blink');
+  }
+}
+
+function selectLesson(idx) {
+  state.lessonIdx = Math.max(0, Math.min(ACADEMY_LESSONS.length - 1, idx));
+  state.lessonHits = 0;
+  state.footworkIdx = 0;
+  state.machineTimer = 1.15;
+  state.machineCycle = 0;
+  const L = ACADEMY_LESSONS[state.lessonIdx];
+  setMachineDir(L.defaultDir);
+  p1.x = 0; p1.y = 0; p1.z = 3.2; p1.vx = 0; p1.vz = 0; p1.onGround = true; p1.emote = null;
+  shuttle.inPlay = false; shuttle.x = 0; shuttle.y = 1.25; shuttle.z = -3.5; shuttle.vx = 0; shuttle.vy = 0; shuttle.vz = 0;
+  state.shuttleTrail = [];
+  state.phase = 'rally';
+  footworkPad.visible = (L.id === 'footwork');
+  if (L.id === 'footwork') {
+    const ft = FOOTWORK_TARGETS[0];
+    footworkPad.position.set(ft.x, 0.025, ft.z);
+  } else {
+    planNextMachineFeed();
+  }
+  renderLessonHUD();
+  showCallout(`🎓 ${L.title}`, 'bg-amber-400 border-slate-950 text-slate-950');
+}
+
+function launchMachineShuttle() {
+  const L = ACADEMY_LESSONS[state.lessonIdx] || ACADEMY_LESSONS[0];
+  if (L.id === 'footwork') return;
+  if (!shuttleMachine.nextFeed) planNextMachineFeed();
+  const { tx, tz, apexY, flightT } = shuttleMachine.nextFeed;
+  shuttleMachine.nextFeed = null;
+
+  const startX = shuttleMachine.group.position.x;
+  const startZ = shuttleMachine.group.position.z + 0.35;
+  shuttleMachine.recoil = 1.0;
+  shuttleMachine.ledMat.color.setHex(0x34d399);
+
+  shuttle.x = startX; shuttle.y = 1.32; shuttle.z = startZ;
+  const vel = aimVelocityToTarget(startX, startZ, tx, tz, flightT, 'normal');
+  shuttle.vx = vel.vx; shuttle.vz = vel.vz;
+  shuttle.vy = Math.max(7.2, Math.min(10.8, (apexY - 1.32) * 2.15 + 1.8));
+  shuttle.inPlay = true; shuttle.lastHitter = 2; shuttle.hitLockTimer = 0.06;
+  shuttle.isSmash = false; shuttle.shotStyle = 'clear'; shuttle.hitGrade = 'good';
+  shuttle.isChanceBall = (L.id === 'smash'); shuttle.chanceNotified = false;
+  state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
+  state.rallyCount = 1;
+  audio.playMachineFeed();
+}
+
+function handlePracticePoint(winnerId, reasonText) {
+  const L = ACADEMY_LESSONS[state.lessonIdx] || ACADEMY_LESSONS[0];
+  shuttle.inPlay = false;
+  state.machineTimer = 1.25;
+  planNextMachineFeed();
+  if (L.id === 'footwork') return;
+  if (winnerId === 1) {
+    let matched = false, hint = '';
+    if (L.id === 'clear') {
+      matched = (state.lastP1ShotType === 'clear' || state.lastP1ShotType === 'under');
+      if (!matched) hint = '인(IN) 성공! 이번엔 ☁️ 클리어(G)로 쳐보세요!';
+    } else if (L.id === 'drop') {
+      matched = (state.lastP1ShotType === 'drop' || state.lastP1ShotType === 'hairpin');
+      if (!matched) hint = '인(IN) 성공! 이번엔 🍃 드롭(H)으로 쳐보세요!';
+    } else if (L.id === 'smash') {
+      matched = (state.lastP1ShotType === 'jumpSmash' || (state.lastP1ShotType === 'smash' && state.lastP1WasJump));
+      if (!matched) hint = '좋아요! ⬆ 점프(Space) 후 공중에서 🔥 스매시(F)를 눌러보세요!';
+    } else if (L.id === 'feint') {
+      matched = (state.lastP1ShotType === 'feint');
+    } else if (L.id === 'drivenClear') {
+      matched = Boolean(state.lastP1WasDrivenClear);
+      if (!matched) hint = '점프 중 🍃 드롭 또는 🍃 드롭 길게(PC E키)로 페인트를 써보세요!';
+    } else {
+      matched = true;
+    }
+    if (matched && state.shotCourseTarget) {
+      const dCourse = Math.hypot(shuttle.x - state.shotCourseTarget.x, shuttle.z - state.shotCourseTarget.z);
+      if (dCourse > 1.75) {
+        matched = false;
+        hint = `인(IN) 성공! 이번엔 방향키로 [${state.shotCourseTarget.name}] 노란 원 쪽을 노려보세요!`;
+      }
+    }
+    if (matched) {
+      state.lessonHits++;
+      audio.playScore(true);
+      renderLessonHUD();
+      if (state.lessonHits >= L.goal) {
+        if (state.lessonIdx < ACADEMY_LESSONS.length - 1) {
+          audio.playWin(); spawnConfetti(28);
+          showCallout(`🎉 ${L.title} 클리어! 다음 레슨으로 이동!`, 'bg-emerald-400 border-slate-950 text-slate-950');
+          setTimeout(() => { if (state.mode === 'practice') selectLesson(state.lessonIdx + 1); }, 1350);
+          state.machineTimer = 2.6;
+        } else {
+          audio.playWin(); spawnConfetti(55);
+          if (!userProfile.tutorialDone) {
+            userProfile.tutorialDone = true;
+            userProfile.trophies = (userProfile.trophies || 0) + 30;
+            saveProfile();
+            showCallout('🎓 아카데미 전체 수료! 보너스 +30 RP (계속 자유 연습 가능!)', 'bg-amber-400 border-slate-950 text-slate-950');
+          } else {
+            showCallout('🔥 종합 훈련 완벽 달성! 머신 방향을 바꿔가며 계속 연습해보세요!', 'bg-amber-400 border-slate-950 text-slate-950');
+          }
+        }
+      } else {
+        showCallout(`✅ 나이스 샷! (${state.lessonHits}/${L.goal})`, 'bg-emerald-950/95 border-emerald-400 text-emerald-200');
+      }
+    } else {
+      showCallout(hint, 'bg-amber-950/95 border-amber-400 text-amber-200');
+    }
+  } else {
+    audio.playShuttleFloorBounce();
+    showCallout(`${reasonText} · 다시 머신이 올려줍니다!`, 'bg-slate-900/95 border-slate-500 text-slate-200');
+  }
+}
+
+function startTutorial() {
+  state.mode = 'practice';
+  state.tutorialActive = true;
+  state.paused = false;
+  p2.root.visible = false; p2.groundRing.visible = false; if (p2.groundRingOuter) p2.groundRingOuter.visible = false;
+  shuttleMachine.group.visible = true;
+  document.getElementById('menuModal').classList.add('hidden');
+  document.getElementById('resultModal').classList.add('hidden');
+  document.getElementById('p2pPingPill')?.classList.add('hidden');
+  document.getElementById('btnChallenge')?.classList.add('hidden');
+  document.getElementById('reviewOverlay')?.classList.add('hidden');
+  document.getElementById('emoteBar')?.classList.add('hidden'); document.getElementById('emoteDock')?.classList.add('hidden');
+  updateHud();
+  selectLesson(0);
+}
+
+function advanceTutorial() { /* Handled by selectLesson & handlePracticePoint */ }
+
+function showResultModal(winnerId) {
+  const localId = getLocalControlledPlayer().id;
+  const didWin = winnerId === localId;
+  let isNewRecord = false;
+  const prevInfo = getRankInfo(userProfile.trophies || 0);
+  let rpDelta = 0;
+  let shieldUsed = false;
+  if (state.mode !== 'local') {
+    const isP2pMatch = (state.mode === 'p2p');
+    if (didWin) {
+      userProfile.wins++;
+      trackDailyMission('win', 1);
+      userProfile.winStreak++;
+      if (userProfile.winStreak > userProfile.bestStreak) userProfile.bestStreak = userProfile.winStreak;
+      if (isP2pMatch) {
+        const streakBonus = userProfile.winStreak >= 3 ? 10 : (userProfile.winStreak >= 2 ? 5 : 0);
+        const speedBonus = state.maxSpeedKmh >= 300 ? 5 : 0;
+        rpDelta = 25 + streakBonus + speedBonus;
+      } else {
+        rpDelta = 10;
+      }
+      userProfile.trophies = Math.max(0, (userProfile.trophies || 0) + rpDelta);
+      const nextInfo = getRankInfo(userProfile.trophies);
+      if (nextInfo.idx > prevInfo.idx) userProfile.demotionShield = true;
+    } else {
+      userProfile.losses++;
+      userProfile.winStreak = 0;
+      if (isP2pMatch) {
+        const rawAfter = (userProfile.trophies || 0) - 15;
+        if (rawAfter < prevInfo.min && prevInfo.idx > 0 && userProfile.demotionShield) {
+          // FC Online style 1-match demotion shield right after promotion!
+          userProfile.trophies = prevInfo.min;
+          userProfile.demotionShield = false;
+          rpDelta = prevInfo.min - prevInfo.totalRp;
+          shieldUsed = true;
+        } else if (rawAfter < prevInfo.min && prevInfo.idx > 0) {
+          // Demote to lower tier at 75 RP (prevInfo.min - 25)
+          userProfile.trophies = Math.max(0, prevInfo.min - 25);
+          rpDelta = userProfile.trophies - prevInfo.totalRp;
+        } else {
+          userProfile.trophies = Math.max(0, rawAfter);
+          rpDelta = userProfile.trophies - prevInfo.totalRp;
+        }
+      } else {
+        rpDelta = 0;
+      }
+    }
+    let coinDelta = 0;
+    let earnedStarsNow = 0, unlockedStoryRewards = [];
+    if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
+      const stObj = STORY_STAGES[state.storyStageIdx];
+      if (didWin) {
+        const firstClear = state.storyStageIdx >= (userProfile.storyCleared || 0);
+        coinDelta = firstClear ? stObj.reward : Math.round(stObj.reward * 0.4);
+        if (firstClear) userProfile.storyCleared = state.storyStageIdx + 1;
+        // 3-Star Challenge Evaluation: ★ Win | ★★ 2:0 or +4pt margin | ★★★ Smash/NetKill>=2 or Perfect>=3
+        earnedStarsNow = 1;
+        const margin = state.p1Score - state.p2Score;
+        if (state.p2Sets === 0 || margin >= 4) earnedStarsNow = 2;
+        if (earnedStarsNow === 2 && (state.smashWinners >= 2 || state.perfectCount >= 3)) earnedStarsNow = 3;
+        if (!userProfile.storyStars || typeof userProfile.storyStars !== 'object') userProfile.storyStars = {};
+        const prevTotalStars = Object.values(userProfile.storyStars).reduce((a, b) => a + (Number(b) || 0), 0);
+        const prevS = Number(userProfile.storyStars[state.storyStageIdx] || 0);
+        if (earnedStarsNow > prevS) userProfile.storyStars[state.storyStageIdx] = earnedStarsNow;
+        const syncRes = syncStoryStarRewards();
+        if (prevTotalStars < 24 && syncRes.totalStars >= 24) {
+          showCallout('🏅 새 업적 칭호 해금! [🏆 하이클리어 레전드]', 'bg-amber-400 border-slate-950 text-slate-950');
+        }
+        unlockedStoryRewards = [...(syncRes.newlyUnlocked || [])];
+        const stMeta = STORY_STAGES[state.storyStageIdx];
+        if (stMeta && earnedStarsNow > prevS) {
+          const tGrade = earnedStarsNow >= 3 ? '🏆 골드 트로피' : (earnedStarsNow === 2 ? '🥈 실버 트로피' : '🥉 브론즈 트로피');
+          unlockedStoryRewards.unshift(`${tGrade} · ${stMeta.short} 우승 장식 획득!`);
+        }
+        if (typeof renderTrophyCabinet === 'function') renderTrophyCabinet();
+        if (syncRes.totalStars >= 24 && userProfile.fxSkin === 'default') {
+          unlockedStoryRewards.push('⚡ 사이버 네온 스매시 이펙트 (24★)');
+        }
+      } else {
+        coinDelta = 25;
+      }
+    } else {
+      coinDelta = didWin ? (isP2pMatch ? 65 : 50) : 15;
+    }
+    userProfile.coins = (userProfile.coins || 0) + coinDelta;
+    const cEl = document.getElementById('resCoinDelta');
+    if (cEl) { cEl.textContent = `+${coinDelta} P`; cEl.classList.remove('hidden'); }
+    userProfile.totalPerfects += state.perfectCount;
+    if (state.maxSpeedKmh > userProfile.recordSpeedKmh) {
+      userProfile.recordSpeedKmh = state.maxSpeedKmh;
+      isNewRecord = true;
+    }
+    saveProfile();
+  }
+  const rInfo = getRankInfo(userProfile.trophies || 0);
+  const promoted = rInfo.idx > prevInfo.idx;
+  const demoted = rInfo.idx < prevInfo.idx;
+  if (promoted) spawnConfetti(70);
+  const tCard = document.getElementById('trophyRewardCard');
+  if (tCard) {
+    tCard.classList.toggle('hidden', state.mode === 'local');
+    const remEl = document.getElementById('resTierEmblem');
+    if (remEl) remEl.innerHTML = makeTierEmblemSVG(rInfo.idx, 44);
+    document.getElementById('resRankTier').textContent = rInfo.name;
+    const badgeEl = document.getElementById('resRankUpBadge');
+    if (badgeEl) {
+      if (promoted) {
+        badgeEl.textContent = '🎉 승급!';
+        badgeEl.className = 'px-2 py-0.5 rounded-lg bg-amber-400 border border-slate-950 text-[10px] font-black text-slate-950 animate-bounce';
+      } else if (demoted) {
+        badgeEl.textContent = '📉 강등';
+        badgeEl.className = 'px-2 py-0.5 rounded-lg bg-rose-500 border border-slate-950 text-[10px] font-black text-white';
+      } else if (shieldUsed) {
+        badgeEl.textContent = '🛡️ 강등 보호';
+        badgeEl.className = 'px-2 py-0.5 rounded-lg bg-sky-400 border border-slate-950 text-[10px] font-black text-slate-950';
+      } else {
+        badgeEl.className = 'hidden';
+      }
+    }
+    const dEl = document.getElementById('resTrophyDelta');
+    if (dEl) {
+      const sign = rpDelta > 0 ? '+' : '';
+      dEl.textContent = `${sign}${rpDelta} RP`;
+      dEl.className = rpDelta >= 0
+        ? 'brawl-pill px-2.5 py-0.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-black'
+        : 'brawl-pill px-2.5 py-0.5 rounded-lg bg-rose-500 text-white text-xs font-black';
+    }
+    document.getElementById('resTrophyBar').style.width = `${rInfo.pct}%`;
+    document.getElementById('resTrophyNow').textContent = rInfo.isMax ? `👑 자강 ${rInfo.tierRp} RP` : `${rInfo.tierRp} / 100 RP`;
+    document.getElementById('resTrophyNext').textContent = rInfo.isMax
+      ? '최고 티어 달성! 👑'
+      : `${rInfo.nextName} 승급까지 ${rInfo.rem} RP`;
+  }
+  document.getElementById('resultModal').classList.remove('hidden');
+  document.getElementById('resultEmoji').textContent = didWin ? '🏆' : '🔥';
+  document.getElementById('resultTitle').textContent = state.mode === 'local' ? (winnerId === 1 ? '1P 승리!' : '2P 승리!') : (didWin ? '승리했습니다!' : '아쉬운 패배!');
+  const _stDone = (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) ? STORY_STAGES[state.storyStageIdx] : null;
+  if (_stDone && didWin) {
+    const _sStr = [1, 2, 3].map((k) => (k <= (Number((userProfile.storyStars || {})[state.storyStageIdx] || 1)) ? '★' : '☆')).join('');
+    document.getElementById('resultSub').textContent = `${_sStr} · ${_stDone.rival}: ${_stDone.winQuote}`;
+  } else {
+    document.getElementById('resultSub').textContent = `세트 ${state.p1Sets} : ${state.p2Sets} · 최장 랠리 ${state.bestRally}회`;
+  }
+  const sSpd = document.getElementById('statMaxSpeed'); if (sSpd) sSpd.textContent = `${state.maxSpeedKmh} km/h`;
+  const sNr = document.getElementById('statNewRecordBadge'); if (sNr) sNr.classList.toggle('hidden', !isNewRecord);
+  const sPrf = document.getElementById('statPerfects'); if (sPrf) sPrf.textContent = `${state.perfectCount}회`;
+  const sSmw = document.getElementById('statSmashWins'); if (sSmw) sSmw.textContent = `${state.smashWinners}회`;
+}
+
+function resetArmedShotButtons() {
+  document.querySelectorAll('#touchControls button[data-act]').forEach((b) => {
+    b.classList.remove('pressed', 'armed-feint', 'armed-driven');
+    if (b._holdTimer) { clearTimeout(b._holdTimer); b._holdTimer = null; }
+    b._holdActive = false; b._holdArmed = false;
+    if (b._origHtml) b.innerHTML = b._origHtml;
+  });
+}
+
+function startMatch(mode = state.mode) {
+  if (mode !== 'p2p') {
+    document.getElementById('spectatorHudBar')?.classList.add('hidden');
+    document.getElementById('touchControls')?.classList.remove('hidden');
+    if (typeof syncSpectatorCrowd === 'function') syncSpectatorCrowd([]);
+  }
+  resetArmedShotButtons();
+  if (state.fxPreviewActive && typeof closeFxPreviewModal === 'function') closeFxPreviewModal(false);
+  while (typeof storyScorePillars !== 'undefined' && storyScorePillars.length > 0) {
+    disposeStoryPillar(storyScorePillars.shift());
+  }
+  if (mode !== 'p2p') {
+    state.p2pRemoteOutfit = 'default';
+    state.p2pPeerFxSkin = 'default';
+    state.p2pRemoteTitle = 'rookie';
+    if (typeof applyOutfitGroundRingStyle === 'function') applyOutfitGroundRingStyle(p2, 'default');
+  }
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  state.mode = mode;
+  if (mode !== 'ai') {
+    // Prevent Story Mode stage, rival name, or speed overrides from leaking into Friend 1:1 / Local / Practice!
+    state.storyStageIdx = null;
+    state.storyRivalName = '';
+    state.storySpeedMul = null;
+    if (mode !== 'p2p' || state.p2pRole === 'host') state.winPoints = userProfile.winPoints || 11;
+    updateArenaBoardBanner('', '#f59e0b');
+    applyCourtTheme('green');
+  }
+  if (mode === 'p2p') {
+    const myP2p = getLocalControlledPlayer();
+    applyRacketToPlayer(myP2p, getActiveP2PRacketId());
+    applyGearSetToPlayer(myP2p, getLocalGearSet(getActiveP2POutfitId()));
+  } else {
+    // Restore clean profile gear on p1 and strip any leftover P2P friend gear from p2!
+    if (p1.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale));
+    applyRacketToPlayer(p1, selectedRacketId);
+    applyCosmeticsToPlayer(p1);
+    applyGearSetToPlayer(p2, { charId: p2.isFemale ? 'seoyeon' : 'minjun', outfit: 'default', shoe: 'default', acc: 'no_band', sleeve: 'none', legsleeve: 'none', wrist: 'default' });
+    applyRacketToPlayer(p2, 'arc11pro');
+  }
+  p2.root.visible = true; p2.groundRing.visible = true;
+  shuttleMachine.group.visible = false; footworkPad.visible = false; shotTargetZone.visible = false; homePosPad.visible = false; state.needHomeReturn = false;
+  if (typeof updateTutorialButtonHighlights === 'function') updateTutorialButtonHighlights();
+  const _sb = document.getElementById('mainScoreboard'); if (_sb) { _sb.classList.remove('hidden'); _sb.style.boxShadow = ''; } state.slowMoTimer = 0;
+  document.getElementById('topRightHudBar')?.classList.remove('hidden');
+  if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = true;
+  if (typeof showroomPodium !== 'undefined') showroomPodium.visible = false;
+  document.getElementById('tutorialOverlay')?.classList.add('hidden'); state.p1Score = 0; state.p2Score = 0; state.p1Sets = 0; state.p2Sets = 0;
+  state.bestRally = 0; state.maxSpeedKmh = 0; state.perfectCount = 0; state.smashWinners = 0; state.speedRadarTimer = 0; state.server = 1; state.paused = false; document.getElementById('icoPause').textContent = '⏸'; document.getElementById('lblPause').textContent = '정지'; state.p1Challenges = 2; state.p2Challenges = 2; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden');
+  document.getElementById('menuModal').classList.add('hidden');
+  document.getElementById('resultModal').classList.add('hidden');
+  updatePingUI(mode === 'p2p' ? state.p2pPingMs : null);
+  resetServePosition();
+  if (mode === 'p2p') {
+    clearP2PCountdown();
+    state.phase = 'readyWait';
+    state.p2pHostReady = false;
+    state.p2pGuestReady = false;
+    document.getElementById('p2pReadyModal')?.classList.remove('hidden');
+    updateP2PReadyUI();
+    updateHud();
+  } else {
+    document.getElementById('p2pReadyModal')?.classList.add('hidden');
+    showCallout('LOVE ALL, PLAY! (0:0 경기 시작)', 'bg-amber-950/95 border-amber-400 text-amber-200');
+  }
+}
+
+let shopPreviewState = null;
+
+function getTodayDateKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function getWeekKey() {
+  const d = new Date();
+  const day = d.getDay();
+  const diff = (day === 0 ? -6 : 1 - day); // Monday as week start
+  const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() + diff);
+  return `${mon.getFullYear()}-${String(mon.getMonth() + 1).padStart(2, '0')}-${String(mon.getDate()).padStart(2, '0')}`;
+}
+
+function ensureDailyMissions() {
+  const today = getTodayDateKey();
+  if (!userProfile.dailyMissions || userProfile.dailyMissions.date !== today || userProfile.dailyMissions.ver !== 2) {
+    userProfile.dailyMissions = {
+      date: today,
+      ver: 2,
+      list: [
+        { id: 'smash',   title: '🔥 스매시 5회 성공',       target: 5, prog: 0, reward: 40, claimed: false },
+        { id: 'perfect', title: '⚡ 퍼펙트 타이밍 4회',     target: 4, prog: 0, reward: 50, claimed: false },
+        { id: 'win',     title: '🏆 오늘 경기 1승 달성',    target: 1, prog: 0, reward: 60, claimed: false },
+      ],
+    };
+  }
+  return userProfile.dailyMissions;
+}
+
+function ensureWeeklyMissions() {
+  const wk = getWeekKey();
+  if (!userProfile.weeklyMissions || userProfile.weeklyMissions.week !== wk) {
+    userProfile.weeklyMissions = {
+      week: wk,
+      list: [
+        { id: 'smash',   title: '🔥 주간 스매시 30회 성공',   target: 30, prog: 0, reward: 350, claimed: false },
+        { id: 'perfect', title: '⚡ 주간 퍼펙트 정타 25회',   target: 25, prog: 0, reward: 400, claimed: false },
+        { id: 'win',     title: '🏆 주간 경기 10승 달성',     target: 10, prog: 0, reward: 500, claimed: false },
+      ],
+    };
+  }
+  return userProfile.weeklyMissions;
+}
+
+function updateMissionBadgeDot() {
+  const dm = ensureDailyMissions();
+  const wm = ensureWeeklyMissions();
+  const hasClaimable = dm.list.some((m) => m.prog >= m.target && !m.claimed)
+    || wm.list.some((m) => m.prog >= m.target && !m.claimed);
+  const dot = document.getElementById('missionBadgeDot');
+  if (dot) dot.classList.toggle('hidden', !hasClaimable);
+}
+
+function trackDailyMission(id, amount = 1) {
+  if (state.mode === 'practice') return;
+  let changed = false;
+  [ensureDailyMissions(), ensureWeeklyMissions()].forEach((pack) => {
+    const q = pack.list.find((m) => m.id === id);
+    if (!q || q.claimed) return;
+    const prev = q.prog;
+    q.prog = Math.min(q.target, q.prog + amount);
+    if (q.prog !== prev) changed = true;
+  });
+  if (changed) {
+    saveProfile();
+    updateMissionBadgeDot();
+  }
+}
+
+
+function ensureAchievementStats() {
+  if (!userProfile.achStats || typeof userProfile.achStats !== 'object') {
+    userProfile.achStats = { smashes: 0, perfects: 0, netPushes: 0, counters: 0, deuceWins: 0, maxRally: 0 };
+  }
+  if (!userProfile.equippedTitle) userProfile.equippedTitle = 'rookie';
+  return userProfile.achStats;
+}
+
+function getAchievementValue(statKey) {
+  if (statKey === 'always') return 1;
+  if (statKey === 'storyStars') {
+    const st = userProfile.storyStars || {};
+    return Object.values(st).reduce((a, b) => a + (Number(b) || 0), 0);
+  }
+  const st = ensureAchievementStats();
+  return Number(st[statKey] || 0);
+}
+
+function isAchievementUnlocked(titleObj) {
+  return getAchievementValue(titleObj.stat) >= titleObj.target;
+}
+
+function recordAchievementStat(statKey, val, isMax = false) {
+  const st = ensureAchievementStats();
+  const prevUnlocked = new Set(ACHIEVEMENT_TITLES.filter(isAchievementUnlocked).map((t) => t.id));
+  if (isMax) st[statKey] = Math.max(Number(st[statKey] || 0), val);
+  else st[statKey] = Number(st[statKey] || 0) + val;
+  ACHIEVEMENT_TITLES.forEach((t) => {
+    if (!prevUnlocked.has(t.id) && isAchievementUnlocked(t)) {
+      showCallout(`🏅 새 업적 칭호 해금! [${t.name}]`, 'bg-amber-400 border-slate-950 text-slate-950');
+      audio.playScore(true);
+    }
+  });
+  saveProfile();
+}
+
+function syncTitleNamecards() {
+  ensureAchievementStats();
+  const myTitle = ACHIEVEMENT_TITLES.find((t) => t.id === userProfile.equippedTitle) || ACHIEVEMENT_TITLES[0];
+  const homePill = document.getElementById('homeTitlePill');
+  const homePillTxt = document.getElementById('homeTitlePillText');
+  if (homePillTxt) homePillTxt.textContent = myTitle.name;
+  if (homePill) {
+    const borderCol = myTitle.id === 'story_champ' ? 'border-yellow-300 shadow-[0_0_14px_rgba(253,224,71,0.45)]'
+      : myTitle.id === 'smash_king' ? 'border-amber-400'
+      : myTitle.id === 'perfect_machine' ? 'border-sky-400'
+      : myTitle.id === 'net_killer' ? 'border-rose-400'
+      : myTitle.id === 'counter_master' ? 'border-cyan-400'
+      : myTitle.id === 'deuce_clutch' ? 'border-violet-400'
+      : myTitle.id === 'rally_wall' ? 'border-emerald-400'
+      : 'border-sky-400/80';
+    homePill.className = `brawl-pill bg-slate-950/92 hover:bg-slate-900 px-3 py-1.5 rounded-xl border-2 ${borderCol} text-[11px] sm:text-xs font-black text-white flex items-center gap-1.5 max-w-[68%] transition active:scale-95`;
+  }
+  const p1Tag = document.getElementById('p1TitleTag');
+  const p2Tag = document.getElementById('p2TitleTag');
+  const isGuestP2P = (state.mode === 'p2p' && state.p2pRole === 'guest');
+  const remTitle = (state.mode === 'p2p')
+    ? (ACHIEVEMENT_TITLES.find((t) => t.id === (state.p2pRemoteTitle || 'rookie')) || ACHIEVEMENT_TITLES[0])
+    : null;
+  const applyTag = (el, tObj) => {
+    if (!el) return;
+    if (!tObj) { el.classList.add('hidden'); return; }
+    el.textContent = tObj.name;
+    el.className = `mt-0.5 inline-block max-w-full px-1.5 py-0.2 rounded-full border text-[7.5px] sm:text-[8.5px] font-black leading-tight truncate ${tObj.cls}`;
+  };
+  applyTag(p1Tag, isGuestP2P ? remTitle : myTitle);
+  applyTag(p2Tag, isGuestP2P ? myTitle : remTitle);
+}
+
+function renderTrophyCabinet() {
+  const starsMap = (userProfile && userProfile.storyStars && typeof userProfile.storyStars === 'object') ? userProfile.storyStars : {};
+  let wonCount = 0;
+  let goldCount = 0;
+  STORY_STAGES.forEach((st, idx) => {
+    const s = Number(starsMap[idx] || 0);
+    if (s >= 1) wonCount++;
+    if (s >= 3) goldCount++;
+  });
+  const homeTxt = document.getElementById('homeTrophyPillText');
+  if (homeTxt) homeTxt.textContent = `${wonCount}/${STORY_STAGES.length}`;
+  const cntEl = document.getElementById('settingsTrophyCount');
+  if (cntEl) {
+    cntEl.textContent = wonCount >= STORY_STAGES.length
+      ? `👑 그랜드 슬램 (${wonCount}/${STORY_STAGES.length})`
+      : `${wonCount} / ${STORY_STAGES.length} 우승` + (goldCount > 0 ? ` · 골드 ${goldCount}` : '');
+    cntEl.className = wonCount >= STORY_STAGES.length
+      ? 'text-[9.5px] font-black text-yellow-300 tabular-nums'
+      : 'text-[9.5px] font-black text-amber-200 tabular-nums';
+  }
+  const grid = document.getElementById('settingsTrophyCabinet');
+  if (!grid) return;
+  grid.innerHTML = '';
+  STORY_STAGES.forEach((st, idx) => {
+    const s = Number(starsMap[idx] || 0);
+    const cell = document.createElement('div');
+    let icon = '🏆', tierCls = 'bg-slate-900/70 border-slate-800 text-slate-600 opacity-50', starStr = '미우승';
+    if (s >= 3) {
+      icon = '🏆';
+      tierCls = 'bg-gradient-to-b from-amber-500/25 to-yellow-600/15 border-yellow-300/90 text-yellow-200 shadow-[0_0_10px_rgba(250,204,21,0.28)]';
+      starStr = '★★★';
+    } else if (s === 2) {
+      icon = '🥈';
+      tierCls = 'bg-gradient-to-b from-slate-300/20 to-slate-500/15 border-slate-300/80 text-slate-100';
+      starStr = '★★';
+    } else if (s === 1) {
+      icon = '🥉';
+      tierCls = 'bg-gradient-to-b from-orange-500/20 to-amber-800/20 border-orange-400/75 text-orange-200';
+      starStr = '★';
+    }
+    cell.className = `rounded-xl border p-1.5 flex flex-col items-center justify-center text-center gap-0.5 ${tierCls}`;
+    cell.innerHTML = `
+      <span class="text-base leading-none ${s === 0 ? 'grayscale opacity-35' : ''}">${icon}</span>
+      <span class="text-[8px] font-black leading-tight truncate w-full">${st.short}</span>
+      <span class="text-[7.5px] font-extrabold leading-none ${s >= 3 ? 'text-yellow-300' : (s > 0 ? 'text-amber-200/90' : 'text-slate-500')}">${starStr}</span>`;
+    grid.appendChild(cell);
+  });
+}
+
+
+function renderMissionSheet() {
+  const dm = ensureDailyMissions();
+  const wm = ensureWeeklyMissions();
+  const wrap = document.getElementById('missionList');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+
+  const renderSection = (titleText, subText, accentCls, list) => {
+    const hdr = document.createElement('div');
+    hdr.className = `px-3 py-1.5 rounded-xl border ${accentCls} flex items-center justify-between`;
+    hdr.innerHTML = `<span class="text-[11px] font-black">${titleText}</span><span class="text-[9px] font-bold opacity-85">${subText}</span>`;
+    wrap.appendChild(hdr);
+
+    list.forEach((m) => {
+      const done = m.prog >= m.target;
+      const pct = Math.min(100, Math.round((m.prog / m.target) * 100));
+      const row = document.createElement('div');
+      row.className = 'rounded-2xl p-3 bg-slate-900/90 border ' + (done && !m.claimed ? 'border-emerald-400 bg-emerald-500/10' : 'border-slate-700');
+      row.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-black text-white">${m.title}</div>
+            <div class="mt-1.5 flex items-center gap-2">
+              <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full ${done ? 'bg-emerald-400' : 'bg-amber-400'} transition-all" style="width:${pct}%"></div>
+              </div>
+              <span class="text-[10px] font-black text-slate-300 tabular-nums">${m.prog}/${m.target}</span>
+            </div>
+          </div>
+          <button type="button" class="shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-black ${m.claimed ? 'bg-slate-800 text-slate-500' : (done ? 'arcade-btn bg-emerald-400 text-slate-950' : 'bg-slate-800 text-amber-300')}">
+            ${m.claimed ? '✓ 완료' : (done ? `🪙 +${m.reward} P` : `+${m.reward} P`)}
+          </button>
+        </div>`;
+      const btn = row.querySelector('button');
+      btn.onclick = () => {
+        if (m.claimed || !done) return;
+        m.claimed = true;
+        userProfile.coins = (userProfile.coins || 0) + m.reward;
+        triggerHaptic([16, 24, 20]);
+        audio.playScore(true);
+        saveProfile();
+        updateMissionBadgeDot();
+        renderMissionSheet();
+      };
+      wrap.appendChild(row);
+    });
+  };
+
+  renderSection('📅 일일 미션', '매일 00시 초기화 · 총 150 P', 'text-emerald-300 border-emerald-500/40 bg-emerald-950/40', dm.list);
+  renderSection('🗓️ 주간 미션', '매주 월요일 초기화 · 총 1,250 P', 'text-amber-300 border-amber-500/40 bg-amber-950/40 mt-2', wm.list);
+
+  // Achievement Titles & Namecard Showcase (Zero-P2W Pure Prestige!)
+  ensureAchievementStats();
+  const tHdr = document.createElement('div');
+  tHdr.className = 'px-3 py-1.5 rounded-xl border text-violet-300 border-violet-500/40 bg-violet-950/40 mt-2 flex items-center justify-between';
+  const unlockedCnt = ACHIEVEMENT_TITLES.filter(isAchievementUnlocked).length;
+  tHdr.innerHTML = `<span class="text-[11px] font-black">🏅 업적 칭호 · 네임카드 자랑</span><span class="text-[9px] font-bold opacity-85">${unlockedCnt}/${ACHIEVEMENT_TITLES.length} 해금</span>`;
+  wrap.appendChild(tHdr);
+
+  const tGrid = document.createElement('div');
+  tGrid.className = 'grid grid-cols-2 gap-1.5';
+  ACHIEVEMENT_TITLES.forEach((t) => {
+    const val = getAchievementValue(t.stat);
+    const unlocked = val >= t.target;
+    const equipped = userProfile.equippedTitle === t.id;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'text-left rounded-2xl p-2.5 border transition ' + (
+      equipped ? 'border-amber-400 bg-amber-500/15 ring-1 ring-amber-400/60' :
+      (unlocked ? 'border-slate-700 bg-slate-900/90 hover:border-violet-400/70' : 'border-slate-800 bg-slate-950/60 opacity-65')
+    );
+    card.innerHTML = `
+      <div class="flex items-center justify-between gap-1">
+        <span class="px-1.5 py-0.5 rounded-full border text-[9px] font-black leading-none ${t.cls}">${t.name}</span>
+        <span class="text-[9px] font-black ${equipped ? 'text-amber-300' : (unlocked ? 'text-emerald-300' : 'text-slate-500')}">${equipped ? '장착중' : (unlocked ? '장착' : `${Math.min(val, t.target)}/${t.target}`)}</span>
+      </div>
+      <div class="mt-1.5 text-[9.5px] font-bold text-slate-300 leading-snug">${t.desc}</div>`;
+    card.onclick = () => {
+      if (!unlocked) {
+        showCallout(`🔒 조건 미달성 (${Math.min(val, t.target)}/${t.target}) · ${t.desc}`, 'bg-slate-900/95 border-slate-500 text-slate-200');
+        return;
+      }
+      userProfile.equippedTitle = t.id;
+      saveProfile();
+      syncTitleNamecards();
+      triggerHaptic(14);
+      audio.playScore(true);
+      showCallout(`🏅 [${t.name}] 네임카드 칭호 장착 완료!`, 'bg-violet-950/95 border-violet-400 text-violet-200');
+      renderMissionSheet();
+    };
+    tGrid.appendChild(card);
+  });
+  wrap.appendChild(tGrid);
+}
+
+function applyShopPreview(tab, item) {
+  if (tab === 'fx') {
+    spawnHitFX(p1.x, 1.38, p1.z, item.c1 || '#facc15', 'perfect', true);
+    if (item.id === 'neon' || item.id === 'gold') spawnHitFX(p1.x, 1.38, p1.z, item.c2 || '#fde047', 'perfect', true);
+    showCallout(`✨ ${item.name} 미리보기!`, 'bg-slate-900/95 border-amber-400 text-amber-200');
+    return;
+  }
+  shopPreviewState = { tab, item };
+  const gear = getLocalGearSet();
+  if (tab === 'racket') {
+    applyRacketToPlayer(p1, item.id);
+  } else {
+    gear[tab] = item.id;
+    applyGearSetToPlayer(p1, gear);
+  }
+  const pill = document.getElementById('shopPreviewPill');
+  if (pill) pill.textContent = `✨ 3D 미리보기 · ${item.name} (${item.price > 0 ? item.price + ' P' : '무료'})`;
+  document.getElementById('btnShopResetPreview')?.classList.remove('hidden');
+}
+
+function clearShopPreview() {
+  shopPreviewState = null;
+  applyRacketToPlayer(p1, selectedRacketId);
+  applyCosmeticsToPlayer(p1);
+  const pill = document.getElementById('shopPreviewPill');
+  if (pill) pill.textContent = '✨ 카드를 누르면 3D 캐릭터에 미리 입어볼 수 있어요!';
+  document.getElementById('btnShopResetPreview')?.classList.add('hidden');
+}
+
+function showLobbyScreen(view = 'home') {
+  resetArmedShotButtons();
+  if (state.fxPreviewActive) closeFxPreviewModal(false);
+  state.lobbyView = view;
+  document.getElementById('homeView').classList.toggle('hidden', view !== 'home');
+  document.getElementById('p2pSheet').classList.toggle('hidden', view !== 'p2p');
+  document.getElementById('settingsSheet').classList.toggle('hidden', view !== 'settings');
+  document.getElementById('storySheet').classList.toggle('hidden', view !== 'story');
+  document.getElementById('shopSheet').classList.toggle('hidden', view !== 'shop');
+  document.getElementById('equipSheet').classList.toggle('hidden', view !== 'equip');
+  document.getElementById('missionSheet')?.classList.toggle('hidden', view !== 'missions');
+  // Keep 3D character crystal-clear in both Shop & Equipment Locker!
+  const isShowroom = (view === 'shop' || view === 'equip');
+  const posterEl = document.getElementById('lobbyPosterBg');
+  if (posterEl) {
+    posterEl.classList.toggle('opacity-0', isShowroom);
+    posterEl.classList.toggle('opacity-100', !isShowroom);
+  }
+  const mm = document.getElementById('menuModal');
+  if (mm) {
+    if (isShowroom) {
+      mm.classList.remove('from-slate-950/75', 'via-slate-950/10', 'to-slate-950/88', 'from-slate-950/60', 'via-slate-950/15', 'to-slate-950/80');
+      mm.classList.add('from-slate-950/15', 'via-transparent', 'to-slate-950/75');
+    } else {
+      mm.classList.remove('from-slate-950/15', 'via-transparent', 'to-slate-950/75');
+      mm.classList.add('from-slate-950/75', 'via-slate-950/10', 'to-slate-950/88');
+    }
+  }
+  if (view !== 'shop') {
+    clearShopPreview();
+  } else {
+    renderShopSheet();
+  }
+  document.getElementById('mainScoreboard')?.classList.toggle('hidden', isShowroom);
+  document.getElementById('topRightHudBar')?.classList.toggle('hidden', isShowroom);
+  if (typeof p2 !== 'undefined' && p2.root) {
+    p2.root.visible = !isShowroom;
+    if (p2.groundRing) p2.groundRing.visible = !isShowroom;
+    if (p2.groundRingOuter && isShowroom) p2.groundRingOuter.visible = false;
+  }
+  if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = !isShowroom;
+  if (typeof showroomPodium !== 'undefined') {
+    showroomPodium.visible = isShowroom;
+    showroomPodium.position.set(p1.x, 0, p1.z);
+  }
+  if (isShowroom) {
+    state.shopSpinAngle = 0;
+    state.shopSpinVel = 0;
+    state.shopSpinTarget = null;
+    document.querySelectorAll('.showroom-flip-btn').forEach((b) => { b.textContent = '🔄 뒤태'; });
+    p1.x = 0; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vy = 0; p1.vz = 0; p1.onGround = true; p1.swingTimer = 0; p1.emote = null; p1.root.position.set(0, 0, 2.85);
+    if (typeof showroomPodium !== 'undefined') showroomPodium.position.set(0, 0, 2.85);
+  } else {
+    p1.root.rotation.y = 0;
+  }
+  if (view === 'p2p') populateP2PLoadoutSelectors();
+  if (view === 'story') renderStorySheet();
+  if (view === 'equip') renderEquipSheet();
+  if (view === 'missions') renderMissionSheet();
+  if (view === 'settings' || view === 'home') renderTrophyCabinet();
+  if (view === 'home') { if (p1 && p1.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale)); applyRacketToPlayer(p1, selectedRacketId); applyCosmeticsToPlayer(p1); }
+  updateMissionBadgeDot();
+  updateHomeSummary();
+  if (typeof applyOutfitNamecardFrame === 'function') applyOutfitNamecardFrame();
+}
+
+function updateHomeSummary() {
+  const el = document.getElementById('homeSummaryText');
+  if (!el) return;
+  const rk = (RACKETS[selectedRacketId] || RACKETS.bs12).short;
+  const handKr = p1.handedness === 'left' ? '왼손' : '오른손';
+  const diffKr = { easy: '쉬움', normal: '보통', hard: '어려움' }[state.aiDiff];
+  el.textContent = `${rk} · ${handKr} · ${state.winPoints}점제 · AI ${diffKr}`;
+}
+
+document.getElementById('btnPlayAi').onclick = () => { audio.ensure(); state.storyStageIdx = null; state.storyRivalName = ''; state.storySpeedMul = null; state.aiDiff = userProfile.aiDiff || 'normal'; state.winPoints = userProfile.winPoints || 11; updateArenaBoardBanner('', '#f59e0b'); startMatch('ai'); };
+document.getElementById('btnPlayLocal').onclick = () => { audio.ensure(); state.storyStageIdx = null; state.storyRivalName = ''; state.storySpeedMul = null; startMatch('local'); };
+document.getElementById('btnOpenStory').onclick = () => { audio.ensure(); showLobbyScreen('story'); };
+document.getElementById('btnCloseStory').onclick = () => showLobbyScreen('home');
+document.getElementById('btnOpenMissions')?.addEventListener('click', () => { audio.ensure(); showLobbyScreen('missions'); });
+document.getElementById('btnCloseMissions')?.addEventListener('click', () => showLobbyScreen('home'));
+document.getElementById('btnShopResetPreview')?.addEventListener('click', () => { clearShopPreview(); renderShopSheet(); });
+document.getElementById('btnOpenShop').onclick = () => { audio.ensure(); showLobbyScreen('shop'); };
+document.getElementById('btnCloseShop').onclick = () => showLobbyScreen('home');
+document.querySelectorAll('.shop-tab-btn').forEach((b) => {
+  b.onclick = () => { activeShopTab = b.dataset.shopTab; renderShopSheet(); };
+});
+document.getElementById('btnOpenP2p').onclick = () => { audio.ensure(); state.mode = 'p2p'; showLobbyScreen('p2p'); };
+document.getElementById('btnCloseP2p').onclick = () => { cleanupP2P(); document.getElementById('roomCodeBox')?.classList.add('hidden'); showLobbyScreen('home'); };
+document.getElementById('btnOpenSettings').onclick = () => showLobbyScreen('settings');
+document.getElementById('btnQuickSummary').onclick = () => showLobbyScreen('equip');
+const _syncMenuHudVisibility = () => {
+  const mm = document.getElementById('menuModal');
+  const nm = document.getElementById('nicknameModal');
+  const og = document.getElementById('onboardingGuideModal');
+  const anyOverlayOpen = (mm && !mm.classList.contains('hidden'))
+    || (nm && !nm.classList.contains('hidden'))
+    || (og && !og.classList.contains('hidden'));
+  document.body.classList.toggle('in-menu', Boolean(anyOverlayOpen));
+};
+_syncMenuHudVisibility();
+if (typeof MutationObserver !== 'undefined') {
+  const _hudObs = new MutationObserver(_syncMenuHudVisibility);
+  ['menuModal', 'nicknameModal', 'onboardingGuideModal'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) _hudObs.observe(el, { attributes: true, attributeFilter: ['class'] });
+  });
+}
+const _lockedCharEl = document.getElementById('homeLockedCharBadge');
+if (_lockedCharEl) _lockedCharEl.onclick = () => showLobbyScreen('equip');
+document.getElementById('btnCloseEquip').onclick = () => showLobbyScreen('home');
+document.getElementById('btnEquipToShop').onclick = () => showLobbyScreen('shop');
+// UTF-8 safe Save Code Export / Import (preserves Korean nicknames, 36★ Story, RP, Coins, Gear!)
+const _encodeSaveCode = (obj) => {
+  const json = JSON.stringify(obj);
+  const bytes = new TextEncoder().encode(json);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return 'HC1:' + btoa(bin);
+};
+const _decodeSaveCode = (raw) => {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed.startsWith('HC1:')) throw new Error('BAD_PREFIX');
+  const bin = atob(trimmed.slice(4));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const parsed = JSON.parse(new TextDecoder().decode(bytes));
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('BAD_OBJ');
+  return parsed;
+};
+document.getElementById('btnExportSaveCode')?.addEventListener('click', async () => {
+  audio.ensure();
+  triggerHaptic(12);
+  const inp = document.getElementById('saveCodeInput');
+  const stEl = document.getElementById('saveCodeStatus');
+  try {
+    const code = _encodeSaveCode(userProfile);
+    if (inp) { inp.value = code; inp.focus(); inp.select(); }
+    let copied = false;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try { await navigator.clipboard.writeText(code); copied = true; } catch (_) {}
+    }
+    if (stEl) {
+      stEl.textContent = copied
+        ? '✅ 백업 코드 복사 완료! 카톡 나와의 채팅이나 메모장에 보관해 두세요.'
+        : '✅ 코드가 생성되었어요! 위 입력칸을 길게 눌러 복사해 보관하세요.';
+      stEl.className = 'text-[10.5px] font-bold text-emerald-300 text-center';
+      stEl.classList.remove('hidden');
+    }
+  } catch (_) {
+    if (stEl) {
+      stEl.textContent = '⚠️ 백업 코드 생성 중 오류가 발생했습니다.';
+      stEl.className = 'text-[10.5px] font-bold text-rose-300 text-center';
+      stEl.classList.remove('hidden');
+    }
+  }
+});
+document.getElementById('btnImportSaveCode')?.addEventListener('click', () => {
+  audio.ensure();
+  triggerHaptic(14);
+  const inp = document.getElementById('saveCodeInput');
+  const stEl = document.getElementById('saveCodeStatus');
+  const raw = inp ? inp.value : '';
+  try {
+    const restored = _decodeSaveCode(raw);
+    Object.assign(userProfile, restored);
+    if (!Array.isArray(userProfile.ownedOutfits)) userProfile.ownedOutfits = ['default'];
+    if (!Array.isArray(userProfile.ownedShoes)) userProfile.ownedShoes = ['default'];
+    if (!Array.isArray(userProfile.ownedRackets)) userProfile.ownedRackets = ['starter'];
+    if (!Array.isArray(userProfile.ownedFx)) userProfile.ownedFx = ['default'];
+    if (userProfile.racketId && RACKETS[userProfile.racketId]) selectedRacketId = userProfile.racketId;
+    if (p1 && p1.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale));
+    if (typeof applyRacketToPlayer === 'function') applyRacketToPlayer(p1, selectedRacketId);
+    if (typeof syncStoryStarRewards === 'function') syncStoryStarRewards();
+    if (typeof applyCosmeticsToPlayer === 'function') applyCosmeticsToPlayer(p1);
+    saveProfile();
+    if (typeof updateLockedCharBadge === 'function') updateLockedCharBadge();
+    if (typeof renderRacketSelector === 'function') renderRacketSelector();
+    const _sNick = document.getElementById('settingsNickInput');
+    if (_sNick) _sNick.value = userProfile.nickname || '';
+    if (typeof renderSettingsRankCard === 'function') renderSettingsRankCard();
+    if (typeof syncHapticUI === 'function') syncHapticUI();
+    if (typeof syncAssistUI === 'function') syncAssistUI();
+    if (typeof syncJoyUI === 'function') syncJoyUI();
+    if (typeof syncTitleNamecards === 'function') syncTitleNamecards();
+    if (typeof renderTrophyCabinet === 'function') renderTrophyCabinet();
+    if (typeof applyOutfitNamecardFrame === 'function') applyOutfitNamecardFrame();
+    updateHud();
+    if (inp) inp.value = '';
+    if (stEl) {
+      stEl.textContent = `🎉 [${userProfile.nickname || '플레이어'}] 데이터 복원 완료!`;
+      stEl.className = 'text-[10.5px] font-bold text-emerald-300 text-center';
+      stEl.classList.remove('hidden');
+    }
+    audio.playWin();
+    showCallout(`💾 [${userProfile.nickname || '플레이어'}] 세이브 복원 완료!`, 'bg-emerald-400 border-slate-950 text-slate-950');
+  } catch (_) {
+    if (stEl) {
+      stEl.textContent = '⚠️ 올바른 하이클리어 백업 코드(HC1:...)를 입력해 주세요.';
+      stEl.className = 'text-[10.5px] font-bold text-rose-300 text-center';
+      stEl.classList.remove('hidden');
+    }
+  }
+});
+document.querySelectorAll('.showroom-flip-btn').forEach((btn) => {
+  btn.onclick = () => {
+    audio.ensure();
+    triggerHaptic(10);
+    const cur = ((state.shopSpinAngle || 0) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    const isShowingBack = (cur > Math.PI * 0.5 && cur < Math.PI * 1.5);
+    state.shopSpinAngle = cur;
+    state.shopSpinVel = 0;
+    state.shopSpinTarget = isShowingBack ? 0 : Math.PI;
+    const nextLabel = isShowingBack ? '🔄 뒤태' : '🔄 앞모습';
+    document.querySelectorAll('.showroom-flip-btn').forEach((b) => { b.textContent = nextLabel; });
+  };
+});
+document.getElementById('btnShopToEquip').onclick = () => showLobbyScreen('equip');
+document.querySelectorAll('.eq-slot-btn').forEach((b) => {
+  b.onclick = () => { activeEquipSlot = b.dataset.eqSlot; renderEquipSheet(); };
+});
+document.getElementById('btnCloseSettings').onclick = () => showLobbyScreen('home');
+
+function applyDiffSelection(diff) {
+  state.aiDiff = diff;
+  userProfile.aiDiff = diff;
+  document.querySelectorAll('.diff-btn').forEach((x) => {
+    x.className = x.dataset.diff === diff ? 'diff-btn py-1.5 rounded-lg text-[11px] font-black border bg-amber-500/20 border-amber-400 text-amber-200' : 'diff-btn py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+  });
+  updateHomeSummary();
+}
+function applyPtsSelection(pts) {
+  state.winPoints = Number(pts);
+  userProfile.winPoints = state.winPoints;
+  document.querySelectorAll('.pts-btn').forEach((x) => {
+    x.className = Number(x.dataset.pts) === state.winPoints ? 'pts-btn py-1.5 rounded-lg text-[11px] font-black border bg-emerald-500/20 border-emerald-400 text-emerald-200' : 'pts-btn py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+  });
+  updateHomeSummary();
+}
+document.querySelectorAll('.diff-btn').forEach((b) => { b.onclick = () => { applyDiffSelection(b.dataset.diff); saveProfile(); }; });
+document.querySelectorAll('.pts-btn').forEach((b) => { b.onclick = () => { applyPtsSelection(b.dataset.pts); saveProfile(); }; });
+document.getElementById('btnOpenRecord').onclick = () => showLobbyScreen('settings');
+document.getElementById('btnStartTutorial').onclick = () => { audio.ensure(); startTutorial(); };
+document.getElementById('btnLessonPrev').onclick = () => { if (state.mode === 'practice') selectLesson(state.lessonIdx - 1); };
+document.getElementById('btnLessonNext').onclick = () => { if (state.mode === 'practice') selectLesson(state.lessonIdx + 1); };
+document.querySelectorAll('.mdir-btn').forEach((b) => {
+  b.onclick = () => {
+    setMachineDir(b.dataset.mdir);
+    showCallout(`🤖 머신 코스: ${b.textContent}`, 'bg-amber-950/95 border-amber-400 text-amber-200');
+  };
+});
+document.getElementById('btnSkipTutorial').onclick = () => {
+  document.getElementById('btnMenu').click();
+};
+document.getElementById('btnGfxHigh').onclick = () => applyGraphicsQuality('high');
+document.getElementById('btnGfxEco').onclick = () => applyGraphicsQuality('eco');
+document.getElementById('btnCopyRoomLink').onclick = () => {
+  if (!state.p2pRoomCode) return;
+  const base = `${window.location.origin}${window.location.pathname}`;
+  const inviteUrl = `${base}?room=${state.p2pRoomCode}`;
+  const lbl = document.getElementById('copyRoomLinkLabel');
+  const done = () => {
+    if (lbl) lbl.textContent = '✅ 링크 복사 완료! 카톡에 붙여넣으세요';
+    setTimeout(() => { if (lbl) lbl.textContent = '카톡 원터치 초대 링크 복사'; }, 2400);
+  };
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(inviteUrl).then(done).catch(() => {
+      const ta = document.createElement('textarea'); ta.value = inviteUrl; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); done();
+    });
+  } else {
+    const ta = document.createElement('textarea'); ta.value = inviteUrl; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); done();
+  }
+};
+
+let _p2pBtnLockAt = 0;
+document.getElementById('btnCreateRoom').onclick = () => {
+  if (performance.now() - _p2pBtnLockAt < 800) return;
+  _p2pBtnLockAt = performance.now();
+  initP2P('host');
+};
+document.getElementById('btnCreateSpecRoom')?.addEventListener('click', () => {
+  if (performance.now() - _p2pBtnLockAt < 800) return;
+  _p2pBtnLockAt = performance.now();
+  initP2P('spec_host');
+});
+document.getElementById('btnJoinRoom').onclick = () => {
+  if (performance.now() - _p2pBtnLockAt < 800) return;
+  _p2pBtnLockAt = performance.now();
+  initP2P('guest', document.getElementById('joinCodeInput').value.trim());
+};
+document.getElementById('btnSpectateRoom')?.addEventListener('click', () => {
+  if (performance.now() - _p2pBtnLockAt < 800) return;
+  _p2pBtnLockAt = performance.now();
+  initP2P('spectator', document.getElementById('joinCodeInput').value.trim());
+});
+document.getElementById('btnCopySpecLink')?.addEventListener('click', () => {
+  if (!state.p2pRoomCode) return;
+  const base = `${window.location.origin}${window.location.pathname}`;
+  const specUrl = `${base}?room=${state.p2pRoomCode}&spectate=1`;
+  const lbl = document.getElementById('copySpecLinkLabel');
+  const done = () => {
+    if (lbl) lbl.textContent = '✅ 중계 링크 복사 완료! 모니터에서 열어주세요';
+    setTimeout(() => { if (lbl) lbl.textContent = '대회 중계(관전) 링크 복사'; }, 2200);
+  };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(specUrl).then(done).catch(() => {});
+});
+document.getElementById('btnSpecCamTv')?.addEventListener('click', () => setSpectatorCamMode('tv'));
+document.getElementById('btnSpecCamWide')?.addEventListener('click', () => setSpectatorCamMode('wide'));
+document.getElementById('btnSpecCamStand')?.addEventListener('click', () => setSpectatorCamMode('stand'));
+document.getElementById('btnSpecFull')?.addEventListener('click', () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+  else document.exitFullscreen?.().catch(() => {});
+});
+document.getElementById('btnLobbyCopyLink')?.addEventListener('click', () => {
+  if (!state.p2pRoomCode) return;
+  const base = `${window.location.origin}${window.location.pathname}`;
+  const url = `${base}?room=${state.p2pRoomCode}`;
+  const btn = document.getElementById('btnLobbyCopyLink');
+  const done = () => {
+    if (btn) btn.textContent = '✅ 복사됨!';
+    setTimeout(() => { if (btn) btn.textContent = '🔗 링크 복사'; }, 1800);
+  };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(done).catch(() => {});
+});
+document.getElementById('btnMoveP1ToSpec')?.addEventListener('click', () => requestMoveSlot('p1_to_spec', 0));
+document.getElementById('btnMoveP2ToSpec')?.addEventListener('click', () => requestMoveSlot('p2_to_spec', 0));
+document.getElementById('btnSpecLeave')?.addEventListener('click', () => {
+  cleanupP2P();
+  state.phase = 'menu';
+  document.body.classList.add('in-menu');
+  document.getElementById('menuModal')?.classList.remove('hidden');
+  showLobbyScreen('home');
+});
+    function applyHandednessToPlayer(p, hand) {
+  p.handedness = hand;
+  const isLeft = hand === 'left';
+  if (p.customModel && p.customBones && p.activeRacket) {
+    const mountHand = isLeft ? (p.customBones.lHand || p.customBones.rHand) : (p.customBones.rHand || p.customBones.lHand);
+    if (mountHand) {
+      const isLeftMount = (mountHand === p.customBones.lHand);
+      p.activeRacket.rotation.set(0.18, 0, isLeftMount ? Math.PI * 0.42 : -Math.PI * 0.42);
+      mountHand.add(p.activeRacket);
+    }
+  } else if (p.rig && p.activeRacket) {
+    const targetWrist = isLeft ? p.rig.lArm.wrist : p.rig.rArm.wrist;
+    p.activeRacket.scale.setScalar(1);
+    p.activeRacket.position.set(0, 0, 0);
+    targetWrist.add(p.activeRacket);
+    p.rig.rArm.wb.visible = !isLeft;
+    p.rig.lArm.wb.visible = isLeft;
+  }
+}
+
+function applyRacketToPlayer(p, racketId) {
+  const spec = RACKETS[racketId] || RACKETS.bs12;
+  p.racketSpec = spec;
+  const mats = p.activeRacket?.userData?.mats;
+  if (mats) {
+    mats.frameMat.color.setHex(spec.frameColor);
+    mats.accentMat.color.setHex(spec.accentColor);
+    mats.shaftMat.color.setHex(spec.shaftColor);
+    mats.gripMat.color.setHex(spec.gripColor);
+  }
+}
+
+function renderRacketSelector() {
+  const grid = document.getElementById('racketGrid');
+  grid.innerHTML = '';
+  Object.values(RACKETS).forEach((rk) => {
+    const active = rk.id === selectedRacketId;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = active
+      ? 'p-1.5 rounded-xl border-2 border-amber-400 bg-amber-500/15 flex flex-col items-center gap-1 transition-all scale-[1.03]'
+      : 'p-1.5 rounded-xl border border-slate-700 bg-slate-950/70 hover:bg-slate-800 flex flex-col items-center gap-1 opacity-80 hover:opacity-100 transition-all';
+    const ownedRks = userProfile.ownedRackets || ['bs12', 'arc11pro'];
+    const isOwnedRk = rk.id === 'starter' || ownedRks.includes(rk.id);
+    btn.innerHTML = `<div class="w-6 h-6 rounded-full bg-gradient-to-br ${rk.swatch} border border-white/40 shadow flex items-center justify-center text-[10px]">${isOwnedRk ? '' : '🔒'}</div><span class="text-[9px] font-black ${isOwnedRk ? 'text-white' : 'text-slate-400'} leading-none">${rk.short}</span>`;
+    btn.onclick = () => {
+      if (!isOwnedRk) {
+        showCallout('🔒 상점에서 구매 후 스토리·AI전에서 장착할 수 있습니다! (친구대전은 무료 개방)', 'bg-amber-950/95 border-amber-400 text-amber-200');
+        return;
+      }
+      selectedRacketId = rk.id;
+      userProfile.racketId = rk.id;
+      applyRacketToPlayer(p1, rk.id);
+      renderRacketSelector();
+      saveProfile();
+    };
+    grid.appendChild(btn);
+  });
+  const cur = RACKETS[selectedRacketId];
+  document.getElementById('racketFullName').textContent = cur.name;
+  document.getElementById('racketTagline').textContent = cur.tagline;
+  updateHomeSummary();
+}
+
+const btnHandR = document.getElementById('btnHandRight');
+const btnHandL = document.getElementById('btnHandLeft');
+function selectHand(hand) {
+  applyHandednessToPlayer(p1, hand);
+  const isR = hand === 'right';
+  btnHandR.className = isR
+    ? 'py-1.5 rounded-lg text-[11px] font-black border bg-sky-500/25 border-sky-400 text-sky-200'
+    : 'py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+  btnHandL.className = !isR
+    ? 'py-1.5 rounded-lg text-[11px] font-black border bg-sky-500/25 border-sky-400 text-sky-200'
+    : 'py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+  updateHomeSummary();
+}
+btnHandR.onclick = () => { selectHand('right'); userProfile.handedness = 'right'; saveProfile(); };
+btnHandL.onclick = () => { selectHand('left'); userProfile.handedness = 'left'; saveProfile(); };
+
+function disposeRigResources(rootGroup) {
+  if (!rootGroup) return;
+  const disposedMats = new Set();
+  rootGroup.traverse((obj) => {
+    if (obj.geometry && typeof obj.geometry.dispose === 'function') {
+      obj.geometry.dispose();
+    }
+    if (obj.material) {
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      mats.forEach((mat) => {
+        if (mat && !disposedMats.has(mat) && typeof mat.dispose === 'function') {
+          disposedMats.add(mat);
+          mat.dispose();
+        }
+      });
+    }
+  });
+}
+
+function swapPlayerCharacter(p, isFemale) {
+  const wasUserFile = Boolean(p._isUserLocalFileGlb);
+  p.isFemale = Boolean(isFemale);
+  if (wasUserFile) return;
+  // Always detach any previous gender's GLB before rebuilding the underlying rig
+  if (p.customModel) detachCustomGlbFromPlayer(p);
+  if (p.rig && p.rig.group) {
+    p.root.remove(p.rig.group);
+    disposeRigResources(p.rig.group);
+  }
+  const newRig = createHumanAthleteRig(p.isFemale);
+  p.rig = newRig;
+  p.activeRacket = newRig.rArm.racket;
+  p.root.add(newRig.group);
+  applyHandednessToPlayer(p, p.handedness);
+  applyRacketToPlayer(p, p.id === 1 ? selectedRacketId : (p.isFemale ? 'arc11pro' : 'bs12'));
+  if (p.groundRing) p.groundRing.material.color.setHex(p.isFemale ? 0xf43f5e : 0x38bdf8);
+  if (p.id === 1 && typeof applyCosmeticsToPlayer === 'function') applyCosmeticsToPlayer(p);
+
+}
+function updateLockedCharBadge() {
+  const el = document.getElementById('homeLockedCharBadge');
+  if (!el) return;
+  const cp = CHAR_PRESETS[userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun')] || CHAR_PRESETS.minjun;
+  const em = { minjun: '👦', seoyeon: '👧', taeo: '🧑', jia: '👩' }[cp.id] || '👦';
+  el.innerHTML = `<span>${em}</span><span>${cp.name}</span>`;
+}
+
+function selectCharacterPreset(charId, forceInit = false) {
+  if (userProfile.charLocked && !forceInit) return;
+  const cp = CHAR_PRESETS[charId] || CHAR_PRESETS.minjun;
+  userProfile.charId = cp.id;
+  userProfile.isFemale = cp.isFemale;
+  userProfile.equippedHair = cp.isFemale ? 'ponytail' : 'twoblock';
+  swapPlayerCharacter(p1, cp.isFemale);
+  swapPlayerCharacter(p2, !cp.isFemale);
+  applyCosmeticsToPlayer(p1);
+  document.querySelectorAll('.char-pick-btn').forEach((btn) => {
+    const active = btn.dataset.char === cp.id;
+    btn.className = active
+      ? `char-pick-btn p-2.5 rounded-2xl ${cp.borderCls} border-2 text-white flex flex-col items-center gap-0.5 transition`
+      : 'char-pick-btn p-2.5 rounded-2xl bg-slate-900/80 border-2 border-slate-700 text-slate-200 flex flex-col items-center gap-0.5 transition';
+  });
+  updateLockedCharBadge();
+  updateHomeSummary();
+}
+document.querySelectorAll('.char-pick-btn').forEach((btn) => {
+  btn.onclick = () => { selectCharacterPreset(btn.dataset.char); saveProfile(); };
+});
+
+renderRacketSelector();
+applyRacketToPlayer(p1, selectedRacketId);
+
+    document.getElementById('btnChallenge').onclick = () => {
+  if (state.phase !== 'pointPause' || !state.lastPointData || state.p1Challenges <= 0) return;
+  document.getElementById('btnChallenge').classList.add('hidden');
+  document.getElementById('reviewOverlay').classList.remove('hidden');
+  document.getElementById('reviewVerdictText').textContent = '라인 정밀 판독 중...';
+  state.phase = 'review';
+  state.reviewTimer = 3.2;
+  state.reviewResolved = false;
+  state.reviewTarget = { x: state.lastPointData.x, z: state.lastPointData.z };
+  umpire.signal = 'review'; umpire.signalTimer = 3.2;
+  audio.ensure();
+};
+
+document.getElementById('btnP2pReady')?.addEventListener('click', () => {
+  if (state.mode !== 'p2p' || state.phase !== 'readyWait') return;
+  audio.ensure();
+  triggerHaptic(14);
+  if (state.isRoomHost) {
+    const hM = (state.lobbyMembers || []).find((m) => m.id === 'host');
+    if (!hM || (hM.slot !== 'p1' && hM.slot !== 'p2')) return;
+    hM.ready = !hM.ready;
+    applyHostLobbyLayoutAndSync();
+    const mp1 = state.lobbyMembers.find((m) => m.slot === 'p1');
+    const mp2 = state.lobbyMembers.find((m) => m.slot === 'p2');
+    if (mp1 && mp2 && mp1.ready && mp2.ready) {
+      getAllHostMemberConns().forEach((c) => safeP2PSend(c, { t: 'go' }));
+      launchP2PCountdown();
+      updateSpecRoomPill();
+    }
+  } else if (state.p2pRole === 'guest' || state.p2pRole === 'client_p1') {
+    const myM = (state.lobbyMembers || []).find((m) => m.id === state.myLobbyId);
+    const nextV = myM ? !myM.ready : !state.p2pGuestReady;
+    if (myM) myM.ready = nextV;
+    if (state.p2pRole === 'guest') state.p2pGuestReady = nextV; else state.p2pHostReady = nextV;
+    safeP2PSend(state.conn, { t: 'rdy', v: nextV ? 1 : 0, fx: userProfile.fxSkin || 'default' });
+    updateP2PReadyUI();
+  }
+});
+document.getElementById('btnP2pReadyLeave')?.addEventListener('click', () => {
+  document.getElementById('btnMenu')?.click();
+});
+
+document.getElementById('btnRematch').onclick = () => {
+  if (state.mode === 'p2p') {
+    if (state.conn && state.conn.open) {
+      safeP2PSend(state.conn, { t: 'rematch' });
+      startMatch('p2p');
+    } else {
+      showCallout('상대 연결이 종료되어 홈으로 이동합니다.', 'bg-rose-950/95 border-rose-400 text-rose-200');
+      document.getElementById('btnBackLobby').click();
+    }
+  } else if (state.mode === 'ai' && state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
+    startStoryStage(state.storyStageIdx);
+  } else {
+    startMatch(state.mode);
+  }
+};
+document.getElementById('btnBackLobby').onclick = () => {
+  if (state.mode === 'p2p') cleanupP2P();
+  state.tutorialActive = false; document.getElementById('tutorialOverlay')?.classList.add('hidden'); document.getElementById('p2pPingPill')?.classList.add('hidden');
+  document.getElementById('resultModal').classList.add('hidden');
+  document.getElementById('menuModal').classList.remove('hidden');
+  state.storyStageIdx = null; state.storyRivalName = ''; state.storySpeedMul = null;
+  if (p1.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale));
+  applyRacketToPlayer(p1, selectedRacketId);
+  applyCosmeticsToPlayer(p1);
+  applyGearSetToPlayer(p2, { charId: p2.isFemale ? 'seoyeon' : 'minjun', outfit: 'default', shoe: 'default', acc: 'no_band', sleeve: 'none', legsleeve: 'none', wrist: 'default' });
+  updateArenaBoardBanner('', '#f59e0b');
+  p1.x = 0; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vz = 0; p1.emote = null;
+  showLobbyScreen('home');
+  state.phase = 'menu';
+};
+document.getElementById('btnMute').onclick = () => { audio.muted = !audio.muted; userProfile.muted = audio.muted; if (audio.muted) { try { window.speechSynthesis?.cancel(); } catch (_) {} } document.getElementById('icoMute').textContent = audio.muted ? '🔇' : '🔊'; saveProfile(); };
+document.getElementById('btnPause').onclick = () => {
+  if (state.mode === 'p2p') {
+    showCallout('🌐 온라인 친구 대전에서는 일시정지를 사용할 수 없습니다!', 'bg-slate-900/95 border-amber-400 text-amber-200');
+    return;
+  }
+  state.paused = !state.paused;
+  document.getElementById('icoPause').textContent = state.paused ? '▶' : '⏸';
+  document.getElementById('lblPause').textContent = state.paused ? '재개' : '정지';
+};
+document.getElementById('btnMenu').onclick = () => {
+  if (state.mode === 'p2p') cleanupP2P();
+  p2.root.visible = true; p2.groundRing.visible = true;
+  shuttleMachine.group.visible = false; footworkPad.visible = false; shotTargetZone.visible = false; homePosPad.visible = false; state.needHomeReturn = false;
+  if (typeof updateTutorialButtonHighlights === 'function') updateTutorialButtonHighlights();
+  const _sb = document.getElementById('mainScoreboard'); if (_sb) { _sb.classList.remove('hidden'); _sb.style.boxShadow = ''; } state.slowMoTimer = 0;
+  document.getElementById('topRightHudBar')?.classList.remove('hidden');
+  if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = true;
+  if (typeof showroomPodium !== 'undefined') showroomPodium.visible = false;
+  applyCourtTheme('green');
+  state.paused = false; state.tutorialActive = false; document.getElementById('tutorialOverlay')?.classList.add('hidden'); document.getElementById('p2pPingPill')?.classList.add('hidden'); document.getElementById('icoPause').textContent = '⏸'; document.getElementById('lblPause').textContent = '정지'; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden'); document.getElementById('emoteDock')?.classList.add('hidden'); document.getElementById('menuModal').classList.remove('hidden'); p1.x = 0; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vz = 0; p1.emote = null; showLobbyScreen('home'); state.phase = 'menu';
+};
+window.addEventListener('pagehide', cleanupP2P);
+window.addEventListener('beforeunload', cleanupP2P);
+document.addEventListener('visibilitychange', () => {
+  if (!audio.ctx) return;
+  if (document.hidden) audio.ctx.suspend?.().catch(() => {});
+  else if (!audio.muted) audio.ctx.resume?.().catch(() => {});
+});
+document.getElementById('btnCamToggle').onclick = () => {
+  state.camMode = state.camMode === 'hero' ? 'wide' : 'hero';
+  userProfile.camMode = state.camMode; saveProfile();
+  showCallout(state.camMode === 'hero' ? '🎥 클로즈업 액션 시점' : '🎥 와이드 중계 시점', 'bg-slate-900/95 border-sky-400 text-sky-200');
+};
+document.getElementById('btnFullscreen').onclick = () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+  else document.exitFullscreen?.().catch(() => {});
+};
+
+let _lastResizeW = 0, _lastResizeH = 0;
+function handleResize() {
+  const w = window.innerWidth || document.documentElement.clientWidth || 360;
+  const h = window.innerHeight || document.documentElement.clientHeight || 640;
+  if (w < 16 || h < 16) return;
+  _lastResizeW = w; _lastResizeH = h;
+  const dprCap = state.gfxQuality === 'eco' ? 1.1 : 2;
+  const _mobDprCap = isMobileViewport ? Math.min(dprCap, 1.25) : dprCap;
+  const dpr = Math.min(window.devicePixelRatio || 1, _mobDprCap);
+  renderer.setPixelRatio(dpr);
+  renderer.setSize(w, h);
+  if (composer) {
+    composer.setPixelRatio(dpr);
+    composer.setSize(w, h);
+    if (bloomPass) bloomPass.setSize(w, h);
+  }
+  const fxDpr = isMobileViewport ? 1 : dpr;
+  fxCanvas.width = Math.floor(w * fxDpr); fxCanvas.height = Math.floor(h * fxDpr);
+  camera.aspect = w / h;
+  // Golden Broadcast FOV: tighter telephoto perspective reduces far-court foreshortening & enlarges characters!
+  camera.fov = w < h ? 54 : 42;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', handleResize);
+let _lastEmoteAt = 0;
+const _emBarEl = document.getElementById('emoteBar');
+const _emToggleBtn = document.getElementById('btnEmoteToggle');
+if (_emToggleBtn && _emBarEl) {
+  _emToggleBtn.onclick = (e) => {
+    e.stopPropagation();
+    _emBarEl.classList.toggle('hidden');
+  };
+  window.addEventListener('pointerdown', (e) => {
+    if (!_emBarEl.classList.contains('hidden') && !e.target.closest('#emoteDock')) {
+      _emBarEl.classList.add('hidden');
+    }
+  });
+}
+document.querySelectorAll('#emoteBar button[data-emote]').forEach((btn) => {
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    if (state.phase !== 'pointPause' && state.phase !== 'serve' && state.phase !== 'rally') return;
+    const nowMs = performance.now();
+    if (nowMs - _lastEmoteAt < 1100) return;
+    _lastEmoteAt = nowMs;
+    const emoji = btn.dataset.emote;
+    const myId = getLocalControlledPlayer().id;
+    spawnEmoteBubble(myId, emoji);
+    if (state.phase === 'pointPause') state.pointPauseTimer = Math.max(state.pointPauseTimer, 1.05);
+    if (state.mode === 'p2p') safeP2PSend(state.conn, { t: 'em', id: myId, e: emoji });
+    _emBarEl?.classList.add('hidden');
+    triggerHaptic(10);
+  };
+});
+handleResize(); bindJoystick(); bindTouchControls();
+
+// ============================================================
+// 10. MAIN 60FPS LOOP
+// ============================================================
+const _shuttleVel = new THREE.Vector3(), _upVec = new THREE.Vector3(0, 1, 0), _quat = new THREE.Quaternion();
+let lastTime = performance.now();
+
+window.addEventListener('error', (ev) => {
+  if (window._hcGlobalErrShown) return;
+  window._hcGlobalErrShown = true;
+  try { showCallout('⚠️ 실행 오류: ' + (ev?.message || 'unknown').slice(0, 65), 'bg-rose-950/95 border-rose-400 text-rose-200'); } catch (_) {}
+});
+let _fpsEmaMs = 16.6, _lowFpsAccum = 0, _autoShadowDown = false;
+function animate(now) {
+  requestAnimationFrame(animate);
+  if (document.hidden) { lastTime = now; return; }
+  const frameMs = Math.max(0, Math.min(100, now - lastTime));
+  const rawDt = Math.min(0.05, frameMs / 1000);
+  lastTime = now;
+  if (!_autoShadowDown && state.phase === 'rally' && renderer.shadowMap.enabled) {
+    _fpsEmaMs = _fpsEmaMs * 0.94 + frameMs * 0.06;
+    if (_fpsEmaMs > 28) {
+      _lowFpsAccum += rawDt;
+      if (_lowFpsAccum > 2.2) {
+        _autoShadowDown = true;
+        mainLight.castShadow = false;
+        renderer.shadowMap.enabled = false;
+      }
+    } else {
+      _lowFpsAccum = Math.max(0, _lowFpsAccum - rawDt * 0.5);
+    }
+  }
+
+  if (state.calloutTimer > 0) {
+    state.calloutTimer -= rawDt;
+    if (state.calloutTimer <= 0) {
+      const el = document.getElementById('calloutBanner');
+      el.style.opacity = '0'; el.style.transform = 'translate(-50%, -6px) scale(0.92)';
+    }
+  }
+  if (state.speedRadarTimer > 0) {
+    state.speedRadarTimer -= rawDt;
+    if (state.speedRadarTimer <= 0) {
+      const radEl = document.getElementById('speedRadarPill');
+      if (radEl) { radEl.style.opacity = '0'; radEl.style.transform = 'scale(0.95)'; }
+    }
+  }
+  if (state.impactLightTimer > 0) {
+    state.impactLightTimer = Math.max(0, state.impactLightTimer - rawDt);
+    impactLight.intensity *= Math.pow(0.04, rawDt * 3.5);
+  } else { impactLight.intensity = 0; }
+
+  if (!state.paused) {
+    let dt = rawDt;
+    if (state.hitStopTimer > 0) {
+      state.hitStopTimer = Math.max(0, state.hitStopTimer - rawDt);
+      dt = 0;
+    } else if (state.slowMoTimer > 0) {
+      state.slowMoTimer = Math.max(0, state.slowMoTimer - rawDt);
+      dt = rawDt * 0.35;
+    }
+    if (state.mode === 'p2p' && state.conn && state.conn.open) {
+      state.p2pPingTimer += rawDt;
+      if (state.p2pPingTimer >= 1.5) {
+        state.p2pPingTimer = 0;
+        safeP2PSend(state.conn, { t: 'pg', ts: performance.now() });
+      }
+    }
+
+    const _isP2pGuestLoop = state.mode === 'p2p' && (state.p2pRole === 'guest' || state.p2pRole === 'spectator' || state.p2pRole === 'client_p1');
+    if (state.phase === 'pointPause' && !_isP2pGuestLoop) {
+      state.pointPauseTimer -= rawDt;
+      if (state.pointPauseTimer <= 0) resetServePosition();
+    } else if (state.phase === 'review') {
+      state.reviewTimer -= rawDt;
+      if (!state.reviewResolved && state.reviewTimer <= 1.55) {
+        state.reviewResolved = true;
+        const d = state.lastPointData;
+        const overturned = d.calledIn !== d.trueIn;
+        const verdictWord = d.trueIn ? 'IN (인)!' : 'OUT (아웃)!';
+        if (overturned) {
+          if (d.calledWinner === 1) state.p1Score = Math.max(0, state.p1Score - 1);
+          else state.p2Score = Math.max(0, state.p2Score - 1);
+          if (d.trueWinner === 1) state.p1Score++; else state.p2Score++;
+          state.server = d.trueWinner;
+          triggerOfficialSignals(!d.trueIn, d.trueWinner);
+          audio.playScore(d.trueWinner === 1);
+          document.getElementById('reviewVerdictText').textContent = `판독 결과: ${verdictWord} · 판정 번복! (기회 유지)`;
+          updateHud();
+        } else {
+          state.p1Challenges = Math.max(0, state.p1Challenges - 1);
+          document.getElementById('reviewVerdictText').textContent = `판독 결과: ${verdictWord} · 원심 유지 (남은 ${state.p1Challenges}회)`;
+        }
+      }
+      if (state.reviewTimer <= 0) {
+        document.getElementById('reviewOverlay').classList.add('hidden');
+        resetServePosition();
+      }
+    }
+    updateOfficialsAnimation(rawDt);
+    updateSpectatorCrowd(rawDt);
+
+    const isSpectator = state.mode === 'p2p' && state.p2pRole === 'spectator';
+    const isClientP1 = state.mode === 'p2p' && state.p2pRole === 'client_p1';
+    const isGuest = state.mode === 'p2p' && (state.p2pRole === 'guest' || state.p2pRole === 'spectator' || state.p2pRole === 'client_p1');
+    if (dt > 0 && !isGuest && (state.phase === 'rally' || state.phase === 'serve' || state.phase === 'pointPause')) {
+      // Smooth Exact-Frame Sub-Stepping (zero 60/90/120Hz freeze-or-double-step judder, zero net-tunneling!)
+      const subSteps = dt > 0.018 ? Math.min(3, Math.ceil(dt / 0.012)) : 1;
+      const FIXED_DT = dt / subSteps;
+      const baseAiSpd = state.storySpeedMul || ({ easy: 0.46, normal: 0.68, hard: 0.88 }[state.aiDiff]); const aiSpd = state.mode === 'ai' ? (state.rallyCount === 1 ? Math.max(baseAiSpd, 0.58) : baseAiSpd) : 1.0;
+      for (let steps = 0; steps < subSteps; steps++) {
+        if (state.mode === 'ai') updateAI(FIXED_DT);
+        updatePlayerPhysics(p1, FIXED_DT, 1.0);
+        if (state.mode !== 'practice') updatePlayerPhysics(p2, FIXED_DT, aiSpd);
+        if (state.mode === 'practice') {
+          const curL = ACADEMY_LESSONS[state.lessonIdx] || ACADEMY_LESSONS[0];
+          if (curL.id === 'footwork') {
+            const ft = FOOTWORK_TARGETS[state.footworkIdx % FOOTWORK_TARGETS.length];
+            const pulse = 1.0 + Math.sin(now * 0.009) * 0.14;
+            footworkPad.scale.setScalar(pulse);
+            if (Math.hypot(p1.x - ft.x, p1.z - ft.z) < 0.62) {
+              state.lessonHits++;
+              state.footworkIdx++;
+              audio.playScore(true);
+              renderLessonHUD();
+              if (state.lessonHits >= curL.goal) {
+                audio.playWin(); spawnConfetti(24);
+                showCallout('🎉 기본 풋워크 완료! 이제 머신 타격 레슨으로 갑니다!', 'bg-emerald-400 border-slate-950 text-slate-950');
+                selectLesson(1);
+              } else {
+                const nxt = FOOTWORK_TARGETS[state.footworkIdx % FOOTWORK_TARGETS.length];
+                footworkPad.position.set(nxt.x, 0.025, nxt.z);
+                showCallout(`✅ 도달! 다음 목표 원으로 이동 (${state.lessonHits}/${curL.goal})`, 'bg-emerald-950/95 border-emerald-400 text-emerald-200');
+              }
+            }
+          } else {
+            if (shuttle.inPlay) {
+              updateShuttlePhysics(FIXED_DT);
+            } else {
+              landingRing.visible = false; shuttleFloorShadow.visible = false;
+              state.machineTimer -= FIXED_DT;
+              if (state.machineTimer < 0.48 && state.machineTimer > 0) {
+                shuttleMachine.ledMat.color.setHex(Math.floor(now / 90) % 2 === 0 ? 0xfacc15 : 0xf97316);
+              }
+              if (state.machineTimer <= 0) launchMachineShuttle();
+            }
+          }
+          if (shotTargetZone.visible) {
+            shotTargetZone.scale.setScalar(1.0 + Math.sin(now * 0.008) * 0.12);
+          }
+          if (state.needHomeReturn) {
+            homePosPad.material.opacity = 0.65 + Math.sin(now * 0.014) * 0.30;
+            homePosPad.scale.setScalar(1.08 + Math.sin(now * 0.014) * 0.14);
+            if (Math.hypot(p1.x, p1.z - 3.35) < 0.65) {
+              state.needHomeReturn = false;
+              homePosPad.material.opacity = 0.42;
+              homePosPad.scale.setScalar(1.0);
+              showCallout('✅ 중앙(홈 포지션) 복귀 완료! 다음 공 준비!', 'bg-emerald-950/95 border-emerald-400 text-emerald-200');
+            }
+          }
+          // Smoothly swivel machine head yaw & barrel pitch toward upcoming target!
+          shuttleMachine.head.rotation.y = damp(shuttleMachine.head.rotation.y, shuttleMachine.targetYaw, 5.5, FIXED_DT);
+          shuttleMachine.barrel.rotation.x = damp(shuttleMachine.barrel.rotation.x, shuttleMachine.targetPitch, 5.5, FIXED_DT);
+          if (shuttleMachine.recoil > 0) {
+            shuttleMachine.recoil = Math.max(0, shuttleMachine.recoil - FIXED_DT * 6.0);
+            shuttleMachine.barrel.position.z = 0.28 - Math.sin(shuttleMachine.recoil * Math.PI) * 0.09;
+          }
+        } else {
+          updateShuttlePhysics(FIXED_DT);
+        }
+      }
+
+      if (isP2PAuthoritativeHost() && ((state.conn && state.conn.open) || (state.p1Conn && state.p1Conn.open) || (state.p2Conn && state.p2Conn.open))) {
+        state.p2pSendTimer += rawDt;
+        if (state.p2pSendTimer >= 0.033) {
+          state.p2pSendTimer = 0;
+          const r2 = (n) => Math.round((n || 0) * 100) / 100;
+          const stCh = (state.fastConn && state.fastConn.open) ? state.fastConn : state.conn;
+          const _stPkt = {
+            t: 'st', sq: ++_p2pTxSeq,
+            p1: [r2(p1.x), r2(p1.y), r2(p1.z), r2(p1.vx), r2(p1.vz), Math.round(p1.stamina)],
+            p2: [r2(p2.x), r2(p2.y), r2(p2.z), r2(p2.vx), r2(p2.vz), Math.round(p2.stamina)],
+            sh: [r2(shuttle.x), r2(shuttle.y), r2(shuttle.z), r2(shuttle.vx), r2(shuttle.vy), r2(shuttle.vz), shuttle.lastHitter, shuttle.shotStyle],
+            clk: Math.round((state.serveClock || 0) * 10) / 10,
+            sc: [state.p1Score, state.p2Score, state.p1Sets, state.p2Sets],
+            ph: state.phase, sv: state.server, rc: state.rallyCount, br: state.bestRally, sm: shuttle.isSmash ? 1 : 0,
+          };
+          sendToP2PPlayers(_stPkt, true);
+        }
+      }
+    }
+
+    if (dt > 0 && isGuest && (state.phase === 'rally' || state.phase === 'serve' || state.phase === 'pointPause')) {
+      if (state._guestLocalHitHold > 0) state._guestLocalHitHold = Math.max(0, state._guestLocalHitHold - dt);
+      if (shuttle.hitLockTimer > 0) shuttle.hitLockTimer = Math.max(0, shuttle.hitLockTimer - dt);
+      // 0ms Solo-Grade Client-Side Physics for Local Guest (p2) + Local Swing Buffer + 60fps Shuttle Flight!
+      if (state.phase === 'rally') {
+        if (isClientP1) {
+          updatePlayerPhysics(p1, dt, 1.0);
+        } else if (!isSpectator) {
+        const { ix, iy } = getGuestInputVec();
+        const gMoveX = -ix, gMoveZ = -iy;
+        const gSpd = 6.15 * ((p2.racketSpec && p2.racketSpec.speedMul) ? (0.5 + p2.racketSpec.speedMul * 0.5) : 1.0);
+        p2.vx = damp(p2.vx, gMoveX * gSpd, p2.onGround ? 26.0 : 12.0, dt);
+        p2.vz = damp(p2.vz, gMoveZ * gSpd, p2.onGround ? 26.0 : 12.0, dt);
+        p2.x = Math.max(-PLAYER_MAX_X, Math.min(PLAYER_MAX_X, p2.x + p2.vx * dt));
+        p2.z = Math.max(-PLAYER_MAX_Z, Math.min(-PLAYER_MIN_Z, p2.z + p2.vz * dt));
+        if (p2.jumpBuffer > 0) p2.jumpBuffer = Math.max(0, p2.jumpBuffer - dt);
+        if (p2.lastAimTimer > 0) p2.lastAimTimer = Math.max(0, p2.lastAimTimer - dt);
+        if (Math.hypot(gMoveX, gMoveZ) > 0.14) { p2.lastAimX = gMoveX; p2.lastAimZ = gMoveZ; p2.lastAimTimer = 0.24; }
+        if (!p2.onGround) {
+          p2.vy -= 19.5 * dt; p2.y += p2.vy * dt;
+          if (p2.y <= 0) {
+            p2.y = 0; p2.vy = 0; p2.onGround = true; p2.landSquash = 1.0;
+            if (p2.jumpBuffer > 0) { triggerJump(p2); sendP2PAction({ j: 1 }); }
+          }
+        }
+        }
+        // Local 60fps shuttle aerodynamic flight (identical to solo play — ZERO 50Hz stepping!)
+        const gSpdSh = Math.hypot(shuttle.vx, shuttle.vy, shuttle.vz);
+        const gQuad = 0.18 + Math.min(0.72, gSpdSh * 0.036);
+        const gHoriz = shuttle.isSmash ? gQuad * 0.36 : (shuttle.shotStyle === 'drive' ? gQuad * 0.56 : gQuad);
+        const gDampH = Math.exp(-gHoriz * dt);
+        const gDampV = Math.exp(-gQuad * 0.42 * dt);
+        shuttle.vx *= gDampH; shuttle.vz *= gDampH;
+        shuttle.vy = (shuttle.vy - GRAVITY * dt) * gDampV;
+        const gMinVy = shuttle.isSmash ? -12.5 : -7.6;
+        if (shuttle.vy < gMinVy) shuttle.vy = gMinVy;
+        shuttle.x += shuttle.vx * dt;
+        shuttle.y = Math.max(0.04, shuttle.y + shuttle.vy * dt);
+        shuttle.z += shuttle.vz * dt;
+        // Local 0ms swingBufferTimer auto-fire (same 0.24s pre-net & early-press feel as solo!)
+        if (p2.swingBufferTimer > 0) {
+          p2.swingBufferTimer = Math.max(0, p2.swingBufferTimer - dt);
+          if (p2.swingBufferAct && canPlayerHitShuttle(p2) && evaluateShuttleReach(p2).hittable) {
+            const actNowG = p2.swingBufferAct;
+            p2.swingBufferTimer = 0; p2.swingBufferAct = null;
+            attemptHit(p2, actNowG, null);
+          } else if (p2.swingBufferTimer <= 0 && p2.swingBufferAct) {
+            const whActG = p2.swingBufferAct; p2.swingBufferAct = null;
+            p2.swingMotion = whActG === 'drop' ? 'fhDrop' : (whActG === 'smash' ? 'fhSmash' : 'fhOverhead');
+            p2.swingDuration = 0.20; p2.swingTimer = 0.20;
+            audio.playWhiff();
+          }
+        }
+      }
+      const snap = state._guestSnap;
+      if (snap) {
+        const halfRtt = Math.min(0.055, (state.p2pPingMs || 28) * 0.0005);
+        if (state.phase !== 'rally' || !isClientP1) {
+          p1.x = damp(p1.x + p1.vx * dt * 0.50, snap.p1[0] + (snap.p1[3] || 0) * halfRtt * 0.5, 24, dt);
+          p1.y = damp(p1.y, snap.p1[1], 24, dt);
+          p1.z = damp(p1.z + p1.vz * dt * 0.50, snap.p1[2] + (snap.p1[4] || 0) * halfRtt * 0.5, 24, dt);
+        }
+        if (state.phase !== 'rally' || isSpectator || isClientP1) {
+          p2.x = damp(p2.x, snap.p2[0], 22, dt);
+          p2.y = damp(p2.y, snap.p2[1], 24, dt);
+          p2.z = damp(p2.z, snap.p2[2], 22, dt);
+        }
+        if (state.phase === 'rally') {
+          const lastTrG = state.shuttleTrail[state.shuttleTrail.length - 1];
+          if (!lastTrG || Math.hypot(shuttle.x - lastTrG.x, shuttle.y - lastTrG.y, shuttle.z - lastTrG.z) > 0.045) {
+            state.shuttleTrail.push({ x: shuttle.x, y: shuttle.y, z: shuttle.z });
+            if (state.shuttleTrail.length > TRAIL_MAX) state.shuttleTrail.shift();
+          }
+        } else {
+          shuttle.x = snap.sh[0]; shuttle.y = snap.sh[1]; shuttle.z = snap.sh[2];
+        }
+      }
+      // Advance stridePhase & swingTimer on Guest so BOTH characters run & swing identically to Host!
+      [p1, p2].forEach((pl) => {
+        if (pl.swingTimer > 0) pl.swingTimer = Math.max(0, pl.swingTimer - dt);
+        const spdG = Math.hypot(pl.vx, pl.vz);
+        if (pl.onGround && spdG > 0.25) pl.stridePhase += spdG * dt * 2.15;
+      });
+      // Render identical yellow landing ring & shuttle floor shadow on Guest!
+      if (state.phase === 'rally') {
+        const predG = predictShuttleLanding();
+        landingRing.visible = true; landingRing.position.set(predG.x, 0.02, predG.z);
+        const predInG = Math.abs(predG.x) <= COURT_HALF_X + LINE_TOL && Math.abs(predG.z) <= COURT_HALF_Z + LINE_TOL;
+        landingRing.material.color.setHex(predInG ? 0xfacc15 : 0xf43f5e);
+        const hScaleG = Math.max(0.45, Math.min(1.25, 1.15 - shuttle.y * 0.11));
+        shuttleFloorShadow.visible = true;
+        shuttleFloorShadow.position.set(shuttle.x, 0.014, shuttle.z);
+        shuttleFloorShadow.scale.setScalar(hScaleG);
+        shuttleFloorShadow.material.opacity = Math.max(0.14, 0.42 - shuttle.y * 0.05);
+        serveBoxMesh.visible = (state.rallyCount === 1);
+        serveTargetDot.visible = false;
+      } else {
+        landingRing.visible = false; shuttleFloorShadow.visible = false;
+        serveBoxMesh.visible = (state.phase === 'serve');
+        if (state.phase === 'serve') {
+          const srvScoreAll = state.server === 1 ? state.p1Score : state.p2Score;
+          const dSgnAll = (state.server === 1 ? -1 : 1) * (srvScoreAll % 2 === 0 ? 1 : -1);
+          const zDirAll = state.server === 1 ? -1 : 1;
+          serveBoxMesh.position.set(dSgnAll * (COURT_HALF_X * 0.5), 0.016, zDirAll * ((1.98 + COURT_HALF_Z) * 0.5));
+        }
+        if (state.phase === 'serve') {
+          state.serveGaugePhase = (state.serveGaugePhase || 0) + dt * 3.1;
+        }
+        if (state.phase === 'serve' && state.server === 2 && !isSpectator && !isClientP1) {
+          const { ix, iy } = getGuestInputVec();
+          const srvScore = state.p2Score;
+          const diagSign = (srvScore % 2 === 0) ? 1 : -1; // Exact match with Host L4370 / L5177!
+          const activeAim = Math.hypot(ix, iy) > 0.12;
+          const isLongG = iy < -0.25;
+          const srvNormG = Math.max(0, Math.min(1, ((-ix) * diagSign + 1) * 0.5));
+          const aimWorldX = diagSign * (0.30 + srvNormG * 1.96);
+          const aimWorldZ = isLongG ? 5.85 : 2.38;
+          serveTargetDot.visible = true;
+          serveTargetDot.position.set(aimWorldX, 0.024, aimWorldZ);
+          serveTargetDot.material.color.setHex(activeAim ? (isLongG ? 0x38bdf8 : 0xfacc15) : 0x94a3b8);
+          const modeEl = document.getElementById('serveModeHint');
+          if (modeEl) modeEl.textContent = activeAim ? (isLongG ? '롱 서브' : '숏 서브') : '조준 후 서브!';
+        } else {
+          serveTargetDot.visible = false;
+        }
+      }
+    }
+
+    if (dt > 0) {
+      updatePlayerRigAnimation(p1, dt);
+      updatePlayerRigAnimation(p2, dt);
+    }
+
+    shuttleMesh.position.set(shuttle.x, shuttle.y, shuttle.z);
+    if (shuttle.impactSquash > 0) {
+      shuttle.impactSquash = Math.max(0, shuttle.impactSquash - rawDt * 8.5);
+      const sq = Math.sin(shuttle.impactSquash * Math.PI);
+      shuttleMesh.scale.set(1.38 * (1 + sq * 0.22), 1.38 * (1 - sq * 0.26), 1.38 * (1 + sq * 0.22));
+    } else {
+      shuttleMesh.scale.setScalar(1.38);
+    }
+    const shSpd = Math.hypot(shuttle.vx, shuttle.vy, shuttle.vz);
+    if (dt > 0 && shSpd > 0.35) {
+      _shuttleVel.set(-shuttle.vx, -shuttle.vy, -shuttle.vz).normalize();
+      _quat.setFromUnitVectors(_upVec, _shuttleVel);
+      // Fast turnover right after strike -> stable nose-first aerodynamic flight!
+      const turnRate = shuttle.hitLockTimer > 0.08 ? 28 : 16;
+      shuttleMesh.quaternion.slerp(_quat, Math.min(1, dt * turnRate));
+      const spinRate = shuttle.isSmash ? 38 : (shuttle.shotStyle === 'drive' ? 28 : (shuttle.shotStyle === 'hairpin' || shuttle.shotStyle === 'feint' ? 12 : 20));
+      shuttleMesh.rotateY(dt * spinRate);
+    }
+    if (state.phase === 'serve') {
+      state.serveGaugePhase += rawDt * 4.2;
+    }
+    shuttleShadow.position.set(shuttle.x, 0.015, shuttle.z);
+    const shScale = Math.max(0.28, 0.85 - shuttle.y * 0.075);
+    shuttleShadow.scale.set(shScale, shScale, 1);
+
+
+
+    if (state.netRipple > 0) {
+      state.netRipple = Math.max(0, state.netRipple - rawDt * 2.8);
+      netMesh.position.z = Math.sin(now * 0.055) * 0.055 * state.netRipple;
+    } else { netMesh.position.z = 0; }
+
+    if (state.netFlashTimer > 0) {
+      state.netFlashTimer = Math.max(0, state.netFlashTimer - rawDt);
+      netTapeMat.emissive.setHex(state.netFlashColor);
+      netTapeMat.emissiveIntensity = (state.netFlashTimer / 0.30) * 0.9;
+    } else {
+      netTapeMat.emissiveIntensity = 0;
+    }
+
+    const camSide = (state.mode === 'p2p' && state.p2pRole === 'guest') ? -1 : 1;
+    mainLight.position.z = camSide * 5.5;
+    const myPlayer = camSide === 1 ? p1 : p2;
+    state.camX = damp(state.camX, myPlayer.x * 0.42 + shuttle.x * 0.14, 5.5, rawDt);
+    // Smoothly pull camera back when player retreats deep to near baseline so back out-line is ALWAYS visible!
+    const playerDepth = Math.max(0, Math.abs(myPlayer.z) - 3.6);
+    state.camZFollow = damp(state.camZFollow, playerDepth * 0.72, 4.5, rawDt);
+    state.camZoom = damp(state.camZoom, 0, 5.5, rawDt);
+
+    let shakeX = 0, shakeY = 0;
+    if (state.shakeTimer > 0) {
+      state.shakeTimer = Math.max(0, state.shakeTimer - rawDt);
+      shakeX = (Math.random() - 0.5) * state.shakePower;
+      shakeY = (Math.random() - 0.5) * state.shakePower;
+    }
+
+    if (state.phase === 'review') {
+      const tx = state.reviewTarget.x, tz = state.reviewTarget.z;
+      const zoomX = tx + (tx >= 0 ? 1.05 : -1.05);
+      const zoomZ = tz + (tz >= 0 ? 1.55 : -1.55);
+      camera.position.x = damp(camera.position.x, zoomX, 4.5, rawDt);
+      camera.position.y = damp(camera.position.y, 1.35, 4.5, rawDt);
+      camera.position.z = damp(camera.position.z, zoomZ, 4.5, rawDt);
+      camera.lookAt(tx, 0.06, tz);
+    } else if (state.phase === 'menu' && (state.lobbyView === 'shop' || state.lobbyView === 'equip' || state.isCreatingChar)) {
+      // Crystal-Clear Showroom Camera on SAME SIDE OF NET (z = p1.z + dist -> ZERO net obstruction!)
+      // Plus Smart Category Auto-Focus (Shoes/Legs -> lower body, Headband -> face/head, Others -> full body!)
+      // Stand still facing camera by default; smoothly rotate ONLY when user swipes/drags!
+      // Face camera directly (+Z face -> rotation.y = 0) + user 360° swipe spin offset!
+      const isPortrait = window.innerWidth < window.innerHeight;
+      if (state.fxPreviewActive && _fxPrevItem) {
+        updateFxPreview3D(rawDt);
+        const isScorePrev = (_fxPrevMode === 'score');
+        // Clean broadcast 3/4 distance: compact character on foreground court so the glowing FX slash, shuttle ribbon & skyward light pillar POP!
+        const targetRotY = isScorePrev ? 0.15 : (Math.PI - 0.32);
+        p1.root.rotation.y = damp(p1.root.rotation.y, targetRotY, 10, rawDt);
+        const camX = p1.x + (isScorePrev ? 1.45 : 2.55);
+        const camY = isScorePrev ? 5.35 : 5.65;
+        const camDist = isScorePrev ? (isPortrait ? 10.2 : 8.4) : (isPortrait ? 8.6 : 7.1);
+        const lookX = p1.x + (isScorePrev ? 0.0 : 0.35);
+        const lookY = isScorePrev ? 1.95 : 0.95;
+        const lookZ = p1.z - (isScorePrev ? 0.85 : 2.65);
+        camera.position.x = damp(camera.position.x, camX, 7.5, rawDt);
+        camera.position.y = damp(camera.position.y, camY, 7.5, rawDt);
+        camera.position.z = damp(camera.position.z, p1.z + camDist, 7.5, rawDt);
+        camera.lookAt(lookX, lookY, lookZ);
+      } else {
+        p1.root.rotation.y = state.shopSpinAngle;
+        const focusCat = state.isCreatingChar ? 'outfit' : (state.lobbyView === 'shop' ? activeShopTab : activeEquipSlot);
+        let dist = isPortrait ? 4.65 : 3.95;
+        let camY = isPortrait ? 1.38 : 1.32;
+        let lookY = isPortrait ? 0.28 : 0.52;
+        if (focusCat === 'shoe' || focusCat === 'legsleeve') {
+          dist = isPortrait ? 3.55 : 3.05;
+          camY = 0.88;
+          lookY = isPortrait ? -0.10 : 0.22;
+        } else if (focusCat === 'acc' || focusCat === 'hair') {
+          dist = isPortrait ? 3.05 : 2.65;
+          camY = 1.62;
+          lookY = isPortrait ? 0.96 : 1.24;
+        } else if (focusCat === 'racket') {
+          // Dedicated Racket Close-Up Showcase (frames the upright racket head, shaft, frame decals & grip crisply!)
+          dist = isPortrait ? 3.15 : 2.70;
+          camY = 1.48;
+          lookY = isPortrait ? 0.88 : 1.16;
+        }
+        if (!state.isDraggingShowroom && typeof state.shopSpinTarget === 'number') {
+          state.shopSpinAngle = damp(state.shopSpinAngle || 0, state.shopSpinTarget, 9.5, rawDt);
+          if (Math.abs((state.shopSpinAngle || 0) - state.shopSpinTarget) < 0.012) {
+            state.shopSpinAngle = state.shopSpinTarget;
+            state.shopSpinTarget = null;
+          }
+        } else if (!state.isDraggingShowroom && Math.abs(state.shopSpinVel || 0) > 0.001) {
+          state.shopSpinAngle = (state.shopSpinAngle || 0) + state.shopSpinVel * rawDt;
+          state.shopSpinVel *= Math.exp(-7.5 * rawDt);
+        }
+        const camTargetX = focusCat === 'racket' ? (p1.x - 0.18) : p1.x;
+        camera.position.x = damp(camera.position.x, camTargetX, 8.0, rawDt);
+        camera.position.y = damp(camera.position.y, camY, 8.0, rawDt);
+        camera.position.z = damp(camera.position.z, p1.z + dist, 8.0, rawDt);
+        camera.lookAt(camTargetX, lookY, p1.z);
+      }
+    } else {
+      const isPortrait = window.innerWidth < window.innerHeight;
+      if (state.mode === 'p2p' && (state.p2pRole === 'spectator' || state.p2pRole === 'spec_host')) {
+        if (state.specCamMode === 'stand') {
+          // VIP Front-Row Stand POV (looking straight out from your seated spectator character!)
+          camera.position.set(0 + shakeX, 3.35 + shakeY, -12.1);
+          camera.lookAt((shuttle.x || 0) * 0.35, 1.25, 0.4);
+        } else if (state.specCamMode === 'wide') {
+          // High Panoramic Court Broadcast
+          camera.position.set(state.camX * 0.5 + shakeX, isPortrait ? 9.6 : 9.0 + shakeY, isPortrait ? 16.8 : 16.0);
+          camera.lookAt(state.camX * 0.25, 0.7, 0);
+        } else {
+          // Default: Iconic BWF Side-Elevated TV Broadcast Camera (External Monitor Tournament Mode!)
+          const tvZ = (shuttle.z || 0) * 0.16;
+          camera.position.set((isPortrait ? 15.2 : 12.6) + shakeX, (isPortrait ? 8.2 : 6.7) + shakeY, tvZ);
+          camera.lookAt(0, 1.15, tvZ * 0.85);
+        }
+      } else if (state.camMode === 'hero') {
+        // Dramatic Close-Up Badminton Clash 3D Hero Camera (Big vivid characters, immersive court depth!)
+        const baseZ = (isPortrait ? 11.8 : 11.4) + state.camZFollow - state.camZoom;
+        const baseY = (isPortrait ? 5.9 : 5.5) + state.camZFollow * 0.25;
+        const lookY = isPortrait ? 1.05 : 1.12;
+        const lookZ = -camSide * (isPortrait ? 1.55 : 1.75);
+        camera.position.set(state.camX + shakeX, baseY + shakeY, camSide * baseZ);
+        camera.lookAt(state.camX * 0.38, lookY, lookZ);
+      } else {
+        // Wide Panoramic Broadcast View
+        const baseZ = (isPortrait ? 16.2 : 15.6) - state.camZoom;
+        const baseY = isPortrait ? 9.2 : 8.6;
+        const lookY = isPortrait ? 0.55 : 0.65;
+        const lookZ = camSide * (isPortrait ? 0.15 : 0.25);
+        camera.position.set(state.camX + shakeX, baseY + shakeY, camSide * baseZ);
+        camera.lookAt(state.camX * 0.32, lookY, lookZ);
+      }
+    }
+
+    update3DRibbonTrail();
+    for (let i = courtScorchMarks.length - 1; i >= 0; i--) {
+      const sm = courtScorchMarks[i];
+      sm.life -= rawDt;
+      if (sm.life <= 0) {
+        scene.remove(sm.mesh); sm.mesh.geometry.dispose(); sm.mesh.material.dispose();
+        courtScorchMarks.splice(i, 1);
+      } else {
+        sm.mesh.material.opacity = (sm.life / sm.maxLife) * 0.78;
+      }
+    }
+    for (let i = storyScorePillars.length - 1; i >= 0; i--) {
+      const sp = storyScorePillars[i];
+      sp.life -= rawDt;
+      if (sp.life <= 0) {
+        disposeStoryPillar(sp);
+        storyScorePillars.splice(i, 1);
+        continue;
+      }
+      const t = 1 - (sp.life / sp.maxLife); // 0 -> 1
+      const rise = Math.min(1, t / 0.14);
+      const fade = t < 0.55 ? 1.0 : Math.max(0, 1 - (t - 0.55) / 0.45);
+      const pulse = 1 + Math.sin(t * 26) * 0.08;
+      const beamWidth = (0.35 + rise * 0.65) * (0.45 + fade * 0.55) * pulse;
+      sp.coreBeam.scale.set(beamWidth, Math.max(0.05, rise), beamWidth);
+      sp.coreMat.opacity = fade * 0.92;
+      sp.auraBeam.scale.set(beamWidth * 1.15, Math.max(0.05, rise), beamWidth * 1.15);
+      sp.auraMat.opacity = fade * 0.50;
+      sp.auraBeam.rotation.y += rawDt * 2.4;
+
+      const r1Scale = 0.45 + t * (sp.isGold ? 4.4 : 3.7);
+      sp.ring1.scale.set(r1Scale, r1Scale, 1);
+      sp.ring1Mat.opacity = Math.max(0, (1 - t * 1.25)) * 0.92;
+      const r2Scale = 0.30 + Math.max(0, t - 0.08) * (sp.isGold ? 3.5 : 2.9);
+      sp.ring2.scale.set(r2Scale, r2Scale, 1);
+      sp.ring2Mat.opacity = Math.max(0, (1 - t * 1.15)) * 0.80;
+
+      for (const sh of sp.shards) {
+        const ang = sh.baseAngle + t * sh.spinSpeed * 1.4;
+        const curR = sh.rad * (0.85 + t * 0.95);
+        sh.mesh.position.x = Math.cos(ang) * curR;
+        sh.mesh.position.z = Math.sin(ang) * curR;
+        sh.mesh.position.y += sh.speedY * rawDt;
+        sh.mesh.rotation.x += rawDt * 5.0;
+        sh.mesh.rotation.y += rawDt * 6.5;
+        sh.mat.opacity = fade * 0.95;
+      }
+      if (sp.crownGrp) {
+        sp.crownGrp.position.y = 0.95 + t * 3.2;
+        sp.crownGrp.rotation.y += rawDt * 3.8;
+        const cs = (0.65 + rise * 0.55) * (0.65 + fade * 0.35);
+        sp.crownGrp.scale.set(cs, cs, cs);
+        sp.crownGrp.traverse((ch) => { if (ch.material) ch.material.opacity = fade * 0.95; });
+      }
+      if (sp.bolts.length) {
+        for (let bi = 0; bi < sp.bolts.length; bi++) {
+          sp.bolts[bi].line.rotation.y += rawDt * (bi % 2 === 0 ? 7.5 : -6.5);
+          sp.bolts[bi].mat.opacity = fade * (Math.sin(t * 50 + bi * 2) > -0.2 ? 0.95 : 0.25);
+        }
+      }
+    }
+    const _tgt = state.winPoints;
+    const _isTension = (state.p1Score >= _tgt - 1 || state.p2Score >= _tgt - 1);
+    audio.updateAmbience(state.phase, _isTension, rawDt);
+    // 8-Second Anti-Stall Serve Clock (unobtrusive radial countdown appears beside server from 5s -> 1s!)
+    const showServeClk = (state.phase === 'serve' && state.mode !== 'practice' && !state.paused);
+    if (showServeClk) {
+      const isHostOrSolo = !(state.mode === 'p2p' && state.p2pRole === 'guest');
+      if (isHostOrSolo) {
+        state.serveClock = Math.max(0, (state.serveClock ?? 8.0) - rawDt);
+        const secInt = Math.ceil(state.serveClock);
+        if (secInt <= 3 && secInt > 0 && secInt < (state.serveWarnSec || 4)) {
+          state.serveWarnSec = secInt;
+          audio.playScore(false);
+          triggerHaptic(secInt === 1 ? [18, 22, 26] : 14);
+        }
+        if (state.serveClock <= 0) {
+          // Undue delay fault -> point & service over to opponent!
+          const winnerId = state.server === 1 ? 2 : 1;
+          state.phase = 'rally';
+          awardPoint(winnerId, '⏱️ 서브 8초 초과! 실점 · 서브권 전환', false);
+        }
+      }
+    }
+
+    // Live Sweet-Spot Hit-Ready Visual Cue (landingRing turns bright emerald-gold & action buttons glow when hittable!)
+    const localCtrlP = getLocalControlledPlayer();
+    const isHitReady = (state.phase === 'rally' && shuttle.inPlay && canPlayerHitShuttle(localCtrlP) && evaluateShuttleReach(localCtrlP).hittable);
+    if (landingRing && landingRing.visible) {
+      if (isHitReady) landingRing.material.color.setHex(0x4ade80);
+      landingRing.material.opacity = isHitReady ? 0.95 : 0.74;
+    }
+    if (state._lastHitReady !== isHitReady) {
+      state._lastHitReady = isHitReady;
+      if (!state._cachedShotBtns) state._cachedShotBtns = Array.from(document.querySelectorAll('.shot-pad-btn'));
+      const glow = isHitReady ? '0 0 18px rgba(74, 222, 128, 0.85), inset 0 0 8px rgba(255,255,255,0.45)' : '';
+      for (let bi = 0; bi < state._cachedShotBtns.length; bi++) state._cachedShotBtns[bi].style.boxShadow = glow;
+    }
+
+    const st1 = Math.round(p1.stamina), st2 = Math.round(p2.stamina);
+    if (state._lastSt1 !== st1) {
+      state._lastSt1 = st1;
+      const sb1 = state._sb1El || (state._sb1El = document.getElementById('p1StaminaBar'));
+      if (sb1) { sb1.style.width = `${st1}%`; sb1.style.backgroundColor = st1 < 25 ? '#f43f5e' : (st1 < 50 ? '#f59e0b' : ''); }
+    }
+    if (state._lastSt2 !== st2) {
+      state._lastSt2 = st2;
+      const sb2 = state._sb2El || (state._sb2El = document.getElementById('p2StaminaBar'));
+      if (sb2) { sb2.style.width = `${st2}%`; sb2.style.backgroundColor = st2 < 25 ? '#f43f5e' : (st2 < 50 ? '#f59e0b' : ''); }
+    }
+  }
+
+  if (window.innerWidth > 16 && window.innerHeight > 16 && (window.innerWidth !== _lastResizeW || window.innerHeight !== _lastResizeH)) {
+    handleResize();
+  }
+  if (!Number.isFinite(camera.position.x) || !Number.isFinite(camera.position.y) || !Number.isFinite(camera.position.z)) {
+    camera.position.set(0, 8.6, 15.6);
+    camera.lookAt(0, 0.65, 0.25);
+  }
+  try {
+    if (state.gfxQuality === 'eco' || isMobileViewport || !composer) renderer.render(scene, camera);
+    else composer.render();
+  } catch (renderErr) {
+    if (!window._hcRenderErrShown) {
+      window._hcRenderErrShown = true;
+      console.error('Render error:', renderErr);
+      if (p1?.customModel || p2?.customModel) {
+        try { detachCustomGlbFromPlayer(p1); detachCustomGlbFromPlayer(p2); } catch (_) {}
+      }
+      try {
+        showCallout('⚠️ 3D 렌더 복구: ' + (renderErr?.message || String(renderErr)).slice(0, 60), 'bg-rose-950/95 border-rose-400 text-rose-200');
+      } catch (_) {}
+    }
+    try { renderer.render(scene, camera); } catch (_) {}
+  }
+  renderOverlayFX(rawDt);
+}
+
+// Boot-time Profile Restore & ?room=XXXX One-Tap Invite Auto-Join
+loadProfile();
+if (userProfile.racketId && RACKETS[userProfile.racketId]) {
+  selectedRacketId = userProfile.racketId;
+  applyRacketToPlayer(p1, selectedRacketId);
+  renderRacketSelector();
+}
+selectHand(userProfile.handedness === 'left' ? 'left' : 'right');
+selectCharacterPreset(userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun'));
+applyDiffSelection(userProfile.aiDiff || 'normal');
+applyPtsSelection(userProfile.winPoints || 11);
+audio.muted = Boolean(userProfile.muted);
+document.getElementById('icoMute').textContent = audio.muted ? '🔇' : '🔊';
+state.camMode = userProfile.camMode === 'wide' ? 'wide' : 'hero';
+applyGraphicsQuality(userProfile.gfxQuality || 'high');
+applyCosmeticsToPlayer(p1);
+refreshProfileUI();
+updateMissionBadgeDot();
+
+const nickModal = document.getElementById('nicknameModal');
+const nickModalInput = document.getElementById('nickModalInput');
+let pendingInviteRoom = null;
+let pendingInviteSpectate = false;
+const joinInviteRoomNow = (roomCode) => {
+  if (!roomCode) return;
+  state.mode = 'p2p';
+  showLobbyScreen('p2p');
+  const ji = document.getElementById('joinCodeInput');
+  if (ji) ji.value = roomCode;
+  const roleToJoin = pendingInviteSpectate ? 'spectator' : 'guest';
+  pendingInviteSpectate = false;
+  setTimeout(() => initP2P(roleToJoin, roomCode), 400);
+};
+const onboardingModal = document.getElementById('onboardingGuideModal');
+let _guideOpenedFromSettings = false;
+const finishOnboarding = (wantTutorial) => {
+  const fromSettings = _guideOpenedFromSettings;
+  _guideOpenedFromSettings = false;
+  userProfile.onboardingDone = true;
+  saveProfile();
+  onboardingModal?.classList.add('hidden');
+  audio.ensure();
+  if (wantTutorial) {
+    document.getElementById('menuModal')?.classList.add('hidden');
+    startTutorial();
+  } else {
+    document.getElementById('menuModal')?.classList.remove('hidden');
+    showLobbyScreen(fromSettings ? 'settings' : 'home');
+  }
+};
+document.getElementById('btnOnboardTutorial')?.addEventListener('click', () => finishOnboarding(true));
+document.getElementById('btnOnboardSkip')?.addEventListener('click', () => finishOnboarding(false));
+document.getElementById('btnOpenGuideFromSettings')?.addEventListener('click', () => {
+  _guideOpenedFromSettings = true;
+  onboardingModal?.classList.remove('hidden');
+});
+
+const confirmNick = () => {
+  state.isCreatingChar = false;
+  userProfile.charLocked = true;
+  applyNickname(nickModalInput?.value || '플레이어');
+  updateLockedCharBadge();
+  nickModal?.classList.add('hidden');
+  audio.ensure();
+  if (pendingInviteRoom) {
+    document.getElementById('menuModal')?.classList.remove('hidden');
+    const roomToJoin = pendingInviteRoom;
+    pendingInviteRoom = null;
+    joinInviteRoomNow(roomToJoin);
+  } else if (!userProfile.onboardingDone) {
+    // First-time players see the controls guide & choose Beginner (Tutorial) vs Experienced (Direct Play)!
+    onboardingModal?.classList.remove('hidden');
+  } else {
+    document.getElementById('menuModal')?.classList.remove('hidden');
+    showLobbyScreen('home');
+  }
+};
+document.getElementById('btnConfirmNick').onclick = confirmNick;
+nickModalInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') confirmNick(); });
+document.getElementById('btnSaveNick').onclick = () => {
+  const val = document.getElementById('settingsNickInput')?.value || '';
+  applyNickname(val);
+  const btn = document.getElementById('btnSaveNick');
+  if (btn) { btn.textContent = '완료!'; setTimeout(() => { btn.textContent = '저장'; }, 1200); }
+};
+const boardInput = document.getElementById('settingsBoardInput');
+if (boardInput) boardInput.value = userProfile.boardBannerText || '';
+updateArenaBoardBanner('', '#f59e0b');
+const saveBoardBanner = () => {
+  const val = (document.getElementById('settingsBoardInput')?.value || '').trim();
+  userProfile.boardBannerText = val;
+  saveProfile();
+  updateArenaBoardBanner('', '#f59e0b');
+  const btn = document.getElementById('btnSaveBoard');
+  if (btn) { btn.textContent = '적용됨!'; setTimeout(() => { btn.textContent = '적용'; }, 1200); }
+};
+document.getElementById('btnSaveBoard')?.addEventListener('click', saveBoardBanner);
+boardInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveBoardBanner(); });
+function syncHapticUI() {
+  const on = userProfile.hapticEnabled !== false;
+  const bOn = document.getElementById('btnHapticOn');
+  const bOff = document.getElementById('btnHapticOff');
+  if (bOn) bOn.className = on ? 'py-1.5 rounded-lg text-[11px] font-black border bg-amber-500/25 border-amber-400 text-amber-200' : 'py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+  if (bOff) bOff.className = !on ? 'py-1.5 rounded-lg text-[11px] font-black border bg-rose-500/25 border-rose-400 text-rose-200' : 'py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+}
+syncHapticUI();
+document.getElementById('btnHapticOn')?.addEventListener('click', () => { userProfile.hapticEnabled = true; saveProfile(); syncHapticUI(); triggerHaptic(18); });
+document.getElementById('btnHapticOff')?.addEventListener('click', () => { userProfile.hapticEnabled = false; saveProfile(); syncHapticUI(); });
+function syncAssistUI() {
+  const on = userProfile.smartAssist !== false;
+  const bOn = document.getElementById('btnAssistOn');
+  const bOff = document.getElementById('btnAssistOff');
+  if (bOn) bOn.className = on ? 'py-1.5 rounded-lg text-[11px] font-black border bg-emerald-500/25 border-emerald-400 text-emerald-200' : 'py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+  if (bOff) bOff.className = !on ? 'py-1.5 rounded-lg text-[11px] font-black border bg-rose-500/25 border-rose-400 text-rose-200' : 'py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+}
+syncAssistUI();
+document.getElementById('btnAssistOn')?.addEventListener('click', () => { userProfile.smartAssist = true; saveProfile(); syncAssistUI(); });
+document.getElementById('btnAssistOff')?.addEventListener('click', () => { userProfile.smartAssist = false; saveProfile(); syncAssistUI(); });
+function syncJoyUI() {
+  const isFixed = userProfile.fixedJoy === true;
+  const bFl = document.getElementById('btnJoyFloat');
+  const bFx = document.getElementById('btnJoyFixed');
+  if (bFl) bFl.className = !isFixed ? 'py-1.5 rounded-lg text-[11px] font-black border bg-sky-500/25 border-sky-400 text-sky-200' : 'py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+  if (bFx) bFx.className = isFixed ? 'py-1.5 rounded-lg text-[11px] font-black border bg-amber-500/25 border-amber-400 text-amber-200' : 'py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
+}
+syncJoyUI();
+document.getElementById('btnJoyFloat')?.addEventListener('click', () => { userProfile.fixedJoy = false; saveProfile(); syncJoyUI(); });
+document.getElementById('btnJoyFixed')?.addEventListener('click', () => { userProfile.fixedJoy = true; saveProfile(); syncJoyUI(); });
+document.getElementById('homeTitlePill')?.addEventListener('click', () => { audio.ensure(); showLobbyScreen('missions'); });
+document.getElementById('homeTrophyPill')?.addEventListener('click', () => { audio.ensure(); showLobbyScreen('settings'); });
+renderTrophyCabinet();
+
+const _urlParams = new URLSearchParams(window.location.search);
+const urlRoom = _urlParams.get('room');
+if (urlRoom && /^\d{4}$/.test(urlRoom)) {
+  pendingInviteRoom = urlRoom;
+  pendingInviteSpectate = _urlParams.get('spectate') === '1';
+  try { window.history.replaceState({}, '', window.location.pathname); } catch (_) {}
+}
+if (userProfile.nickname) userProfile.charLocked = true;
+updateLockedCharBadge();
+if (!userProfile.nickname) {
+  state.isCreatingChar = true;
+  state.shopSpinAngle = 0;
+  p1.x = 0; p1.z = 2.85; p1.root.position.set(0, 0, 2.85);
+  if (typeof showroomPodium !== 'undefined') { showroomPodium.visible = true; showroomPodium.position.set(0, 0, 2.85); }
+  document.getElementById('menuModal')?.classList.add('hidden');
+  document.getElementById('mainScoreboard')?.classList.add('hidden');
+  document.getElementById('topRightHudBar')?.classList.add('hidden');
+  if (typeof p2 !== 'undefined' && p2.root) { p2.root.visible = false; if (p2.groundRing) p2.groundRing.visible = false; }
+  if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = false;
+  selectCharacterPreset(userProfile.charId || 'minjun', true);
+  nickModal?.classList.remove('hidden');
+} else if (pendingInviteRoom) {
+  const roomToJoin = pendingInviteRoom;
+  pendingInviteRoom = null;
+  joinInviteRoomNow(roomToJoin);
+}
+
+// Swipe/Drag horizontally on open 3D stage to spin character 360° in Shop & Equipment Locker!
+{
+  const mm = document.getElementById('menuModal');
+  let dragLastX = 0;
+  const startDrag = (x, target) => {
+    if (state.phase !== 'menu' || (state.lobbyView !== 'shop' && state.lobbyView !== 'equip' && !state.isCreatingChar)) return;
+    if (target && target.closest('button, input, select, .glass')) return;
+    state.isDraggingShowroom = true;
+    state.shopSpinTarget = null;
+    dragLastX = x;
+  };
+  const moveDrag = (x) => {
+    if (!state.isDraggingShowroom) return;
+    const delta = (x - dragLastX) * 0.028;
+    state.shopSpinAngle = (state.shopSpinAngle || 0) + delta;
+    state.shopSpinVel = Math.max(-14, Math.min(14, delta * 36));
+    dragLastX = x;
+  };
+  const endDrag = () => { state.isDraggingShowroom = false; };
+  mm?.addEventListener('pointerdown', (e) => startDrag(e.clientX, e.target));
+  document.getElementById('nicknameModal')?.addEventListener('pointerdown', (e) => startDrag(e.clientX, e.target));
+  window.addEventListener('pointermove', (e) => moveDrag(e.clientX));
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+}
+
+userProfile.useGlbAvatar = false;
+
+updateHud();
+requestAnimationFrame(animate);
