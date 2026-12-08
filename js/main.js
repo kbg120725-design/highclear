@@ -990,6 +990,28 @@ function update3DRibbonTrail() {
     _tColHead.setHex(0xe0f2fe); _tColTail.setHex(0x38bdf8); maxHalfWidth = 0.10;
   }
 
+  // Apply hitter's equipped FX skin color directly onto the flying shuttlecock ribbon trail (Solo + P2P synced, Zero-P2W!)
+  if (!state.fxPreviewActive && shuttle.hitGrade !== 'bad' && shuttle.lastHitter) {
+    const localId = (state.mode === 'p2p' && state.p2pRole === 'guest') ? 2 : 1;
+    const hitterFxId = (shuttle.lastHitter === localId)
+      ? (userProfile.fxSkin || 'default')
+      : (state.mode === 'p2p' ? (state.p2pPeerFxSkin || 'default') : 'default');
+    if (hitterFxId && hitterFxId !== 'default') {
+      const fxItem = (SHOP_ITEMS.fx || []).find((f) => f.id === hitterFxId);
+      if (fxItem && fxItem.c1) {
+        _tColHead.set(fxItem.c1);
+        _tColTail.set(fxItem.c2 || fxItem.c1);
+        if (fxItem.id === 'gold') {
+          maxHalfWidth *= 1.10; hdrBoost = Math.max(hdrBoost, 1.55);
+        } else if (fxItem.id === 'neon') {
+          maxHalfWidth *= 1.06; hdrBoost = Math.max(hdrBoost, 1.42);
+        } else {
+          hdrBoost = Math.max(hdrBoost, 1.18);
+        }
+      }
+    }
+  }
+
   const n = pts.length;
   for (let i = 0; i < TRAIL_MAX; i++) {
     const idx = Math.min(i, n - 1);
@@ -4449,7 +4471,9 @@ function updateAI(dt) {
         if (bossStyle === 'net' && Math.random() < 0.58) {
           choice = (Math.abs(p2.z) < 3.0 && p1.z < 2.5) ? 'clear' : 'drop';
         } else if (bossStyle === 'drive' && shuttle.y >= 1.2 && shuttle.y <= 2.2 && Math.random() < 0.65) {
-          choice = 'smash';
+          choice = (p1.z < 3.1 && shuttle.y >= 1.55 && Math.random() < 0.45) ? 'drivenClear' : 'smash';
+        } else if ((bossStyle === 'feint' || bossStyle === 'legend' || bossStyle === 'iron' || bossStyle === 'stamina' || state.aiDiff === 'hard') && p1.z < 3.0 && shuttle.y >= 1.58 && Math.random() < 0.34) {
+          choice = 'drivenClear';
         } else if ((bossStyle === 'feint' || bossStyle === 'legend') && p1.z > 3.6 && Math.random() < 0.34) {
           choice = 'feint';
         } else if ((bossStyle === 'defense' || bossStyle === 'iron' || bossStyle === 'stamina') && Math.random() < 0.48) {
@@ -7728,7 +7752,7 @@ function updateFxPreview3D(rawDt) {
   _fxPrevTimer += rawDt;
 
   if (_fxPrevMode === 'swing') {
-    const cycleDur = (_fxPrevItem && (_fxPrevItem.id === 'neon' || _fxPrevItem.id === 'gold')) ? 2.35 : 1.65;
+    const cycleDur = (_fxPrevItem && (_fxPrevItem.id === 'neon' || _fxPrevItem.id === 'gold')) ? 2.85 : 2.15;
     if (_fxPrevTimer >= cycleDur) {
       triggerFxPreviewCycle();
       return;
@@ -7759,27 +7783,28 @@ function updateFxPreview3D(rawDt) {
         spawnHitFX(rk.x - 0.16, rk.y + 0.14, rk.z - 0.28, '#f59e0b', 'perfect', true);
       }
       shuttle.x = rk.x; shuttle.y = rk.y; shuttle.z = rk.z;
-      shuttle.vx = 1.4;
-      shuttle.vy = -1.65;
-      shuttle.vz = -11.4;
-      shuttle.isSmash = true;
-      shuttle.shotStyle = 'smash';
+      // High, sweeping Clear arc so players can admire the full glowing FX ribbon trail across the court!
+      shuttle.vx = 0.55;
+      shuttle.vy = 5.35;
+      shuttle.vz = -6.15;
+      shuttle.isSmash = false;
+      shuttle.shotStyle = 'clear';
       state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
-      try { audio.playShuttleHit('smash', 'perfect'); } catch (e) {}
+      try { audio.playShuttleHit('clear', 'perfect'); } catch (e) {}
     }
 
-    if (_fxPrevContactFired && _fxPrevTimer < 0.96) {
+    if (_fxPrevContactFired && _fxPrevTimer < 1.85) {
       if (!_fxPrevPillarFired) {
         shuttle.x += shuttle.vx * rawDt;
         shuttle.y = Math.max(0.08, shuttle.y + shuttle.vy * rawDt);
-        shuttle.vy -= 8.4 * rawDt;
+        shuttle.vy -= 7.6 * rawDt;
         shuttle.z += shuttle.vz * rawDt;
         if (shuttleMesh) {
           shuttleMesh.visible = true;
           shuttleMesh.position.set(shuttle.x, shuttle.y, shuttle.z);
         }
         state.shuttleTrail.push({ x: shuttle.x, y: shuttle.y, z: shuttle.z });
-        if (state.shuttleTrail.length > (isMythic ? 22 : 12)) state.shuttleTrail.shift();
+        if (state.shuttleTrail.length > (isMythic ? 30 : 22)) state.shuttleTrail.shift();
         // Story Mythic exclusive: sparkling mid-flight comet embers trailing behind the shuttle!
         if (isMythic && Math.random() < (isGold ? 0.55 : 0.38)) {
           spawnHitFX(shuttle.x, shuttle.y, shuttle.z, isGold ? '#fde047' : '#c084fc', 'good', false);
