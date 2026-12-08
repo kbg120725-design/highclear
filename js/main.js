@@ -5895,18 +5895,23 @@ function bindJoystick() {
   let activeTouchId = null;
   let mouseDown = false;
   let originX = 0, originY = 0;
+  let joyMaxR = 36;
 
   const placeFloatingOrigin = (clientX, clientY) => {
     if (typeof userProfile !== 'undefined' && userProfile.fixedJoy === true) {
       const zRect = zone.getBoundingClientRect();
       originX = zRect.left + zRect.width / 2;
       originY = zRect.top + zRect.height / 2;
+      joyMaxR = Math.max(28, zRect.width * 0.30);
       zone.style.opacity = '0.92';
       return;
     }
     const padRect = pad.getBoundingClientRect();
-    const halfW = zone.offsetWidth / 2;
-    const halfH = zone.offsetHeight / 2;
+    const zw = zone.offsetWidth || 120;
+    const zh = zone.offsetHeight || 120;
+    joyMaxR = Math.max(28, zw * 0.30);
+    const halfW = zw / 2;
+    const halfH = zh / 2;
     const localX = Math.max(halfW + 6, Math.min(padRect.width - halfW - 6, clientX - padRect.left));
     const localY = Math.max(halfH + 6, Math.min(padRect.height - halfH - 6, clientY - padRect.top));
     zone.style.left = `${localX - halfW}px`;
@@ -5918,7 +5923,7 @@ function bindJoystick() {
   };
 
   const updateJoy = (cx0, cy0) => {
-    const maxR = Math.max(28, zone.offsetWidth * 0.30);
+    const maxR = joyMaxR;
     let dx = cx0 - originX, dy = cy0 - originY;
     const d = Math.hypot(dx, dy);
     if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
@@ -5981,9 +5986,29 @@ function bindJoystick() {
 function bindTouchControls() {
   document.querySelectorAll('#touchControls button[data-act]').forEach((btn) => {
     const act = btn.dataset.act;
-    const fire = (e) => {
-      e.preventDefault(); e.stopPropagation(); audio.ensure(); btn.classList.add('pressed');
-      const rp = document.createElement('span'); rp.className = 'pad-ripple'; btn.appendChild(rp); setTimeout(() => rp.remove(), 270);
+    const spans = btn.querySelectorAll('span');
+    const origTexts = Array.from(spans, (s) => s.textContent);
+    btn._activeTouchId = null;
+    const restoreBtnText = () => {
+      for (let i = 0; i < spans.length; i++) {
+        if (spans[i].textContent !== origTexts[i]) spans[i].textContent = origTexts[i];
+      }
+    };
+    const setBtnText = (a, b, c) => {
+      if (spans[0]) spans[0].textContent = a;
+      if (spans[1]) spans[1].textContent = b;
+      if (spans[2]) spans[2].textContent = c;
+    };
+
+    const fire = (e, explicitTid = null) => {
+      if (e && e.cancelable) e.preventDefault();
+      if (e) e.stopPropagation();
+      audio.ensure();
+      const tid = explicitTid !== null
+        ? explicitTid
+        : (e && e.changedTouches && e.changedTouches.length ? e.changedTouches[0].identifier : 'mouse');
+      btn._activeTouchId = tid;
+      btn.classList.add('pressed');
       const p = getLocalControlledPlayer();
       if (act === 'jump') {
         triggerHaptic(10);
@@ -6005,38 +6030,56 @@ function bindTouchControls() {
         triggerHaptic(16);
         attemptHit(p, 'smash', null);
       } else if (act === 'clear' || act === 'drop') {
-        // 100% Reliable Quick-Tap (<150ms = normal Clear/Drop) vs Hold (>=150ms = Armed Driven Clear / Feint!)
+        if (btn._holdTimer) { clearTimeout(btn._holdTimer); btn._holdTimer = null; }
+        btn._holdArmed = false;
+        // 0ms Instant Emergency Fire: if shuttle is ALREADY in hittable reach right now, swing immediately!
+        if (state.phase === 'rally' && canPlayerHitShuttle(p) && evaluateShuttleReach(p).hittable) {
+          btn._holdActive = false;
+          triggerHaptic(10);
+          attemptHit(p, act, null);
+          return;
+        }
+        // Otherwise: Quick-Tap (<140ms = normal Clear/Drop) vs Hold (>=140ms = Armed Driven Clear / Feint!)
         const isClearBtn = (act === 'clear');
         const specialAct = isClearBtn ? 'drivenClear' : 'feint';
         const armedCls = isClearBtn ? 'armed-driven' : 'armed-feint';
-        const armedHtml = isClearBtn
-          ? '<span class="text-xs leading-none">💨</span><span class="stroke-text text-xs sm:text-sm font-black leading-none mt-0.5">드리븐!</span><span class="text-[7.5px] font-extrabold text-sky-100 mt-0.5">발동 준비</span>'
-          : '<span class="text-xs leading-none">🎭</span><span class="stroke-text text-xs sm:text-sm font-black leading-none mt-0.5">페인트!</span><span class="text-[7.5px] font-extrabold text-fuchsia-100 mt-0.5">발동 준비</span>';
-        if (!btn._origHtml) btn._origHtml = btn.innerHTML;
-        if (btn._holdTimer) clearTimeout(btn._holdTimer);
-        btn._holdArmed = false;
         btn._holdActive = true;
         btn._holdTimer = setTimeout(() => {
+          btn._holdTimer = null;
           if (!btn._holdActive) return;
           btn._holdArmed = true;
           btn.classList.add(armedCls);
-          btn.innerHTML = armedHtml;
+          if (isClearBtn) setBtnText('💨', '드리븐!', '발동 준비');
+          else setBtnText('🎭', '페인트!', '발동 준비');
           triggerHaptic([12, 16, 12]);
           audio.playChargeReady(!isClearBtn);
-          // Fire immediately if shuttle is already in reach, or arm a generous 0.75s buffer!
-          const hitNow = attemptHit(p, specialAct, null);
+          const curP = getLocalControlledPlayer();
+          const hitNow = attemptHit(curP, specialAct, null);
           if (!hitNow) {
-            p.swingBufferAct = specialAct;
-            p.swingBufferTimer = 0.75;
+            curP.swingBufferAct = specialAct;
+            curP.swingBufferTimer = 0.75;
           }
-        }, 150);
+        }, 140);
       }
     };
-    const onUp = () => {
+    const onUp = (e, explicitTid = null) => {
+      // Per-finger touch ID guard: lifting an unrelated finger (e.g. joystick or another button) NEVER cancels this button!
+      if (btn._activeTouchId !== null && btn._activeTouchId !== 'mouse') {
+        if (explicitTid !== null) {
+          if (explicitTid !== btn._activeTouchId) return;
+        } else if (e && e.changedTouches) {
+          let matched = false;
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            if (e.changedTouches[i].identifier === btn._activeTouchId) { matched = true; break; }
+          }
+          if (!matched) return;
+        }
+      }
+      btn._activeTouchId = null;
       btn.classList.remove('pressed', 'armed-feint', 'armed-driven');
-      if (btn._origHtml) btn.innerHTML = btn._origHtml;
+      restoreBtnText();
       if (act === 'clear' || act === 'drop') {
-        if (btn._holdTimer) clearTimeout(btn._holdTimer);
+        if (btn._holdTimer) { clearTimeout(btn._holdTimer); btn._holdTimer = null; }
         const wasQuickTap = btn._holdActive && !btn._holdArmed;
         btn._holdActive = false;
         btn._holdArmed = false;
@@ -6046,36 +6089,42 @@ function bindTouchControls() {
         }
       }
     };
-    btn.addEventListener('touchstart', (e) => { btn._lastTouchAt = performance.now(); fire(e); }, { passive: false });
-    btn.addEventListener('touchend', onUp, { passive: true });
-    btn.addEventListener('touchcancel', onUp, { passive: true });
-    btn.addEventListener('mousedown', (e) => { if (performance.now() - (btn._lastTouchAt || 0) < 480) return; fire(e); });
-    btn.addEventListener('mouseup', onUp);
-    btn.addEventListener('mouseleave', onUp);
+    btn.addEventListener('touchstart', (e) => {
+      btn._lastTouchAt = performance.now();
+      const tid = (e.changedTouches && e.changedTouches.length) ? e.changedTouches[0].identifier : null;
+      fire(e, tid);
+    }, { passive: false });
+    btn.addEventListener('touchend', (e) => onUp(e, null), { passive: true });
+    btn.addEventListener('touchcancel', (e) => onUp(e, null), { passive: true });
+    btn.addEventListener('mousedown', (e) => { if (performance.now() - (btn._lastTouchAt || 0) < 480) return; fire(e, 'mouse'); });
+    btn.addEventListener('mouseup', (e) => onUp(e, 'mouse'));
+    btn.addEventListener('mouseleave', (e) => { if (btn._activeTouchId === 'mouse') onUp(e, 'mouse'); });
     btn._firePad = fire;
     btn._onUpPad = onUp;
   });
-  // Magnetic Dead-Zone Recovery (with exact multi-touch touchend/touchcancel pairing so Clear/Drop quick-taps are NEVER eaten!)
+  // Magnetic Dead-Zone Recovery (per-finger touch.identifier paired so simultaneous presses are NEVER eaten!)
   const rightPad = document.getElementById('rightActionPad');
   if (rightPad) {
     const _magActive = new Map();
     rightPad.addEventListener('touchstart', (e) => {
       if (e.target && e.target.closest('button[data-act]')) return;
       if (!e.changedTouches || !e.changedTouches.length) return;
+      const btns = rightPad.querySelectorAll('button[data-act]');
       for (let ti = 0; ti < e.changedTouches.length; ti++) {
         const t = e.changedTouches[ti];
         let bestBtn = null, bestDist = 34; // 34px generous magnetic forgiveness margin
-        rightPad.querySelectorAll('button[data-act]').forEach((b) => {
-          if (b.offsetParent === null) return;
+        for (let bi = 0; bi < btns.length; bi++) {
+          const b = btns[bi];
+          if (b.offsetParent === null) continue;
           const r = b.getBoundingClientRect();
           const cx = r.left + r.width * 0.5, cy = r.top + r.height * 0.5;
           const edgeDist = Math.max(0, Math.hypot(t.clientX - cx, t.clientY - cy) - Math.max(r.width, r.height) * 0.5);
           if (edgeDist < bestDist) { bestDist = edgeDist; bestBtn = b; }
-        });
+        }
         if (bestBtn && bestBtn._firePad) {
           bestBtn._lastTouchAt = performance.now();
           _magActive.set(t.identifier, bestBtn);
-          bestBtn._firePad(e);
+          bestBtn._firePad(e, t.identifier);
         }
       }
     }, { passive: false });
@@ -6086,7 +6135,7 @@ function bindTouchControls() {
         const b = _magActive.get(tid);
         if (b) {
           _magActive.delete(tid);
-          if (b._onUpPad) b._onUpPad();
+          if (b._onUpPad) b._onUpPad(e, tid);
         }
       }
     };
@@ -8305,10 +8354,35 @@ function loadProfile() {
   } catch (_) {}
 }
 
-function saveProfile() {
+let _profileSaveDirty = false;
+let _profileSaveTimer = null;
+function flushProfileSave(skipUI = false) {
+  if (_profileSaveTimer) { clearTimeout(_profileSaveTimer); _profileSaveTimer = null; }
+  if (!_profileSaveDirty) return;
+  _profileSaveDirty = false;
   try { window.localStorage?.setItem(PROFILE_KEY, JSON.stringify(userProfile)); } catch (_) {}
-  refreshProfileUI();
+  if (!skipUI) refreshProfileUI();
 }
+function saveProfile() {
+  _profileSaveDirty = true;
+  if (typeof state !== 'undefined' && state.phase === 'rally') {
+    if (!_profileSaveTimer) {
+      const deferFlush = () => {
+        _profileSaveTimer = null;
+        if (typeof state !== 'undefined' && state.phase === 'rally') {
+          _profileSaveTimer = setTimeout(deferFlush, 450);
+          return;
+        }
+        flushProfileSave(false);
+      };
+      _profileSaveTimer = setTimeout(deferFlush, 650);
+    }
+    return;
+  }
+  flushProfileSave(false);
+}
+window.addEventListener('pagehide', () => flushProfileSave(true));
+window.addEventListener('beforeunload', () => flushProfileSave(true));
 
 function getDisplayNickname() {
   const n = (userProfile.nickname || '').trim();
