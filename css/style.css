@@ -1,0 +1,136 @@
+* { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+html, body {
+  font-family: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+  font-weight: 700;
+  background-color: #060a14;
+  color: #f8fafc;
+  letter-spacing: -0.015em;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden; touch-action: none;
+}
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.brawl-title {
+  font-family: 'Black Han Sans', 'Pretendard Variable', 'Noto Sans KR', sans-serif;
+  font-weight: 400;
+  letter-spacing: 0.015em;
+}
+.brawl-card {
+  border: 2.5px solid #0b1120 !important;
+  box-shadow: 0 5px 0 #0b1120, 0 10px 24px rgba(2, 6, 23, 0.48), inset 0 1.5px 0 rgba(255,255,255,0.22);
+}
+.brawl-pill {
+  border: 2px solid #0b1120;
+  box-shadow: 0 3px 0 #0b1120, 0 6px 14px rgba(2, 6, 23, 0.35), inset 0 1.5px 0 rgba(255,255,255,0.24);
+}
+#glWrap { position: absolute; inset: 0; width: 100%; height: 100%; }
+#glWrap canvas, #fxCanvas {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none;
+}
+#fxCanvas { pointer-events: none; z-index: 2; }
+/* Crisp Korean-safe strokes: paint-order draws outline BEHIND letter fill so glyphs stay sharp */
+.stroke-title {
+  -webkit-text-stroke: 5px #0b1120;
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 #0b1120, 0 10px 24px rgba(2, 6, 23, 0.58);
+}
+.stroke-text {
+  -webkit-text-stroke: 2.4px #0b1120;
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 #0b1120, 0 3px 8px rgba(2, 6, 23, 0.42);
+}
+.stroke-sm {
+  -webkit-text-stroke: 1.6px #0b1120;
+  paint-order: stroke fill;
+  text-shadow: 0 1.5px 0 rgba(11, 17, 32, 0.92);
+}
+.arcade-btn {
+  border: 2.5px solid #0b1120;
+  box-shadow: 0 4px 0 #0b1120, 0 8px 18px rgba(2, 6, 23, 0.38), inset 0 2px 0 rgba(255,255,255,0.46), inset 0 -3px 0 rgba(0,0,0,0.16);
+  transition: transform 0.06s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.06s ease, filter 0.12s ease;
+  touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+.arcade-btn:hover { filter: brightness(1.04); }
+.arcade-btn:active, .arcade-btn.pressed {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #0b1120, 0 2px 6px rgba(2, 6, 23, 0.35), inset 0 2px 0 rgba(255,255,255,0.22);
+}
+.glass {
+  background: linear-gradient(180deg, rgba(16, 25, 48, 0.96) 0%, rgba(9, 15, 30, 0.97) 100%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 2.5px solid #0b1120;
+  box-shadow: 0 8px 0 #0b1120, 0 18px 40px rgba(2, 6, 23, 0.65), inset 0 1.5px 0 rgba(255,255,255,0.18);
+}
+/* Hide in-game HUD & touch pad cleanly whenever lobby/menu overlay is open */
+body.in-menu #mainScoreboard,
+body.in-menu #topRightHudBar,
+body.in-menu #touchControls,
+body.in-menu #rallyComboPill,
+body.in-menu #calloutBanner,
+body.in-menu #speedRadarPill,
+body.in-menu #emoteDock {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+#menuModal > :not(#lobbyPosterBg) {
+  position: relative;
+  z-index: 2;
+}
+#joyPad, #joyZone { touch-action: none; -webkit-tap-highlight-color: transparent; }
+.pad-btn {
+  border: 3px solid #020617;
+  box-shadow: 0 5px 0 #020617, 0 8px 18px rgba(2, 6, 23, 0.55), inset 0 3px 0 rgba(255, 255, 255, 0.52);
+  transition: transform 0.05s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.05s ease, opacity 0.15s ease, border-color 0.12s ease;
+  touch-action: none; -webkit-tap-highlight-color: transparent;
+  overflow: visible;
+}
+.pad-btn:active, .pad-btn.pressed {
+  transform: translateY(4px) scale(0.93);
+  box-shadow: 0 1px 0 #020617, 0 0 18px rgba(250, 204, 21, 0.75), inset 0 2px 6px rgba(2, 6, 23, 0.28);
+  border-color: #fde047;
+}
+.pad-btn.sweet-ready {
+  border-color: #fde047;
+  box-shadow: 0 5px 0 rgba(2, 6, 23, 0.55), 0 0 16px rgba(250, 204, 21, 0.72), inset 0 2px 0 rgba(255, 255, 255, 0.7);
+}
+@keyframes padRipple {
+  0% { transform: scale(0.95); opacity: 0.85; }
+  100% { transform: scale(1.42); opacity: 0; }
+}
+.pad-ripple {
+  position: absolute; inset: -3px; border-radius: 9999px;
+  border: 3px solid rgba(255, 255, 255, 0.9);
+  pointer-events: none; animation: padRipple 0.26s ease-out forwards;
+}
+@keyframes tutBlinkPulse {
+  0%, 100% {
+    box-shadow: 0 5px 0 #020617, 0 0 0 3px #fde047, 0 0 20px rgba(250, 204, 21, 0.92), inset 0 3px 0 rgba(255,255,255,0.65);
+    border-color: #fde047;
+    transform: scale(1.06);
+  }
+  50% {
+    box-shadow: 0 5px 0 #020617, 0 0 0 6px rgba(250, 204, 21, 0.35), 0 0 32px rgba(250, 204, 21, 0.45), inset 0 3px 0 rgba(255,255,255,0.35);
+    border-color: #ffffff;
+    transform: scale(0.98);
+  }
+}
+.tut-blink {
+  animation: tutBlinkPulse 0.82s ease-in-out infinite !important;
+  opacity: 1 !important;
+}
+
+.pad-btn.armed-feint {
+  border-color: #e879f9 !important;
+  background: linear-gradient(180deg, rgba(192, 38, 211, 0.96), rgba(107, 33, 168, 0.98)) !important;
+  box-shadow: 0 3px 0 #020617, 0 0 24px rgba(232, 121, 249, 0.95), inset 0 2px 0 rgba(255, 255, 255, 0.75) !important;
+  transform: scale(1.10) !important;
+}
+.pad-btn.armed-driven {
+  border-color: #38bdf8 !important;
+  background: linear-gradient(180deg, rgba(14, 165, 233, 0.98), rgba(3, 105, 161, 0.98)) !important;
+  box-shadow: 0 3px 0 #020617, 0 0 24px rgba(56, 189, 248, 0.95), inset 0 2px 0 rgba(255, 255, 255, 0.78) !important;
+  transform: scale(1.10) !important;
+}
