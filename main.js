@@ -5,8 +5,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BadmintonAudio } from './audio.js';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js';
+import { BadmintonAudio } from './audio.js?v=20261208e';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261208e';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -5589,14 +5589,15 @@ function updateSpecRoomPill() {
   }
 }
 function sendToP2PPlayers(payload, useFast = false) {
+  const allowFast = useFast && (performance.now() > (state._p2pRelGraceUntil || 0));
   if (state.p2pRole === 'spec_host') {
-    const c1 = (useFast && state.p1FastConn && state.p1FastConn.open) ? state.p1FastConn : state.p1Conn;
-    const c2 = (useFast && state.p2FastConn && state.p2FastConn.open) ? state.p2FastConn : state.p2Conn;
+    const c1 = (allowFast && state.p1FastConn && state.p1FastConn.open) ? state.p1FastConn : state.p1Conn;
+    const c2 = (allowFast && state.p2FastConn && state.p2FastConn.open) ? state.p2FastConn : state.p2Conn;
     if (c1 && c1.open) safeP2PSend(c1, payload);
     if (c2 && c2.open) safeP2PSend(c2, payload);
     broadcastSpecs(payload);
   } else if (state.p2pRole === 'host') {
-    const c = (useFast && state.fastConn && state.fastConn.open) ? state.fastConn : state.conn;
+    const c = (allowFast && state.fastConn && state.fastConn.open) ? state.fastConn : state.conn;
     if (c && c.open) safeP2PSend(c, payload);
     broadcastSpecs(payload);
   }
@@ -6149,7 +6150,17 @@ function launchP2PCountdown() {
   }
   if (p1.root) p1.root.visible = true;
   if (p2.root) p2.root.visible = true;
+  if (p2.groundRing) p2.groundRing.visible = true;
   if (shuttleMesh) shuttleMesh.visible = true;
+  if (typeof showroomPodium !== 'undefined') showroomPodium.visible = false;
+  if (typeof shuttleMachine !== 'undefined' && shuttleMachine.group) shuttleMachine.group.visible = false;
+  if (typeof footworkPad !== 'undefined') footworkPad.visible = false;
+  if (typeof shotTargetZone !== 'undefined') shotTargetZone.visible = false;
+  if (typeof homePosPad !== 'undefined') homePosPad.visible = false;
+  document.getElementById('mainScoreboard')?.classList.remove('hidden');
+  document.getElementById('topRightHudBar')?.classList.remove('hidden');
+  document.getElementById('resultModal')?.classList.add('hidden');
+  state._p2pRelGraceUntil = performance.now() + 3500;
   state.p1Score = 0; state.p2Score = 0;
   state.p1Sets = 0; state.p2Sets = 0;
   state.server = 1; state.rallyCount = 0; state.bestRally = 0;
@@ -6194,6 +6205,7 @@ function initP2P(role, code, retryCount = 0) {
     return;
   }
   cleanupP2P();
+  state.mode = 'p2p';
   state.p2pRole = role;
   const prefix = 'highclear-bwf-v2-';
   if (role === 'host' || role === 'spec_host') {
@@ -6338,6 +6350,7 @@ function initP2P(role, code, retryCount = 0) {
         });
         const onMemOpen = () => {
           applyHostLobbyLayoutAndSync();
+          setTimeout(() => { if (state.isRoomHost && state.phase === 'readyWait') applyHostLobbyLayoutAndSync(); }, 350);
         };
         conn.on('open', onMemOpen);
         if (conn.open) onMemOpen();
@@ -6391,11 +6404,14 @@ function initP2P(role, code, retryCount = 0) {
         if (_p2pConnectTimeout) { clearTimeout(_p2pConnectTimeout); _p2pConnectTimeout = null; }
         sendP2PProfile(conn);
         statusEl.textContent = '방 입장 확인 중...';
-        // Open parallel UDP-style unreliable channel for high-frequency st/in updates (ZERO TCP retransmit stalls!)
-        try {
-          const fConn = state.peer.connect(prefix + code, { label: 'fast', reliable: false });
-          state.fastConn = fConn; setupConn(fConn);
-        } catch (_) {}
+        // Open secondary UDP-style 'fast' channel 600ms after 'rel' stabilizes (avoids mobile dual-ICE collision!)
+        setTimeout(() => {
+          if (state.mode !== 'p2p' || !state.peer || state.peer.destroyed || !state.conn || !state.conn.open) return;
+          try {
+            const fConn = state.peer.connect(prefix + code, { label: 'fast', reliable: false });
+            state.fastConn = fConn; setupConn(fConn);
+          } catch (_) {}
+        }, 600);
       });
     });
     state.peer.on('disconnected', () => {
@@ -6493,6 +6509,9 @@ function setupConn(conn) {
       }
       updateP2PReadyUI();
       updateHud();
+      if (msg.p1Ready && msg.p2Ready && !state._p2pCountingDown && (state.phase === 'readyWait' || state.phase === 'menu')) {
+        launchP2PCountdown();
+      }
       return;
     }
     if (msg.t === 'hi' && state.isRoomHost && conn._memberId) {
@@ -6596,6 +6615,7 @@ function setupConn(conn) {
         if (st) st.textContent = '연결 성공!';
         startMatch('p2p');
       }
+      try {
       if (typeof msg.fem === 'boolean' && remoteP.isFemale !== msg.fem) swapPlayerCharacter(remoteP, msg.fem);
       if (msg.rk && RACKETS[msg.rk]) applyRacketToPlayer(remoteP, msg.rk);
       applyGearSetToPlayer(remoteP, {
@@ -6615,6 +6635,7 @@ function setupConn(conn) {
       applyRacketToPlayer(myP, getActiveP2PRacketId());
       applyGearSetToPlayer(myP, getLocalGearSet(getActiveP2POutfitId()));
       applyHandednessToPlayer(myP, userProfile.handedness || 'right');
+      } catch (gearErr) { console.warn('P2P gear sync warn:', gearErr); }
       if (state.p2pRole === 'guest' && (msg.wp === 7 || msg.wp === 11 || msg.wp === 21)) {
         state.winPoints = msg.wp;
       }
@@ -6731,9 +6752,11 @@ function setupConn(conn) {
       }
       return;
     }
-    if (msg.t === 'go' && (state.p2pRole === 'guest' || state.p2pRole === 'client_p1' || state.p2pRole === 'spectator')) {
+    if (msg.t === 'go' && !state.isRoomHost) {
       state.p2pHostReady = true; state.p2pGuestReady = true;
-      launchP2PCountdown();
+      if (!state._p2pCountingDown && state.phase !== 'serve' && state.phase !== 'rally') {
+        launchP2PCountdown();
+      }
       return;
     }
     if (msg.t === 'over' && (state.p2pRole === 'guest' || state.p2pRole === 'client_p1' || state.p2pRole === 'spectator')) {
@@ -10928,9 +10951,11 @@ document.getElementById('btnP2pReady')?.addEventListener('click', () => {
     const mp1 = state.lobbyMembers.find((m) => m.slot === 'p1');
     const mp2 = state.lobbyMembers.find((m) => m.slot === 'p2');
     if (mp1 && mp2 && mp1.ready && mp2.ready) {
-      getAllHostMemberConns().forEach((c) => safeP2PSend(c, { t: 'go' }));
-      launchP2PCountdown();
-      updateSpecRoomPill();
+      setTimeout(() => {
+        getAllHostMemberConns().forEach((c) => safeP2PSend(c, { t: 'go' }));
+        launchP2PCountdown();
+        updateSpecRoomPill();
+      }, 60);
     }
   } else if (state.p2pRole === 'guest' || state.p2pRole === 'client_p1') {
     const myM = (state.lobbyMembers || []).find((m) => m.id === state.myLobbyId);
