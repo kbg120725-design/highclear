@@ -6,8 +6,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BadmintonAudio } from './audio.js?v=20261209h';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209h';
+import { BadmintonAudio } from './audio.js?v=20261209i';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209i';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -1320,58 +1320,53 @@ function createRacket3D(specOrColor) {
   const gripTex = new THREE.CanvasTexture(gc); gripTex.wrapS = gripTex.wrapT = THREE.RepeatWrapping;
   gripMat.map = gripTex; gripMat.needsUpdate = true;
 
-  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.022, 0.21, 14), gripMat);
+  // Authentic Slim BWF Pro Badminton Racket Proportions (ultra-thin shaft, sleek aerodynamic frame, slim grip!)
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.0135, 0.0155, 0.20, 14), gripMat);
   grip.position.y = 0.075; g.add(grip);
-  // Metallic Chrome Butt-Cap Emblem at bottom of handle!
-  const buttCap = new THREE.Mesh(new THREE.CylinderGeometry(0.0235, 0.024, 0.018, 14), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.22 }));
-  buttCap.position.y = -0.032; g.add(buttCap);
-  // Pro racket tapered front cone + gold collar ring
-  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.019, 0.048, 14), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.32, metalness: 0.3 }));
-  cone.position.y = 0.202; g.add(cone);
-  const coneRing = new THREE.Mesh(new THREE.TorusGeometry(0.0105, 0.0022, 8, 16), accentMat);
-  coneRing.rotation.x = Math.PI / 2; coneRing.position.y = 0.225; g.add(coneRing);
+  // Slim Metallic Butt-Cap Emblem at bottom of handle
+  const buttCap = new THREE.Mesh(new THREE.CylinderGeometry(0.0165, 0.017, 0.014, 14), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.22 }));
+  buttCap.position.y = -0.028; g.add(buttCap);
+  // Slim badminton tapered front cone + accent collar ring
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0135, 0.044, 14), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.32, metalness: 0.3 }));
+  cone.position.y = 0.197; g.add(cone);
+  const coneRing = new THREE.Mesh(new THREE.TorusGeometry(0.0062, 0.0014, 8, 16), accentMat);
+  coneRing.rotation.x = Math.PI / 2; coneRing.position.y = 0.218; g.add(coneRing);
 
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.0095, 0.33, 10), shaftMat);
-  shaft.position.y = 0.375; g.add(shaft);
-  // Built-in T-joint throat reinforcement
-  const tJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.011, 0.036, 10), frameMat);
-  tJoint.position.y = 0.53; g.add(tJoint);
+  // Ultra-slim high-modulus graphite badminton shaft (long & whippy, NOT thick tennis throat!)
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0052, 0.355, 10), shaftMat);
+  shaft.position.y = 0.392; g.add(shaft);
+  // Sleek built-in badminton T-joint
+  const tJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0065, 0.024, 10), frameMat);
+  tJoint.position.y = 0.562; g.add(tJoint);
 
-  const headGroup = new THREE.Group(); headGroup.position.y = 0.68;
-  // Unified ovalHead scaling container so rotated accent arcs hug the oval frame with ZERO sticking-out horns!
-  const ovalHead = new THREE.Group(); ovalHead.scale.set(0.84, 1.12, 1.0); headGroup.add(ovalHead);
-  const frame = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.014, 12, 32), frameMat);
+  const headGroup = new THREE.Group(); headGroup.position.y = 0.705;
+  // Sleek aerodynamic isometric badminton oval (thin 6.8mm tube profile!)
+  const ovalHead = new THREE.Group(); ovalHead.scale.set(0.85, 1.15, 1.0); headGroup.add(ovalHead);
+  const frame = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.0068, 12, 36), frameMat);
   frame.castShadow = true; ovalHead.add(frame);
 
-  const accent = new THREE.Mesh(new THREE.TorusGeometry(0.150, 0.0148, 10, 18, Math.PI * 0.46), accentMat);
-  accent.rotation.z = Math.PI * 0.27; ovalHead.add(accent);
+  const accent = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.0074, 10, 18, Math.PI * 0.44), accentMat);
+  accent.rotation.z = Math.PI * 0.28; ovalHead.add(accent);
 
-  const accent2 = new THREE.Mesh(new THREE.TorusGeometry(0.150, 0.0148, 10, 18, Math.PI * 0.46), accentMat);
-  accent2.rotation.z = Math.PI * 1.27; ovalHead.add(accent2);
+  const accent2 = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.0074, 10, 18, Math.PI * 0.44), accentMat);
+  accent2.rotation.z = Math.PI * 1.28; ovalHead.add(accent2);
 
   g.userData.mats = { gripMat, shaftMat, frameMat, accentMat };
 
+  // Fine tight 22x22 badminton stringbed in vivid Orange -> Yellow gradient!
   const sc = document.createElement('canvas'); sc.width = 256; sc.height = 256;
   const sg = sc.getContext('2d');
-  // Subtle warm translucent glow backing so the Orange-Yellow gradient strings pop vividly!
-  const bgGrad = sg.createLinearGradient(0, 0, 256, 256);
-  bgGrad.addColorStop(0, 'rgba(249, 115, 22, 0.14)');
-  bgGrad.addColorStop(0.55, 'rgba(251, 146, 60, 0.12)');
-  bgGrad.addColorStop(1, 'rgba(250, 204, 21, 0.14)');
-  sg.fillStyle = bgGrad;
-  sg.fillRect(0, 0, 256, 256);
-  // Vivid Orange -> Amber -> Yellow Gradient Strings (Mains & Crosses)
   const strGradV = sg.createLinearGradient(0, 0, 0, 256);
   strGradV.addColorStop(0.0, '#ea580c');
-  strGradV.addColorStop(0.38, '#f97316');
-  strGradV.addColorStop(0.72, '#fbbf24');
+  strGradV.addColorStop(0.40, '#f97316');
+  strGradV.addColorStop(0.75, '#fbbf24');
   strGradV.addColorStop(1.0, '#fde047');
   const strGradH = sg.createLinearGradient(0, 0, 256, 0);
   strGradH.addColorStop(0.0, '#f97316');
   strGradH.addColorStop(0.5, '#fb923c');
   strGradH.addColorStop(1.0, '#facc15');
-  sg.lineWidth = 4.0;
-  for (let i = 12; i < 256; i += 14) {
+  sg.lineWidth = 2.4;
+  for (let i = 10; i < 256; i += 11) {
     sg.strokeStyle = strGradV;
     sg.beginPath(); sg.moveTo(i, 0); sg.lineTo(i, 256); sg.stroke();
     sg.strokeStyle = strGradH;
@@ -1380,10 +1375,10 @@ function createRacket3D(specOrColor) {
   const strTex = new THREE.CanvasTexture(sc);
   strTex.colorSpace = THREE.SRGBColorSpace;
   const stringbed = new THREE.Mesh(
-    new THREE.CircleGeometry(0.142, 24),
-    new THREE.MeshBasicMaterial({ map: strTex, transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide })
+    new THREE.CircleGeometry(0.128, 28),
+    new THREE.MeshBasicMaterial({ map: strTex, transparent: true, opacity: 0.90, depthWrite: false, side: THREE.DoubleSide })
   );
-  stringbed.scale.set(0.84, 1.12, 1.0); headGroup.add(stringbed);
+  stringbed.scale.set(0.85, 1.15, 1.0); headGroup.add(stringbed);
   g.add(headGroup);
   return g;
 }
@@ -2643,14 +2638,14 @@ function buildTripoUvRegionMask(sceneRoot, isFemale) {
     const luma = 0.299 * r + 0.587 * g + 0.114 * b;
     const wy = posYMap[i], wx = posXMap[i], wz = posZMap[i];
 
-    // 4 = HAIR (distinct bright orange on male / crimson-rose on female; excludes skin & eyes!)
+    // 4 = HAIR (strictly calibrated to vivid orange on male / crimson-rose on female; ZERO bleed onto forehead/cheeks/ears/neck!)
     if (!isFemale) {
-      if ((wy > 0.785 || (wy > 0.725 && wz < 0.045)) && r > 115 && (r - b) > 48 && g < r * 0.84) {
+      if ((wy > 0.822 || (wy > 0.765 && wz < 0.012)) && r > 125 && (r - g) > 62 && (r - b) > 98 && sat > 0.48) {
         region[i] = 4;
         continue;
       }
     } else {
-      if (wy > 0.59 && r > 105 && (r - g) > 38 && (r - b) > 22 && sat > 0.28) {
+      if (wy > 0.61 && (wy > 0.815 || wz < 0.022 || Math.abs(wx) > 0.068) && r > 110 && (r - g) > 72 && (r - b) > 46 && sat > 0.44) {
         region[i] = 4;
         continue;
       }
@@ -2705,7 +2700,7 @@ function buildTripoUvRegionMask(sceneRoot, isFemale) {
     regDil.set(dstR);
   }
 
-  const res = { S, baseData, region: regDil, normY, normX };
+  const res = { S, baseData, region: regDil, normY, normX, posXMap, posYMap, posZMap };
   _tripoUvMaskCache[gKey] = res;
   return res;
 }
@@ -2721,32 +2716,27 @@ function applyTripoDynamicTexture(p, gear) {
 
   const outId = g.outfit || 'default';
   const shoeId = g.shoe || 'default';
-  const hairId = g.hair || (isFem ? 'ponytail' : 'twoblock');
-  const skinId = g.skinColor || 'peach';
+  const slvId = g.sleeve || 'none';
+  const legId = g.legsleeve || 'none';
+  const isLeft = p.handedness === 'left';
+  const skinId = g.skinColor || 'orig';
   const hairColorId = g.hairColor || 'orig';
-  const texKey = `${gKey}|${outId}|${shoeId}|${hairId}|${skinId}|${hairColorId}`;
+  const texKey = `${gKey}|${outId}|${shoeId}|${slvId}|${legId}|${isLeft ? 'L' : 'R'}|${skinId}|${hairColorId}`;
 
   let dynTex = _tripoDynTexCache.get(texKey);
   if (!dynTex) {
-    const { S, baseData, region, normY, normX } = mask;
+    const { S, baseData, region, normY, normX, posXMap, posYMap, posZMap } = mask;
     const out = (SHOP_ITEMS.outfit || []).find((x) => x.id === outId) || SHOP_ITEMS.outfit[0];
     const shoe = (SHOP_ITEMS.shoe || []).find((x) => x.id === shoeId) || SHOP_ITEMS.shoe[0];
-    const skinPal = SKIN_PALETTES.find((x) => x.id === skinId) || SKIN_PALETTES[1]; // default: peach
-    const skinRgb = skinPal.warm || hexToRgbArr(skinPal.hex);
+    const slvItem = (SHOP_ITEMS.sleeve || []).find((x) => x.id === slvId);
+    const legItem = (SHOP_ITEMS.legsleeve || []).find((x) => x.id === legId);
+    const skinPal = SKIN_PALETTES.find((x) => x.id === skinId) || SKIN_PALETTES[0];
+    const tintSkin = Boolean(skinPal && !skinPal.isOriginal && skinPal.warm);
+    const skinRgb = tintSkin ? skinPal.warm : null;
     const hairPal = HAIR_PALETTES.find((x) => x.id === hairColorId);
-    const legacyHair = (SHOP_ITEMS.hair || []).find((x) => x.id === hairId);
-    let dyeHair = false;
-    let hairC1 = null;
-    let hairC2 = null;
-    if (hairPal && !hairPal.isOriginal && hairPal.c1) {
-      dyeHair = true;
-      hairC1 = hexToRgbArr(hairPal.c1);
-      hairC2 = hexToRgbArr(hairPal.c2 || hairPal.c1);
-    } else if (hairColorId === 'orig' && legacyHair && !legacyHair.isOriginal && legacyHair.price > 0 && legacyHair.c1) {
-      dyeHair = true;
-      hairC1 = hexToRgbArr(legacyHair.c1);
-      hairC2 = hexToRgbArr(legacyHair.c2 || legacyHair.c1);
-    }
+    const dyeHair = Boolean(hairPal && !hairPal.isOriginal && hairPal.c1);
+    const hairC1 = dyeHair ? hexToRgbArr(hairPal.c1) : null;
+    const hairC2 = dyeHair ? hexToRgbArr(hairPal.c2 || hairPal.c1) : null;
 
     const topC1 = hexToRgbArr(out.c1 || out.top || 0xffffff);
     const topC2 = hexToRgbArr(out.c2 || out.trim || 0x111827);
@@ -2754,7 +2744,17 @@ function applyTripoDynamicTexture(p, gear) {
     const shCol = hexToRgbArr(out.shorts ?? 0x111827);
     const shoeC1 = hexToRgbArr(shoe.c1 || shoe.shoe || 0xffffff);
     const shoeC2 = hexToRgbArr(shoe.c2 || shoe.accent || 0x2563eb);
+    const hasArmSlv = Boolean(slvItem && slvItem.id !== 'none');
+    const slvC1 = hasArmSlv ? hexToRgbArr(slvItem.c1 || '#111827') : null;
+    const slvC2 = hasArmSlv ? hexToRgbArr(slvItem.c2 || '#38bdf8') : null;
+    const hasLegSlv = Boolean(legItem && legItem.id !== 'none');
+    const legC1 = hasLegSlv ? hexToRgbArr(legItem.c1 || '#111827') : null;
+    const legC2 = hasLegSlv ? hexToRgbArr(legItem.c2 || '#38bdf8') : null;
+    const legStyle = hasLegSlv ? (legItem.style || 'calf') : 'none';
     const wear = out.wear || 'plain';
+    const isLongSleeve = Boolean(out.longSleeve);
+    const isLongPants = Boolean(out.longPants);
+    const pantsStyle = out.pantsStyle || 'plain';
 
     const cv = document.createElement('canvas');
     cv.width = S; cv.height = S;
@@ -2766,56 +2766,86 @@ function applyTripoDynamicTexture(p, gear) {
       const p4 = i * 4;
       const br = baseData[p4], bg = baseData[p4 + 1], bb = baseData[p4 + 2];
       const reg = region[i];
+      const wx = posXMap[i], wy = posYMap[i], wz = posZMap[i];
 
       if (reg === 1 && outId !== 'default') {
-        // SHIRT: Pro Yonex/Victor/Rider style jersey graphic multiplied by original 3D cloth shading!
-        const shade = Math.max(0.32, Math.min(1.16, (0.299 * br + 0.587 * bg + 0.114 * bb) / 212));
+        // SHIRT / JERSEY: Crisp Yonex/Victor/Rider/Casual graphics multiplied by natural 3D fabric folds!
+        const shade = Math.max(0.36, Math.min(1.14, (0.299 * br + 0.587 * bg + 0.114 * bb) / 210));
         const ny = normY[i] / 255; // 0=hem, 1=collar
         const nx = normX[i] / 255; // 0=left, 1=right
+        const isFront = wz >= 0;
         let r = topC1[0], gg = topC1[1], b = topC1[2];
 
         if (wear === 'grad_red' || wear === 'grad_pink') {
-          // Smooth athletic diagonal chest gradient + pro shoulder accent
-          const k = Math.max(0, Math.min(1, ny * 0.85 + nx * 0.35 - 0.12));
+          // Smooth vertical-diagonal athletic jersey gradient + sleek shoulder piping (no square bib!)
+          const k = Math.max(0, Math.min(1, ny * 0.92 + (nx - 0.5) * 0.22));
           r = topC2[0] * (1 - k) + topC1[0] * k;
           gg = topC2[1] * (1 - k) + topC1[1] * k;
           b = topC2[2] * (1 - k) + topC1[2] * k;
-          if (ny > 0.84 && Math.abs(nx - 0.5) < 0.18) { r = topC3[0]; gg = topC3[1]; b = topC3[2]; }
+          // Sleek side flank piping
+          if (nx < 0.10 || nx > 0.90) { r = topC3[0] * 0.65 + r * 0.35; gg = topC3[1] * 0.65 + gg * 0.35; b = topC3[2] * 0.65 + b * 0.35; }
         } else if (wear === 'sidemesh') {
-          // National-team side mesh flank panels + crisp V-chest stripe
-          if (nx < 0.19 || nx > 0.81) { r = topC2[0]; gg = topC2[1]; b = topC2[2]; }
-          else if (Math.abs((ny - 0.62) + Math.abs(nx - 0.5) * 0.65) < 0.048) { r = topC2[0]; gg = topC2[1]; b = topC2[2]; }
+          // National-team side mesh flank panels + sharp V-chevron chest stripe
+          if (nx < 0.18 || nx > 0.82) { r = topC2[0]; gg = topC2[1]; b = topC2[2]; }
+          else if (isFront && Math.abs((ny - 0.56) + Math.abs(nx - 0.5) * 0.58) < 0.042) { r = topC2[0]; gg = topC2[1]; b = topC2[2]; }
+          else if (isFront && Math.abs((ny - 0.48) + Math.abs(nx - 0.5) * 0.58) < 0.022) { r = topC3[0]; gg = topC3[1]; b = topC3[2]; }
         } else if (wear === 'black_flare' || wear === 'game') {
-          // Pro tournament diagonal lightning flare stripes!
-          const diag = Math.abs((ny * 1.15 - nx * 0.95) - 0.10);
-          const diag2 = Math.abs((ny * 1.15 + nx * 0.95) - 1.05);
-          if (diag < 0.065) { r = topC3[0]; gg = topC3[1]; b = topC3[2]; }
-          else if (diag2 < 0.055) { r = topC2[0]; gg = topC2[1]; b = topC2[2]; }
-        } else if (wear === 'anorak' || wear === 'track') {
-          // Color-block upper chest panel + crisp horizontal stripe
-          if (ny > 0.58) { r = topC1[0]; gg = topC1[1]; b = topC1[2]; }
-          else if (ny > 0.50) { r = topC3[0]; gg = topC3[1]; b = topC3[2]; }
+          // Pro tournament dynamic diagonal lightning flare stripes!
+          const diag = Math.abs((ny * 1.15 - nx * 0.92) - 0.12);
+          const diag2 = Math.abs((ny * 1.15 + nx * 0.92) - 1.04);
+          if (diag < 0.058) { r = topC3[0]; gg = topC3[1]; b = topC3[2]; }
+          else if (diag2 < 0.046) { r = topC2[0]; gg = topC2[1]; b = topC2[2]; }
+        } else if (wear === 'anorak') {
+          // Half-zip color-block athletic windbreaker anorak + crisp chest zip & bar
+          if (ny > 0.54) { r = topC1[0]; gg = topC1[1]; b = topC1[2]; }
+          else if (ny > 0.46) { r = topC3[0]; gg = topC3[1]; b = topC3[2]; }
           else { r = topC2[0]; gg = topC2[1]; b = topC2[2]; }
-        } else if (wear === 'cas_court' || wear === 'cas_mascot') {
-          if (ny > 0.42 && ny < 0.72 && nx > 0.28 && nx < 0.72) {
-            const stripe = ((Math.floor(ny * 18) + Math.floor(nx * 10)) % 3 === 0);
-            const cc = stripe ? topC3 : topC2;
-            r = cc[0] * 0.75 + topC1[0] * 0.25; gg = cc[1] * 0.75 + topC1[1] * 0.25; b = cc[2] * 0.75 + topC1[2] * 0.25;
+          if (isFront && ny > 0.54 && Math.abs(nx - 0.5) < 0.022) { r = topC3[0]; gg = topC3[1]; b = topC3[2]; }
+        } else if (wear === 'track') {
+          // Retro tracksuit top with dual sleeve/shoulder stripes + center zip line
+          if (Math.abs(nx - 0.15) < 0.032 || Math.abs(nx - 0.85) < 0.032 || Math.abs(nx - 0.22) < 0.022 || Math.abs(nx - 0.78) < 0.022) {
+            r = topC2[0]; gg = topC2[1]; b = topC2[2];
+          } else if (isFront && Math.abs(nx - 0.5) < 0.018) {
+            r = topC3[0]; gg = topC3[1]; b = topC3[2];
+          }
+        } else if (wear === 'hoodie' || wear === 'sweatshirt') {
+          // Cozy athleisure hoodie/crewneck with subtle melange weave + ribbed hem & drawstrings
+          const grain = (((i * 2654435761) >>> 24) & 15) - 7;
+          r = Math.max(0, Math.min(255, topC1[0] + grain * 0.6));
+          gg = Math.max(0, Math.min(255, topC1[1] + grain * 0.6));
+          b = Math.max(0, Math.min(255, topC1[2] + grain * 0.6));
+          if (ny < 0.09) { r *= 0.88; gg *= 0.88; b *= 0.88; } // ribbed hem
+          if (wear === 'hoodie' && isFront && ny > 0.55 && ny < 0.90 && (Math.abs(nx - 0.44) < 0.014 || Math.abs(nx - 0.56) < 0.014)) {
+            r = topC3[0]; gg = topC3[1]; b = topC3[2]; // hood strings
+          } else if (wear === 'hoodie' && isFront && ny > 0.12 && ny < 0.34 && nx > 0.26 && nx < 0.74) {
+            r *= 0.92; gg *= 0.92; b *= 0.92; // kangaroo pocket
+          }
+        } else if (wear === 'cas_court' || wear === 'cas_mascot' || wear === 'casual') {
+          // Crisp graphic badminton court/badge print on front/back
+          if (ny > 0.38 && ny < 0.74 && nx > 0.26 && nx < 0.74) {
+            const border = (ny < 0.42 || ny > 0.70 || nx < 0.30 || nx > 0.70);
+            const midLine = Math.abs(ny - 0.56) < 0.022 || Math.abs(nx - 0.5) < 0.022;
+            if (border || midLine) {
+              const cc = border ? topC2 : topC3;
+              r = cc[0] * 0.85 + topC1[0] * 0.15; gg = cc[1] * 0.85 + topC1[1] * 0.15; b = cc[2] * 0.85 + topC1[2] * 0.15;
+            }
           }
         }
-        // Subtle crisp collar trim on every pro jersey
-        if (ny > 0.91) { r = topC3[0] * 0.6 + r * 0.4; gg = topC3[1] * 0.6 + gg * 0.4; b = topC3[2] * 0.6 + b * 0.4; }
+        // Subtle narrow collar trim only at the very top edge
+        if (ny > 0.945) { r = topC3[0] * 0.55 + r * 0.45; gg = topC3[1] * 0.55 + gg * 0.45; b = topC3[2] * 0.55 + b * 0.45; }
 
         dst[p4]     = Math.min(255, Math.round(r * shade));
         dst[p4 + 1] = Math.min(255, Math.round(gg * shade));
         dst[p4 + 2] = Math.min(255, Math.round(b * shade));
         dst[p4 + 3] = 255;
       } else if (reg === 2 && outId !== 'default') {
-        // SHORTS: recolor black shorts while preserving original folds & lighting!
+        // SHORTS / UPPER PANTS: recolor shorts cleanly while preserving fabric folds!
         const lumaS = 0.299 * br + 0.587 * bg + 0.114 * bb;
         const shadeS = Math.max(0.45, Math.min(1.25, (lumaS + 26) / 68));
         const nx = normX[i] / 255;
-        const isSideTrim = (nx < 0.08 || nx > 0.92);
+        const isSideTrim = (pantsStyle === 'track')
+          ? (nx < 0.11 || nx > 0.89)
+          : (nx < 0.06 || nx > 0.94);
         const col = isSideTrim ? topC3 : shCol;
         dst[p4]     = Math.min(255, Math.round(col[0] * shadeS));
         dst[p4 + 1] = Math.min(255, Math.round(col[1] * shadeS));
@@ -2826,7 +2856,7 @@ function applyTripoDynamicTexture(p, gear) {
         const shadeSh = Math.max(0.35, Math.min(1.15, (0.299 * br + 0.587 * bg + 0.114 * bb) / 210));
         const ny = normY[i] / 255;
         if (ny < 0.24) {
-          dst[p4] = br; dst[p4 + 1] = bg; dst[p4 + 2] = bb; dst[p4 + 3] = 255; // clean rubber midsole
+          dst[p4] = br; dst[p4 + 1] = bg; dst[p4 + 2] = bb; dst[p4 + 3] = 255;
         } else {
           const sc = ny > 0.68 ? shoeC2 : shoeC1;
           dst[p4]     = Math.min(255, Math.round(sc[0] * shadeSh));
@@ -2835,29 +2865,100 @@ function applyTripoDynamicTexture(p, gear) {
           dst[p4 + 3] = 255;
         }
       } else if (reg === 4 && dyeHair && hairC1) {
-        // HAIR DYE: recolor hair preserving 3D strand luminance & specular highlights!
-        const lumaH = (0.299 * br + 0.587 * bg + 0.114 * bb) / 165;
-        const hi = Math.max(0, Math.min(1, (lumaH - 0.72) * 2.2));
-        const hr = (hairC1[0] * (1 - hi) + hairC2[0] * hi) * Math.max(0.32, Math.min(1.22, lumaH));
-        const hg = (hairC1[1] * (1 - hi) + hairC2[1] * hi) * Math.max(0.32, Math.min(1.22, lumaH));
-        const hb = (hairC1[2] * (1 - hi) + hairC2[2] * hi) * Math.max(0.32, Math.min(1.22, lumaH));
+        // HAIR DYE: recolor hair preserving 3D strand highlights (hairstyle shape unchanged!)
+        const lumaH = (0.299 * br + 0.587 * bg + 0.114 * bb) / 160;
+        const hi = Math.max(0, Math.min(1, (lumaH - 0.70) * 2.2));
+        const hr = (hairC1[0] * (1 - hi) + hairC2[0] * hi) * Math.max(0.34, Math.min(1.20, lumaH));
+        const hg = (hairC1[1] * (1 - hi) + hairC2[1] * hi) * Math.max(0.34, Math.min(1.20, lumaH));
+        const hb = (hairC1[2] * (1 - hi) + hairC2[2] * hi) * Math.max(0.34, Math.min(1.20, lumaH));
         dst[p4]     = Math.min(255, Math.round(hr));
         dst[p4 + 1] = Math.min(255, Math.round(hg));
         dst[p4 + 2] = Math.min(255, Math.round(hb));
         dst[p4 + 3] = 255;
       } else if (reg === 5) {
-        // SKIN: Remove muddy grayish AO cast and apply warm, lively, natural healthy skin tone!
+        // SKIN REGION: First check skin-tight spandex Sleeves / Long-Sleeves / Long-Pants!
         const luma01 = (0.299 * br + 0.587 * bg + 0.114 * bb) / 255;
-        const tone = Math.pow(Math.max(0.24, Math.min(1.06, luma01 * 1.15 + 0.06)), 0.85);
-        // Subtle warm rosy subsurface tint in shadowed cheek/jaw areas so zero gray cast remains!
-        const warmSub = (1 - Math.min(1, tone)) * 0.14;
-        const sr = skinRgb[0] * Math.min(1.08, tone + warmSub);
-        const sg = skinRgb[1] * Math.min(1.05, tone + warmSub * 0.42);
-        const sb = skinRgb[2] * Math.min(1.02, tone * 0.96);
-        dst[p4]     = Math.min(255, Math.round(sr * 0.86 + br * 0.14));
-        dst[p4 + 1] = Math.min(255, Math.round(sg * 0.86 + bg * 0.14));
-        dst[p4 + 2] = Math.min(255, Math.round(sb * 0.86 + bb * 0.14));
-        dst[p4 + 3] = 255;
+        const absX = Math.abs(wx);
+
+        // A) LONG-SLEEVE TOP (hoodie / sweatshirt / tracksuit sleeves down to wrist on BOTH arms!)
+        const inLongSleeveZone = isLongSleeve && outId !== 'default' && wy >= 0.38 && wy <= 0.66 && absX >= 0.140 && absX <= 0.275;
+        // B) SKIN-TIGHT SPANDEX ARM COMPRESSION SLEEVE (racket arm: snug 360° all around forearm & bicep!)
+        const onRacketArm = isLeft ? (wx >= 0.145 && wx <= 0.278) : (wx <= -0.145 && wx >= -0.278);
+        const inArmSleeveZone = hasArmSlv && !inLongSleeveZone && wy >= 0.39 && wy <= 0.65 && onRacketArm;
+        // C) LONG PANTS (denim / jogger / tracksuit covering both legs down to ankle!)
+        const inLongPantsZone = isLongPants && outId !== 'default' && wy >= 0.088 && wy <= 0.32 && absX < 0.135;
+        // D) SKIN-TIGHT SPANDEX LEG SLEEVE / KNEE BRACE / FULL TIGHTS (360° front & back on BOTH legs!)
+        let inLegSleeveZone = false;
+        if (hasLegSlv && !inLongPantsZone && absX < 0.135) {
+          if (legStyle === 'calf') inLegSleeveZone = (wy >= 0.095 && wy <= 0.215);
+          else if (legStyle === 'knee') inLegSleeveZone = (wy >= 0.185 && wy <= 0.278);
+          else if (legStyle === 'full') inLegSleeveZone = (wy >= 0.095 && wy <= 0.295);
+        }
+
+        if (inLongSleeveZone) {
+          const sh = Math.max(0.45, Math.min(1.12, luma01 * 1.18 + 0.08));
+          const isCuff = absX > 0.258;
+          const col = isCuff ? topC3 : topC1;
+          dst[p4]     = Math.min(255, Math.round(col[0] * sh));
+          dst[p4 + 1] = Math.min(255, Math.round(col[1] * sh));
+          dst[p4 + 2] = Math.min(255, Math.round(col[2] * sh));
+          dst[p4 + 3] = 255;
+        } else if (inArmSleeveZone) {
+          // Tight spandex compression sheen + kinetic chevron bands + elastic cuff hems!
+          const spandexSh = Math.max(0.48, Math.min(1.18, luma01 * 1.05 + 0.16));
+          const isCuff = (absX < 0.158 || absX > 0.264);
+          const wave = Math.sin(absX * 95 + wz * 42);
+          const isAccent = isCuff || (wave > 0.84 && absX > 0.175 && absX < 0.248);
+          const col = isAccent ? slvC2 : slvC1;
+          dst[p4]     = Math.min(255, Math.round(col[0] * spandexSh));
+          dst[p4 + 1] = Math.min(255, Math.round(col[1] * spandexSh));
+          dst[p4 + 2] = Math.min(255, Math.round(col[2] * spandexSh));
+          dst[p4 + 3] = 255;
+        } else if (inLongPantsZone) {
+          const sh = Math.max(0.42, Math.min(1.15, luma01 * 1.12 + 0.08));
+          const isSideStripe = (pantsStyle === 'track') && (Math.abs(wz) < 0.022) && (absX > 0.072);
+          const col = isSideStripe ? topC3 : shCol;
+          const grain = (pantsStyle === 'denim') ? ((((i * 1103515245) >>> 24) & 15) - 7) : 0;
+          dst[p4]     = Math.max(0, Math.min(255, Math.round(col[0] * sh + grain)));
+          dst[p4 + 1] = Math.max(0, Math.min(255, Math.round(col[1] * sh + grain)));
+          dst[p4 + 2] = Math.max(0, Math.min(255, Math.round(col[2] * sh + grain)));
+          dst[p4 + 3] = 255;
+        } else if (inLegSleeveZone) {
+          // 360° Skin-Tight Spandex Calf / Knee / Full Compression Tights (front AND back!)
+          const spandexSh = Math.max(0.48, Math.min(1.18, luma01 * 1.05 + 0.16));
+          const isTopBottomHem =
+            (legStyle === 'calf' && (wy < 0.106 || wy > 0.204)) ||
+            (legStyle === 'knee' && (wy < 0.195 || wy > 0.268)) ||
+            (legStyle === 'full' && (wy < 0.106 || wy > 0.284));
+          // Patella stabilizer ring on front of knee (wz > 0.015)
+          const legCenterX = wx >= 0 ? 0.056 : -0.056;
+          const distKnee = Math.hypot(wx - legCenterX, wy - 0.232);
+          const isPatellaRing = (legStyle === 'knee' || legStyle === 'full') && wz > 0.012 && distKnee > 0.014 && distKnee < 0.024;
+          // Compression chevron band on calf (wraps 360° front & back!)
+          const isCalfBand = (legStyle === 'calf' || legStyle === 'full') && Math.abs((wy - 0.155) - Math.abs(wz) * 0.25) < 0.008;
+          const col = (isTopBottomHem || isPatellaRing || isCalfBand) ? legC2 : legC1;
+          dst[p4]     = Math.min(255, Math.round(col[0] * spandexSh));
+          dst[p4 + 1] = Math.min(255, Math.round(col[1] * spandexSh));
+          dst[p4 + 2] = Math.min(255, Math.round(col[2] * spandexSh));
+          dst[p4 + 3] = 255;
+        } else if (tintSkin && skinRgb) {
+          // User-selected Skin Color Palette (warm, vibrant, zero muddy gray!)
+          const tone = Math.pow(Math.max(0.26, Math.min(1.06, luma01 * 1.12 + 0.05)), 0.86);
+          const warmSub = (1 - Math.min(1, tone)) * 0.12;
+          const sr = skinRgb[0] * Math.min(1.08, tone + warmSub);
+          const sg = skinRgb[1] * Math.min(1.05, tone + warmSub * 0.42);
+          const sb = skinRgb[2] * Math.min(1.02, tone * 0.96);
+          dst[p4]     = Math.min(255, Math.round(sr * 0.85 + br * 0.15));
+          dst[p4 + 1] = Math.min(255, Math.round(sg * 0.85 + bg * 0.15));
+          dst[p4 + 2] = Math.min(255, Math.round(sb * 0.85 + bb * 0.15));
+          dst[p4 + 3] = 255;
+        } else {
+          // ORIGINAL SKIN ('orig'): preserve authentic character face/skin with subtle warm anti-gray glow!
+          dst[p4]     = Math.min(255, Math.round(br * 1.05 + 6));
+          dst[p4 + 1] = Math.min(255, Math.round(bg * 1.02 + 2));
+          dst[p4 + 2] = Math.min(255, Math.round(bb * 0.98));
+          dst[p4 + 3] = 255;
+        }
       } else {
         dst[p4] = br; dst[p4 + 1] = bg; dst[p4 + 2] = bb; dst[p4 + 3] = 255;
       }
@@ -2876,8 +2977,9 @@ function applyTripoDynamicTexture(p, gear) {
     _tripoDynTexCache.set(texKey, dynTex);
   }
 
+  // CRITICAL: Only apply dynTex to the character's SkinnedMesh body — NEVER overwrite racket strings or accessories!
   p.customModel.traverse((o) => {
-    if (o.isMesh && o.material && o.material.map !== dynTex) {
+    if (o.isSkinnedMesh && o.material && o.material.map !== dynTex) {
       o.material.map = dynTex;
       o.material.needsUpdate = true;
     }
@@ -2931,64 +3033,8 @@ function syncTripoGearAttachments(p, gear) {
     reg(rkFore, wg);
   }
 
-  // 2. ARM COMPRESSION SLEEVE (압박 암슬리브) — sleek tapered sleeve hugging Upperarm + Forearm!
-  const slvItem = (SHOP_ITEMS.sleeve || []).find((x) => x.id === (g.sleeve || 'none'));
-  if (slvItem && slvItem.id !== 'none' && rkFore) {
-    const slvTex = getTripoGearFabricTex(slvItem.c1 || '#111827', slvItem.c2 || '#38bdf8', 'tech');
-    const slvMat = new THREE.MeshStandardMaterial({ map: slvTex, roughness: 0.52, metalness: 0.12 });
-    const accMat = new THREE.MeshStandardMaterial({ color: slvItem.c2 || '#38bdf8', roughness: 0.35, metalness: 0.35 });
-    const fg = new THREE.Group();
-    const fTube = new THREE.Mesh(new THREE.CylinderGeometry(rArmRad * 0.94, rArmRad * 1.12, 0.092, 22), slvMat);
-    fTube.position.y = 0.048;
-    fg.add(fTube);
-    const fBand = new THREE.Mesh(new THREE.TorusGeometry(rArmRad * 0.96, 0.0020, 8, 22), accMat);
-    fBand.rotation.x = Math.PI * 0.5; fBand.position.y = 0.088;
-    fg.add(fBand);
-    reg(rkFore, fg);
-
-    if (rkArm) {
-      const ug = new THREE.Group();
-      const uTube = new THREE.Mesh(new THREE.CylinderGeometry(rArmRad * 1.10, rUpRad * 1.06, 0.072, 22), slvMat);
-      uTube.position.y = 0.078;
-      ug.add(uTube);
-      const uBand = new THREE.Mesh(new THREE.TorusGeometry(rUpRad * 1.06, 0.0022, 8, 22), accMat);
-      uBand.rotation.x = Math.PI * 0.5; uBand.position.y = 0.044;
-      ug.add(uBand);
-      reg(rkArm, ug);
-    }
-  }
-
-  // 3. KNEE BRACE / CALF SLEEVE (무릎 보호대 · 카프 슬리브) — mounted on BOTH legs!
-  const legItem = (SHOP_ITEMS.legsleeve || []).find((x) => x.id === (g.legsleeve || 'none'));
-  if (legItem && legItem.id !== 'none') {
-    const lStyle = legItem.style || 'calf';
-    const lTex = getTripoGearFabricTex(legItem.c1 || '#111827', legItem.c2 || '#38bdf8', 'tech');
-    const lMat = new THREE.MeshStandardMaterial({ map: lTex, roughness: 0.55, metalness: 0.12 });
-    const lAccMat = new THREE.MeshStandardMaterial({ color: legItem.c2 || '#ef4444', roughness: 0.38, metalness: 0.32 });
-    [cb.rLeg, cb.lLeg].forEach((calfBone) => {
-      if (!calfBone) return;
-      const lg = new THREE.Group();
-      if (lStyle === 'calf' || lStyle === 'full') {
-        const cTube = new THREE.Mesh(new THREE.CylinderGeometry(rCalfRad * 0.90, rCalfRad * 1.08, 0.105, 22), lMat);
-        cTube.position.y = 0.095;
-        lg.add(cTube);
-        const cStripe = new THREE.Mesh(new THREE.TorusGeometry(rCalfRad * 1.05, 0.0024, 8, 22), lAccMat);
-        cStripe.rotation.x = Math.PI * 0.5; cStripe.position.y = 0.052;
-        lg.add(cStripe);
-      }
-      if (lStyle === 'knee' || lStyle === 'full') {
-        const kTube = new THREE.Mesh(new THREE.CylinderGeometry(rKneeRad * 1.04, rKneeRad * 1.08, 0.062, 22), lMat);
-        kTube.position.y = 0.014;
-        lg.add(kTube);
-        // Stabilizer Patella Ring on front of knee (+X in Tripo Calf bone space points straight forward +Z!)
-        const patella = new THREE.Mesh(new THREE.TorusGeometry(0.017, 0.0036, 10, 20), lAccMat);
-        patella.rotation.y = Math.PI * 0.5;
-        patella.position.set(rKneeRad * 1.06, 0.012, 0);
-        lg.add(patella);
-      }
-      reg(calfBone, lg);
-    });
-  }
+  // 2 & 3. ARM SLEEVE & LEG SLEEVE / KNEE BRACE:
+  // Rendered 100% skin-tight (spandex compression fit, 360° front & back) directly onto the SkinnedMesh UV texture in applyTripoDynamicTexture!
 
   // 4. HEAD GEAR (헤어밴드 · 스포츠 고글 · 챔피언 황금 왕관) — level-aligned to character space!
   const accItem = (SHOP_ITEMS.acc || []).find((x) => x.id === (g.acc || 'no_band'));
@@ -3038,12 +3084,13 @@ function syncTripoGearAttachments(p, gear) {
       // Wide Athletic Knit Sports Headband (fitted cleanly to male/female head brow!)
       const hbTex = getTripoGearFabricTex(accItem.c1 || '#2563eb', accItem.c2 || '#f8fafc', style === 'ribbed' ? 'ribbed' : (style === 'melange' ? 'melange' : 'tech'));
       const hbMat = new THREE.MeshStandardMaterial({ map: hbTex, roughness: 0.72, metalness: 0.06, side: THREE.DoubleSide });
-      const hbRx = isFem ? 0.098 : 0.094;
-      const hbRz = isFem ? 0.106 : 0.102;
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.03, 0.036, 28, 1, true), hbMat);
+      // Fitted 360° around forehead, temples, AND back of head (measured GLB head Z=[-0.112..+0.102])
+      const hbRx = isFem ? 0.116 : 0.106;
+      const hbRz = isFem ? 0.130 : 0.121;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.02, 0.034, 32, 1, true), hbMat);
       band.scale.set(hbRx, 1, hbRz);
-      band.position.set(0, isFem ? 0.128 : 0.122, 0.006);
-      band.rotation.x = -0.14;
+      band.position.set(0, isFem ? 0.130 : 0.124, isFem ? -0.008 : -0.006);
+      band.rotation.x = -0.09;
       hg.add(band);
     }
     reg(cb.head, hg);
@@ -6761,7 +6808,7 @@ function buildLocalP2PProfilePayload() {
     lg: userProfile.equippedLegSleeve || 'none',
     wr: userProfile.equippedWrist || 'none',
     hr: userProfile.equippedHair || (userProfile.isFemale ? 'ponytail' : 'twoblock'),
-    sk: userProfile.skinColor || 'peach',
+    sk: userProfile.skinColor || 'orig',
     hc: userProfile.hairColor || 'orig',
     hd: userProfile.handedness || 'right',
     wp: userProfile.winPoints || state.winPoints || 11,
@@ -6797,7 +6844,7 @@ function broadcastSpecList() {
       n: getDisplayNickname(),
       out: getActiveP2POutfitId(),
       hr: userProfile.equippedHair || (userProfile.isFemale ? 'ponytail' : 'twoblock'),
-    sk: userProfile.skinColor || 'peach',
+    sk: userProfile.skinColor || 'orig',
     hc: userProfile.hairColor || 'orig',
       fem: Boolean(userProfile.isFemale),
     });
@@ -7766,7 +7813,7 @@ function setupConn(conn) {
         legsleeve: msg.lg || 'none',
         wrist: msg.wr || 'none',
         hair: msg.hr || (remoteP.isFemale ? 'ponytail' : 'twoblock'),
-        skinColor: msg.sk || 'peach',
+        skinColor: msg.sk || 'orig',
         hairColor: msg.hc || 'orig',
         backName: state.p2pRemoteName || 'PLAYER',
       });
@@ -8677,7 +8724,7 @@ const userProfile = {
   ownedLegSleeves: ['none'], equippedLegSleeve: 'none',
   ownedWrists: ['none'], equippedWrist: 'none',
   ownedHairs: ['twoblock', 'ponytail'], equippedHair: 'twoblock',
-  skinColor: 'peach', hairColor: 'orig',
+  skinColor: 'orig', hairColor: 'orig',
   boardBannerText: '',
   dailyMissions: null,
   weeklyMissions: null,
@@ -8970,7 +9017,7 @@ function getLocalGearSet(overrideOutfitId) {
     legsleeve: userProfile.equippedLegSleeve || 'none',
     wrist: userProfile.equippedWrist || 'none',
     hair: userProfile.equippedHair || (userProfile.isFemale ? 'ponytail' : 'twoblock'),
-    skinColor: userProfile.skinColor || 'peach',
+    skinColor: userProfile.skinColor || 'orig',
     hairColor: userProfile.hairColor || 'orig',
   };
 }
@@ -10569,7 +10616,7 @@ function renderEquipSheet() {
   document.getElementById('slotNameAcc').textContent = eqAcc.name;
   document.getElementById('slotImgWrist').innerHTML = makeShopItemSVG('wrist', eqWb);
   document.getElementById('slotNameWrist').textContent = eqWb.name;
-  const _eqSkinPal = SKIN_PALETTES.find((x) => x.id === (userProfile.skinColor || 'peach')) || SKIN_PALETTES[1];
+  const _eqSkinPal = SKIN_PALETTES.find((x) => x.id === (userProfile.skinColor || 'orig')) || SKIN_PALETTES[0];
   const _eqHairPal = HAIR_PALETTES.find((x) => x.id === (userProfile.hairColor || 'orig')) || HAIR_PALETTES[0];
   const _dotSk = document.getElementById('slotDotSkin');
   const _dotHr = document.getElementById('slotDotHair');
@@ -10742,7 +10789,7 @@ function loadProfile() {
       if (!Array.isArray(userProfile.ownedWrists)) userProfile.ownedWrists = ['default'];
       if (!Array.isArray(userProfile.ownedHairs)) userProfile.ownedHairs = ['twoblock', 'ponytail'];
       if (!userProfile.equippedHair) userProfile.equippedHair = userProfile.isFemale ? 'ponytail' : 'twoblock';
-      if (!userProfile.skinColor) userProfile.skinColor = 'peach';
+      if (!userProfile.skinColor) userProfile.skinColor = 'orig';
       if (!userProfile.hairColor) userProfile.hairColor = 'orig';
       if (!userProfile.equippedLegSleeve) userProfile.equippedLegSleeve = 'none';
       if (typeof userProfile.boardBannerText !== 'string') userProfile.boardBannerText = '';
@@ -12096,7 +12143,7 @@ let _draftSkinColor = null;
 let _draftHairColor = null;
 
 function previewDraftSkinHair(skinId, hairId) {
-  _draftSkinColor = skinId || _draftSkinColor || userProfile.skinColor || 'peach';
+  _draftSkinColor = skinId || _draftSkinColor || userProfile.skinColor || 'orig';
   _draftHairColor = hairId || _draftHairColor || userProfile.hairColor || 'orig';
   if (typeof p1 !== 'undefined' && p1) {
     const g = getLocalGearSet();
@@ -12107,7 +12154,7 @@ function previewDraftSkinHair(skinId, hairId) {
 }
 
 function commitDraftSkinHair(btnEl) {
-  userProfile.skinColor = _draftSkinColor || userProfile.skinColor || 'peach';
+  userProfile.skinColor = _draftSkinColor || userProfile.skinColor || 'orig';
   userProfile.hairColor = _draftHairColor || userProfile.hairColor || 'orig';
   if (userProfile.hairColor !== 'orig') {
     userProfile.equippedHair = userProfile.isFemale ? 'ponytail' : 'twoblock';
@@ -12116,7 +12163,7 @@ function commitDraftSkinHair(btnEl) {
   saveProfile();
   renderColorPalettePanel('nick');
   renderColorPalettePanel('equip');
-  const _eqSkinPal = SKIN_PALETTES.find((x) => x.id === userProfile.skinColor) || SKIN_PALETTES[1];
+  const _eqSkinPal = SKIN_PALETTES.find((x) => x.id === userProfile.skinColor) || SKIN_PALETTES[0];
   const _eqHairPal = HAIR_PALETTES.find((x) => x.id === userProfile.hairColor) || HAIR_PALETTES[0];
   const _dotSk = document.getElementById('slotDotSkin');
   const _dotHr = document.getElementById('slotDotHair');
@@ -12136,9 +12183,9 @@ function renderColorPalettePanel(prefix) {
   const skinLbl = document.getElementById(`${prefix}SkinLabel`);
   const hairLbl = document.getElementById(`${prefix}HairLabel`);
   if (!skinBox || !hairBox) return;
-  const curSkin = _draftSkinColor || userProfile.skinColor || 'peach';
+  const curSkin = _draftSkinColor || userProfile.skinColor || 'orig';
   const curHair = _draftHairColor || userProfile.hairColor || 'orig';
-  const skObj = SKIN_PALETTES.find((x) => x.id === curSkin) || SKIN_PALETTES[1];
+  const skObj = SKIN_PALETTES.find((x) => x.id === curSkin) || SKIN_PALETTES[0];
   const hrObj = HAIR_PALETTES.find((x) => x.id === curHair) || HAIR_PALETTES[0];
   if (skinLbl) skinLbl.textContent = skObj.name;
   if (hairLbl) hairLbl.textContent = hrObj.name;

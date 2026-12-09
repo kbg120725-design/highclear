@@ -104,6 +104,7 @@ export const CHAR_PRESETS = {
 };
 
 export const SKIN_PALETTES = [
+  { id: 'orig',    name: '오리지널 피부', hex: '#f4c7a3', warm: null, isOriginal: true },
   { id: 'ivory',   name: '밝은 아이보리', hex: '#ffe3ce', warm: [255, 227, 206] },
   { id: 'peach',   name: '생기 피치',     hex: '#ffd3b0', warm: [255, 211, 176] },
   { id: 'apricot', name: '내추럴 살구',   hex: '#f5be95', warm: [245, 190, 149] },
