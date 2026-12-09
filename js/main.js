@@ -6,8 +6,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BadmintonAudio } from './audio.js?v=20261209f';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209f';
+import { BadmintonAudio } from './audio.js?v=20261209g';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209g';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -2538,11 +2538,306 @@ function disposeTripoGearGroup(grp) {
   });
 }
 
+
+const _tripoUvMaskCache = { male: null, female: null };
+const _tripoDynTexCache = new Map();
+
+function hexToRgbArr(hex) {
+  if (typeof hex === 'number') return [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
+  const s = String(hex || '#ffffff').replace('#', '');
+  const n = parseInt(s.length === 3 ? s.split('').map((c) => c + c).join('') : s, 16) || 0xffffff;
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function buildTripoUvRegionMask(sceneRoot, isFemale) {
+  const gKey = isFemale ? 'female' : 'male';
+  if (_tripoUvMaskCache[gKey]) return _tripoUvMaskCache[gKey];
+  let mesh = null;
+  sceneRoot.traverse((o) => { if (!mesh && o.isMesh && o.geometry && o.material?.map?.image) mesh = o; });
+  if (!mesh) return null;
+
+  const S = 512;
+  const srcImg = mesh.material.map.image;
+  const baseCv = document.createElement('canvas');
+  baseCv.width = S; baseCv.height = S;
+  const baseCtx = baseCv.getContext('2d', { willReadFrequently: true });
+  baseCtx.drawImage(srcImg, 0, 0, S, S);
+  const baseData = baseCtx.getImageData(0, 0, S, S).data;
+
+  // Rasterize 3D vertex (x, y, z) onto UV space (512x512) to know exact body part of every UV pixel!
+  const geom = mesh.geometry;
+  const posAttr = geom.attributes.position;
+  const uvAttr = geom.attributes.uv;
+  if (!posAttr || !uvAttr) return null;
+  const index = geom.index;
+  const triCount = index ? (index.count / 3) : (posAttr.count / 3);
+
+  const posYMap = new Float32Array(S * S);
+  const posXMap = new Float32Array(S * S);
+  const posZMap = new Float32Array(S * S);
+  const covered = new Uint8Array(S * S);
+
+  for (let t = 0; t < triCount; t++) {
+    const i0 = index ? index.getX(t * 3) : t * 3;
+    const i1 = index ? index.getX(t * 3 + 1) : t * 3 + 1;
+    const i2 = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+    const u0 = uvAttr.getX(i0) * (S - 1), v0 = uvAttr.getY(i0) * (S - 1);
+    const u1 = uvAttr.getX(i1) * (S - 1), v1 = uvAttr.getY(i1) * (S - 1);
+    const u2 = uvAttr.getX(i2) * (S - 1), v2 = uvAttr.getY(i2) * (S - 1);
+
+    const minX = Math.max(0, Math.floor(Math.min(u0, u1, u2)));
+    const maxX = Math.min(S - 1, Math.ceil(Math.max(u0, u1, u2)));
+    const minY = Math.max(0, Math.floor(Math.min(v0, v1, v2)));
+    const maxY = Math.min(S - 1, Math.ceil(Math.max(v0, v1, v2)));
+
+    const denom = (v1 - v2) * (u0 - u2) + (u2 - u1) * (v0 - v2);
+    if (Math.abs(denom) < 1e-6) continue;
+    const invD = 1 / denom;
+
+    const x0 = posAttr.getX(i0), y0 = posAttr.getY(i0), z0 = posAttr.getZ(i0);
+    const x1 = posAttr.getX(i1), y1 = posAttr.getY(i1), z1 = posAttr.getZ(i1);
+    const x2 = posAttr.getX(i2), y2 = posAttr.getY(i2), z2 = posAttr.getZ(i2);
+
+    for (let py = minY; py <= maxY; py++) {
+      for (let px = minX; px <= maxX; px++) {
+        const w0 = ((v1 - v2) * (px - u2) + (u2 - u1) * (py - v2)) * invD;
+        const w1 = ((v2 - v0) * (px - u2) + (u0 - u2) * (py - v2)) * invD;
+        const w2 = 1 - w0 - w1;
+        if (w0 >= -0.02 && w1 >= -0.02 && w2 >= -0.02) {
+          const idxP = py * S + px;
+          covered[idxP] = 1;
+          posXMap[idxP] = w0 * x0 + w1 * x1 + w2 * x2;
+          posYMap[idxP] = w0 * y0 + w1 * y1 + w2 * y2;
+          posZMap[idxP] = w0 * z0 + w1 * z1 + w2 * z2;
+        }
+      }
+    }
+  }
+
+  // Classify each UV pixel: 0=skin/other, 1=SHIRT, 2=SHORTS, 3=SHOES, 4=HAIR
+  const region = new Uint8Array(S * S);
+  const normY = new Uint8Array(S * S);
+  const normX = new Uint8Array(S * S);
+  for (let i = 0; i < S * S; i++) {
+    if (!covered[i]) continue;
+    const r = baseData[i * 4], g = baseData[i * 4 + 1], b = baseData[i * 4 + 2];
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    const sat = mx > 0 ? (mx - mn) / mx : 0;
+    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+    const wy = posYMap[i], wx = posXMap[i], wz = posZMap[i];
+
+    // 4 = HAIR (distinct bright orange on male / crimson-rose on female; excludes skin & eyes!)
+    if (!isFemale) {
+      if ((wy > 0.785 || (wy > 0.725 && wz < 0.045)) && r > 115 && (r - b) > 48 && g < r * 0.84) {
+        region[i] = 4;
+        continue;
+      }
+    } else {
+      if (wy > 0.59 && r > 105 && (r - g) > 38 && (r - b) > 22 && sat > 0.28) {
+        region[i] = 4;
+        continue;
+      }
+    }
+    // 1 = SHIRT (white athletic tee in torso/sleeve height band)
+    if (wy >= 0.435 && wy <= 0.705 && sat < 0.21 && luma > 102) {
+      region[i] = 1;
+      normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.435) / 0.255) * 255)));
+      normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.16) / 0.32) * 255)));
+      continue;
+    }
+    // 2 = SHORTS / SKORT (dark black shorts in hip/thigh band)
+    if (wy >= 0.23 && wy <= 0.495 && mx < 98 && sat < 0.36) {
+      region[i] = 2;
+      normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.23) / 0.265) * 255)));
+      normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.14) / 0.28) * 255)));
+      continue;
+    }
+    // 3 = SHOES (white sneakers at foot height)
+    if (wy < 0.112 && (sat < 0.22 || luma > 95)) {
+      region[i] = 3;
+      normY[i] = Math.max(0, Math.min(255, Math.round((wy / 0.112) * 255)));
+      continue;
+    }
+  }
+
+  // 1-pass dilation onto 2px UV gutter seams so zero white seam bleeding occurs on UV borders!
+  const regDil = new Uint8Array(region);
+  for (let pass = 0; pass < 2; pass++) {
+    const srcR = pass === 0 ? region : regDil;
+    const dstR = new Uint8Array(srcR);
+    for (let y = 1; y < S - 1; y++) {
+      for (let x = 1; x < S - 1; x++) {
+        const idx = y * S + x;
+        if (covered[idx] || srcR[idx] !== 0) continue;
+        const n = srcR[idx - 1] || srcR[idx + 1] || srcR[idx - S] || srcR[idx + S];
+        if (n) {
+          dstR[idx] = n;
+          normY[idx] = normY[idx - 1] || normY[idx + 1] || normY[idx - S] || normY[idx + S];
+          normX[idx] = normX[idx - 1] || normX[idx + 1] || normX[idx - S] || normX[idx + S];
+        }
+      }
+    }
+    regDil.set(dstR);
+  }
+
+  const res = { S, baseData, region: regDil, normY, normX };
+  _tripoUvMaskCache[gKey] = res;
+  return res;
+}
+
+function applyTripoDynamicTexture(p, gear) {
+  if (!p || !p.customModel || !p.customIsTripo) return;
+  const g = gear || p._lastGearSet;
+  if (!g) return;
+  const isFem = Boolean(p.isFemale);
+  const gKey = isFem ? 'female' : 'male';
+  const mask = _tripoUvMaskCache[gKey] || buildTripoUvRegionMask(p.customModel, isFem);
+  if (!mask) return;
+
+  const outId = g.outfit || 'default';
+  const shoeId = g.shoe || 'default';
+  const hairId = g.hair || (isFem ? 'ponytail' : 'twoblock');
+  const texKey = `${gKey}|${outId}|${shoeId}|${hairId}`;
+
+  let dynTex = _tripoDynTexCache.get(texKey);
+  if (!dynTex) {
+    const { S, baseData, region, normY, normX } = mask;
+    const out = (SHOP_ITEMS.outfit || []).find((x) => x.id === outId) || SHOP_ITEMS.outfit[0];
+    const shoe = (SHOP_ITEMS.shoe || []).find((x) => x.id === shoeId) || SHOP_ITEMS.shoe[0];
+    const hair = (SHOP_ITEMS.hair || []).find((x) => x.id === hairId);
+    const dyeHair = Boolean(hair && !hair.isOriginal && hair.price > 0 && hair.c1);
+
+    const topC1 = hexToRgbArr(out.c1 || out.top || 0xffffff);
+    const topC2 = hexToRgbArr(out.c2 || out.trim || 0x111827);
+    const topC3 = hexToRgbArr(out.c3 || out.trim || 0x38bdf8);
+    const shCol = hexToRgbArr(out.shorts ?? 0x111827);
+    const shoeC1 = hexToRgbArr(shoe.c1 || shoe.shoe || 0xffffff);
+    const shoeC2 = hexToRgbArr(shoe.c2 || shoe.accent || 0x2563eb);
+    const hairC1 = dyeHair ? hexToRgbArr(hair.c1) : null;
+    const hairC2 = dyeHair ? hexToRgbArr(hair.c2 || hair.c1) : null;
+    const wear = out.wear || 'plain';
+
+    const cv = document.createElement('canvas');
+    cv.width = S; cv.height = S;
+    const ctx = cv.getContext('2d');
+    const imgData = ctx.createImageData(S, S);
+    const dst = imgData.data;
+
+    for (let i = 0; i < S * S; i++) {
+      const p4 = i * 4;
+      const br = baseData[p4], bg = baseData[p4 + 1], bb = baseData[p4 + 2];
+      const reg = region[i];
+
+      if (reg === 1 && outId !== 'default') {
+        // SHIRT: Pro Yonex/Victor/Rider style jersey graphic multiplied by original 3D cloth shading!
+        const shade = Math.max(0.32, Math.min(1.16, (0.299 * br + 0.587 * bg + 0.114 * bb) / 212));
+        const ny = normY[i] / 255; // 0=hem, 1=collar
+        const nx = normX[i] / 255; // 0=left, 1=right
+        let r = topC1[0], gg = topC1[1], b = topC1[2];
+
+        if (wear === 'grad_red' || wear === 'grad_pink') {
+          // Smooth athletic diagonal chest gradient + pro shoulder accent
+          const k = Math.max(0, Math.min(1, ny * 0.85 + nx * 0.35 - 0.12));
+          r = topC2[0] * (1 - k) + topC1[0] * k;
+          gg = topC2[1] * (1 - k) + topC1[1] * k;
+          b = topC2[2] * (1 - k) + topC1[2] * k;
+          if (ny > 0.84 && Math.abs(nx - 0.5) < 0.18) { r = topC3[0]; gg = topC3[1]; b = topC3[2]; }
+        } else if (wear === 'sidemesh') {
+          // National-team side mesh flank panels + crisp V-chest stripe
+          if (nx < 0.19 || nx > 0.81) { r = topC2[0]; gg = topC2[1]; b = topC2[2]; }
+          else if (Math.abs((ny - 0.62) + Math.abs(nx - 0.5) * 0.65) < 0.048) { r = topC2[0]; gg = topC2[1]; b = topC2[2]; }
+        } else if (wear === 'black_flare' || wear === 'game') {
+          // Pro tournament diagonal lightning flare stripes!
+          const diag = Math.abs((ny * 1.15 - nx * 0.95) - 0.10);
+          const diag2 = Math.abs((ny * 1.15 + nx * 0.95) - 1.05);
+          if (diag < 0.065) { r = topC3[0]; gg = topC3[1]; b = topC3[2]; }
+          else if (diag2 < 0.055) { r = topC2[0]; gg = topC2[1]; b = topC2[2]; }
+        } else if (wear === 'anorak' || wear === 'track') {
+          // Color-block upper chest panel + crisp horizontal stripe
+          if (ny > 0.58) { r = topC1[0]; gg = topC1[1]; b = topC1[2]; }
+          else if (ny > 0.50) { r = topC3[0]; gg = topC3[1]; b = topC3[2]; }
+          else { r = topC2[0]; gg = topC2[1]; b = topC2[2]; }
+        } else if (wear === 'cas_court' || wear === 'cas_mascot') {
+          if (ny > 0.42 && ny < 0.72 && nx > 0.28 && nx < 0.72) {
+            const stripe = ((Math.floor(ny * 18) + Math.floor(nx * 10)) % 3 === 0);
+            const cc = stripe ? topC3 : topC2;
+            r = cc[0] * 0.75 + topC1[0] * 0.25; gg = cc[1] * 0.75 + topC1[1] * 0.25; b = cc[2] * 0.75 + topC1[2] * 0.25;
+          }
+        }
+        // Subtle crisp collar trim on every pro jersey
+        if (ny > 0.91) { r = topC3[0] * 0.6 + r * 0.4; gg = topC3[1] * 0.6 + gg * 0.4; b = topC3[2] * 0.6 + b * 0.4; }
+
+        dst[p4]     = Math.min(255, Math.round(r * shade));
+        dst[p4 + 1] = Math.min(255, Math.round(gg * shade));
+        dst[p4 + 2] = Math.min(255, Math.round(b * shade));
+        dst[p4 + 3] = 255;
+      } else if (reg === 2 && outId !== 'default') {
+        // SHORTS: recolor black shorts while preserving original folds & lighting!
+        const lumaS = 0.299 * br + 0.587 * bg + 0.114 * bb;
+        const shadeS = Math.max(0.45, Math.min(1.25, (lumaS + 26) / 68));
+        const nx = normX[i] / 255;
+        const isSideTrim = (nx < 0.08 || nx > 0.92);
+        const col = isSideTrim ? topC3 : shCol;
+        dst[p4]     = Math.min(255, Math.round(col[0] * shadeS));
+        dst[p4 + 1] = Math.min(255, Math.round(col[1] * shadeS));
+        dst[p4 + 2] = Math.min(255, Math.round(col[2] * shadeS));
+        dst[p4 + 3] = 255;
+      } else if (reg === 3 && shoeId !== 'default') {
+        // SHOES: recolor badminton court shoes (keep crisp white midsole at bottom!)
+        const shadeSh = Math.max(0.35, Math.min(1.15, (0.299 * br + 0.587 * bg + 0.114 * bb) / 210));
+        const ny = normY[i] / 255;
+        if (ny < 0.24) {
+          dst[p4] = br; dst[p4 + 1] = bg; dst[p4 + 2] = bb; dst[p4 + 3] = 255; // clean rubber midsole
+        } else {
+          const sc = ny > 0.68 ? shoeC2 : shoeC1;
+          dst[p4]     = Math.min(255, Math.round(sc[0] * shadeSh));
+          dst[p4 + 1] = Math.min(255, Math.round(sc[1] * shadeSh));
+          dst[p4 + 2] = Math.min(255, Math.round(sc[2] * shadeSh));
+          dst[p4 + 3] = 255;
+        }
+      } else if (reg === 4 && dyeHair && hairC1) {
+        // HAIR DYE: recolor hair preserving 3D strand luminance & specular highlights!
+        const lumaH = (0.299 * br + 0.587 * bg + 0.114 * bb) / 165;
+        const hi = Math.max(0, Math.min(1, (lumaH - 0.72) * 2.2));
+        const hr = (hairC1[0] * (1 - hi) + hairC2[0] * hi) * Math.max(0.32, Math.min(1.22, lumaH));
+        const hg = (hairC1[1] * (1 - hi) + hairC2[1] * hi) * Math.max(0.32, Math.min(1.22, lumaH));
+        const hb = (hairC1[2] * (1 - hi) + hairC2[2] * hi) * Math.max(0.32, Math.min(1.22, lumaH));
+        dst[p4]     = Math.min(255, Math.round(hr));
+        dst[p4 + 1] = Math.min(255, Math.round(hg));
+        dst[p4 + 2] = Math.min(255, Math.round(hb));
+        dst[p4 + 3] = 255;
+      } else {
+        dst[p4] = br; dst[p4 + 1] = bg; dst[p4 + 2] = bb; dst[p4 + 3] = 255;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+    dynTex = new THREE.CanvasTexture(cv);
+    dynTex.colorSpace = THREE.SRGBColorSpace;
+    dynTex.flipY = false;
+    dynTex.needsUpdate = true;
+    // Cap cache size to 24 textures for mobile VRAM hygiene
+    if (_tripoDynTexCache.size > 24) {
+      const oldestKey = _tripoDynTexCache.keys().next().value;
+      _tripoDynTexCache.get(oldestKey)?.dispose();
+      _tripoDynTexCache.delete(oldestKey);
+    }
+    _tripoDynTexCache.set(texKey, dynTex);
+  }
+
+  p.customModel.traverse((o) => {
+    if (o.isMesh && o.material && o.material.map !== dynTex) {
+      o.material.map = dynTex;
+      o.material.needsUpdate = true;
+    }
+  });
+}
+
 function syncTripoGearAttachments(p, gear) {
   if (!p || !p.customModel || !p.customIsTripo || !p.customBones) return;
   const g = gear || p._lastGearSet || (p.id === 1 && typeof getLocalGearSet === 'function' ? getLocalGearSet() : null);
   if (g) p._lastGearSet = { ...g };
   if (!g) return;
+  applyTripoDynamicTexture(p, g);
 
   // Clean up previous attached 3D gear meshes cleanly (zero WebGL memory leak!)
   if (p._tripoGearGroups && p._tripoGearGroups.length) {
@@ -2841,9 +3136,9 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
     const isLeftMount = (mountHand === cb.lHand);
     p.activeRacket.scale.setScalar(invS);
     if (isTripoRig) {
-      // Nestled directly inside palm crease so curled fingers wrap cleanly around the overgrip!
-      p.activeRacket.position.set(-0.042 * invS, 0.076 * invS, (isLeftMount ? -0.022 : 0.022) * invS);
-      p.activeRacket.rotation.set(0.08, Math.PI * 0.5, -Math.PI * 0.44);
+      // Verified FK: R_Hand/L_Hand +X points UP, +Y points FORWARD -> rz=-1.18 aligns shaft UP-FORWARD in true shake-hands grip!
+      p.activeRacket.position.set(-0.045 * invS, 0.068 * invS, (isLeftMount ? -0.020 : 0.020) * invS);
+      p.activeRacket.rotation.set(0.22, 0, -1.18);
     } else {
       p.activeRacket.position.set((isLeftMount ? -0.01 : 0.01) * invS, 0.065 * invS, 0.025 * invS);
       p.activeRacket.rotation.set(0.18, 0, isLeftMount ? Math.PI * 0.42 : -Math.PI * 0.42);
@@ -2859,7 +3154,7 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
 // Production .GLB 3D Humanoid Avatar Loader:
 // Priority 1: Local GitHub Pages files (./player_male.glb, ./player_female.glb)
 // Priority 2: Official Three.js CDN rigged 3D humanoid models (Xbot.glb / Michelle.glb)
-const GLB_AVATAR_SOURCES = { male: ['./player_male.glb?v=20261209f'], female: ['./player_female.glb?v=20261209f'] };
+const GLB_AVATAR_SOURCES = { male: ['./player_male.glb?v=20261209g'], female: ['./player_female.glb?v=20261209g'] };
 const _glbTemplateCache = { male: null, female: null };
 const _glbLoadingState = { male: false, female: false };
 const _glbPendingPlayers = { male: new Set(), female: new Set() };
@@ -2899,6 +3194,7 @@ function preloadGlbTemplate(gKey) {
       _glbLoadingState[gKey] = false;
       if (!gltf || !gltf.scene) return;
       _glbTemplateCache[gKey] = gltf.scene;
+      try { buildTripoUvRegionMask(gltf.scene, gKey === 'female'); } catch (_) {}
       _glbPendingPlayers[gKey].forEach((pl) => {
         if (!pl || pl._isUserLocalFileGlb) return;
         const wantKey = pl.isFemale ? 'female' : 'male';
@@ -11591,8 +11887,8 @@ document.getElementById('btnSpecLeave')?.addEventListener('click', () => {
         mountHand.getWorldScale(wsH);
         const invSH = Math.max(0.1, Math.min(200, 1 / Math.max(0.005, Math.abs(wsH.x) || 1)));
         p.activeRacket.scale.setScalar(invSH);
-        p.activeRacket.position.set(-0.042 * invSH, 0.076 * invSH, (isLeftMount ? -0.022 : 0.022) * invSH);
-        p.activeRacket.rotation.set(0.08, Math.PI * 0.5, -Math.PI * 0.44);
+        p.activeRacket.position.set(-0.045 * invSH, 0.068 * invSH, (isLeftMount ? -0.020 : 0.020) * invSH);
+        p.activeRacket.rotation.set(0.22, 0, -1.18);
         applyTripoHandGrip(p);
         syncTripoGearAttachments(p, p._lastGearSet || null);
       } else {
