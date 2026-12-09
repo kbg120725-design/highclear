@@ -2,16 +2,16 @@
 
 export const RACKETS = {
   starter: {
-    id: 'starter', short: '기본라켓', name: '기본 입문 라켓 (무지)', balance: '⚖️ 입문 밸런스', tagline: '기본형 6/6/6 · 메이커 없는 깔끔한 입문 라켓',
+    id: 'starter', short: '기본라켓', name: '딥블루 입문 라켓', balance: '⚖️ 입문 밸런스', tagline: '기본형 6/6/6 · 딥블루 프레임 & 오렌지-옐로우 거트',
     pwr: 6, ctrl: 6, spd: 6, powerMul: 0.96, ctrlMul: 0.98, speedMul: 0.97,
-    frameColor: 0x475569, accentColor: 0xe2e8f0, shaftColor: 0x334155, gripColor: 0x1e293b,
-    swatch: 'from-slate-600 via-slate-400 to-slate-200',
+    frameColor: 0x1e3a8a, accentColor: 0x38bdf8, shaftColor: 0x172554, gripColor: 0xfacc15,
+    swatch: 'from-blue-900 via-blue-700 to-amber-400',
   },
   bs12: {
-    id: 'bs12', short: '블소12', name: '벡트라 블레이드소드 12 프로', balance: '⚖️ 이븐밸런스', tagline: '균형형 8/8/8 · 육각형 올라운드',
+    id: 'bs12', short: '블소12', name: '벡트라 블레이드소드 12 프로', balance: '⚖️ 이븐밸런스', tagline: '균형형 8/8/8 · 딥블루 올라운드',
     pwr: 8, ctrl: 8, spd: 8, powerMul: 1.01, ctrlMul: 1.02, speedMul: 1.01,
-    frameColor: 0x1d4ed8, accentColor: 0xf8fafc, shaftColor: 0x1e40af, gripColor: 0xfacc15,
-    swatch: 'from-blue-600 via-sky-400 to-slate-100',
+    frameColor: 0x1e3a8a, accentColor: 0x60a5fa, shaftColor: 0x172554, gripColor: 0xfacc15,
+    swatch: 'from-blue-900 via-blue-600 to-sky-400',
   },
   arc11pro: {
     id: 'arc11pro', short: '아크11P', name: '에어록스 아크블레이드 11 프로', balance: '⚖️ 이븐밸런스', tagline: '컨트롤 특화 · 넓은 정타 스윗스팟',
@@ -96,11 +96,32 @@ export const STORY_STAGES = [
 
 
 export const CHAR_PRESETS = {
-  minjun:  { id: 'minjun',  name: '민준', isFemale: false, hair: 0xf97316, skin: 0xffd0ad, defTop: 0xffffff, defSleeve: 0xf8fafc, defShorts: 0x1d4ed8, defShoe: 0x2563eb, defBand: 0x1d4ed8, defTrim: 0xf97316, borderCls: 'bg-sky-500/35 border-sky-400' },
-  seoyeon: { id: 'seoyeon', name: '서연', isFemale: true,  hair: 0xf43f5e, skin: 0xffdcc4, defTop: 0xffffff, defSleeve: 0x0f172a, defShorts: 0x1e293b, defShoe: 0xf43f5e, defBand: 0xf8fafc, defTrim: 0xfacc15, borderCls: 'bg-rose-500/35 border-rose-400' },
-  taeo:    { id: 'taeo',    name: '태오', isFemale: false, hair: 0xe2e8f0, skin: 0xf5cba7, defTop: 0x3b0764, defSleeve: 0x18181b, defShorts: 0x18181b, defShoe: 0xa855f7, defBand: 0xa855f7, defTrim: 0xe879f9, borderCls: 'bg-purple-500/35 border-purple-400' },
-  jia:     { id: 'jia',     name: '지아', isFemale: true,  hair: 0x1e293b, skin: 0xffe0cc, defTop: 0xf97316, defSleeve: 0xf8fafc, defShorts: 0x0f172a, defShoe: 0xf97316, defBand: 0xf97316, defTrim: 0xfacc15, borderCls: 'bg-orange-500/35 border-orange-400' },
+  taeo:    { id: 'taeo',    name: '태오', isFemale: false, hair: 0xf97316, skin: 0xffd4b2, defTop: 0xffffff, defSleeve: 0xf8fafc, defShorts: 0x1e293b, defShoe: 0x2563eb, defBand: 0x1d4ed8, defTrim: 0xf97316, borderCls: 'bg-sky-500/35 border-sky-400' },
+  taehee:  { id: 'taehee',  name: '태희', isFemale: true,  hair: 0xf43f5e, skin: 0xffdcc4, defTop: 0xffffff, defSleeve: 0x0f172a, defShorts: 0x1e293b, defShoe: 0xf43f5e, defBand: 0xf8fafc, defTrim: 0xfacc15, borderCls: 'bg-rose-500/35 border-rose-400' },
+  minjun:  { id: 'minjun',  name: '태오', isFemale: false, hair: 0xf97316, skin: 0xffd4b2, defTop: 0xffffff, defSleeve: 0xf8fafc, defShorts: 0x1d4ed8, defShoe: 0x2563eb, defBand: 0x1d4ed8, defTrim: 0xf97316, borderCls: 'bg-sky-500/35 border-sky-400' },
+  seoyeon: { id: 'seoyeon', name: '태희', isFemale: true,  hair: 0xf43f5e, skin: 0xffdcc4, defTop: 0xffffff, defSleeve: 0x0f172a, defShorts: 0x1e293b, defShoe: 0xf43f5e, defBand: 0xf8fafc, defTrim: 0xfacc15, borderCls: 'bg-rose-500/35 border-rose-400' },
+  jia:     { id: 'jia',     name: '태희', isFemale: true,  hair: 0x1e293b, skin: 0xffe0cc, defTop: 0xf97316, defSleeve: 0xf8fafc, defShorts: 0x0f172a, defShoe: 0xf97316, defBand: 0xf97316, defTrim: 0xfacc15, borderCls: 'bg-orange-500/35 border-orange-400' },
 };
+
+export const SKIN_PALETTES = [
+  { id: 'ivory',   name: '밝은 아이보리', hex: '#ffe3ce', warm: [255, 227, 206] },
+  { id: 'peach',   name: '생기 피치',     hex: '#ffd3b0', warm: [255, 211, 176] },
+  { id: 'apricot', name: '내추럴 살구',   hex: '#f5be95', warm: [245, 190, 149] },
+  { id: 'honey',   name: '허니 베이지',   hex: '#e2a474', warm: [226, 164, 116] },
+  { id: 'tan',     name: '스포티 브론즈', hex: '#c58354', warm: [197, 131, 84]  },
+  { id: 'cocoa',   name: '딥 코코아',     hex: '#9a613c', warm: [154, 97, 60]   },
+];
+
+export const HAIR_PALETTES = [
+  { id: 'orig',   name: '오리지널',     hex: '#f97316', c1: null,      c2: null,      isOriginal: true },
+  { id: 'black',  name: '내추럴 블랙',  hex: '#1e2430', c1: '#1e2430', c2: '#475569' },
+  { id: 'brown',  name: '초코 브라운',  hex: '#6d3f26', c1: '#6d3f26', c2: '#b07848' },
+  { id: 'orange', name: '선셋 오렌지',  hex: '#f97316', c1: '#f97316', c2: '#fdba74' },
+  { id: 'rose',   name: '로즈 체리',    hex: '#e11d48', c1: '#e11d48', c2: '#fda4af' },
+  { id: 'gold',   name: '골드 블론드',  hex: '#eab308', c1: '#eab308', c2: '#fef08a' },
+  { id: 'ash',    name: '애쉬 실버',    hex: '#cbd5e1', c1: '#cbd5e1', c2: '#f8fafc' },
+  { id: 'blue',   name: '딥 블루',      hex: '#2563eb', c1: '#2563eb', c2: '#60a5fa' },
+];
 
 
 export const SHOP_ITEMS = {

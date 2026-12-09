@@ -6,8 +6,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BadmintonAudio } from './audio.js?v=20261209g';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209g';
+import { BadmintonAudio } from './audio.js?v=20261209h';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209h';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -1305,8 +1305,8 @@ function createRacket3D(specOrColor) {
   const spec = typeof specOrColor === 'object' ? specOrColor : RACKETS.bs12;
   const g = new THREE.Group();
   const gripMat = new THREE.MeshStandardMaterial({ color: spec.gripColor, roughness: 0.65 });
-  const shaftMat = new THREE.MeshStandardMaterial({ color: spec.shaftColor, metalness: 0.65, roughness: 0.28 });
-  const frameMat = new THREE.MeshStandardMaterial({ color: spec.frameColor, metalness: 0.65, roughness: 0.25 });
+  const shaftMat = new THREE.MeshStandardMaterial({ color: spec.shaftColor, metalness: 0.45, roughness: 0.26 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: spec.frameColor, metalness: 0.42, roughness: 0.24 });
   const accentMat = new THREE.MeshStandardMaterial({ color: spec.accentColor, roughness: 0.30, metalness: 0.35 });
 
   // Spiral-wrapped pro overgrip texture (diagonal Yonex AC102 grip seams!)
@@ -1352,19 +1352,36 @@ function createRacket3D(specOrColor) {
   g.userData.mats = { gripMat, shaftMat, frameMat, accentMat };
 
   const sc = document.createElement('canvas'); sc.width = 256; sc.height = 256;
-  const sg = sc.getContext('2d'); sg.strokeStyle = 'rgba(255,255,255,0.88)'; sg.lineWidth = 2.8;
+  const sg = sc.getContext('2d');
+  // Subtle warm translucent glow backing so the Orange-Yellow gradient strings pop vividly!
+  const bgGrad = sg.createLinearGradient(0, 0, 256, 256);
+  bgGrad.addColorStop(0, 'rgba(249, 115, 22, 0.14)');
+  bgGrad.addColorStop(0.55, 'rgba(251, 146, 60, 0.12)');
+  bgGrad.addColorStop(1, 'rgba(250, 204, 21, 0.14)');
+  sg.fillStyle = bgGrad;
+  sg.fillRect(0, 0, 256, 256);
+  // Vivid Orange -> Amber -> Yellow Gradient Strings (Mains & Crosses)
+  const strGradV = sg.createLinearGradient(0, 0, 0, 256);
+  strGradV.addColorStop(0.0, '#ea580c');
+  strGradV.addColorStop(0.38, '#f97316');
+  strGradV.addColorStop(0.72, '#fbbf24');
+  strGradV.addColorStop(1.0, '#fde047');
+  const strGradH = sg.createLinearGradient(0, 0, 256, 0);
+  strGradH.addColorStop(0.0, '#f97316');
+  strGradH.addColorStop(0.5, '#fb923c');
+  strGradH.addColorStop(1.0, '#facc15');
+  sg.lineWidth = 4.0;
   for (let i = 12; i < 256; i += 14) {
+    sg.strokeStyle = strGradV;
     sg.beginPath(); sg.moveTo(i, 0); sg.lineTo(i, 256); sg.stroke();
+    sg.strokeStyle = strGradH;
     sg.beginPath(); sg.moveTo(0, i); sg.lineTo(256, i); sg.stroke();
   }
-  // Crisp Pro Stringbed Stencil Emblem (two-tone V-wing pro mark)
-  sg.strokeStyle = 'rgba(15, 23, 42, 0.78)'; sg.lineWidth = 13; sg.lineCap = 'round'; sg.lineJoin = 'round';
-  sg.beginPath(); sg.moveTo(74, 86); sg.lineTo(128, 178); sg.lineTo(182, 86); sg.stroke();
-  sg.strokeStyle = 'rgba(250, 204, 21, 0.75)'; sg.lineWidth = 5;
-  sg.beginPath(); sg.moveTo(92, 92); sg.lineTo(128, 154); sg.lineTo(164, 92); sg.stroke();
+  const strTex = new THREE.CanvasTexture(sc);
+  strTex.colorSpace = THREE.SRGBColorSpace;
   const stringbed = new THREE.Mesh(
     new THREE.CircleGeometry(0.142, 24),
-    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ map: strTex, transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide })
   );
   stringbed.scale.set(0.84, 1.12, 1.0); headGroup.add(stringbed);
   g.add(headGroup);
@@ -2658,6 +2675,14 @@ function buildTripoUvRegionMask(sceneRoot, isFemale) {
       normY[i] = Math.max(0, Math.min(255, Math.round((wy / 0.112) * 255)));
       continue;
     }
+    // 5 = SKIN (face, neck, arms, hands, legs) — strictly exclude dark eyes/brows/pupils, white sclera, and inner lips!
+    const isEyeSclera = (wy > 0.72 && wy < 0.85 && wz > 0.035 && sat < 0.15 && luma > 164);
+    const isDarkFeature = (luma < 84);
+    const isInnerLip = (wy > 0.70 && wy < 0.765 && wz > 0.05 && (r - g) > 40 && luma < 130);
+    if (!isEyeSclera && !isDarkFeature && !isInnerLip && r >= b - 8) {
+      region[i] = 5;
+      continue;
+    }
   }
 
   // 1-pass dilation onto 2px UV gutter seams so zero white seam bleeding occurs on UV borders!
@@ -2697,15 +2722,31 @@ function applyTripoDynamicTexture(p, gear) {
   const outId = g.outfit || 'default';
   const shoeId = g.shoe || 'default';
   const hairId = g.hair || (isFem ? 'ponytail' : 'twoblock');
-  const texKey = `${gKey}|${outId}|${shoeId}|${hairId}`;
+  const skinId = g.skinColor || 'peach';
+  const hairColorId = g.hairColor || 'orig';
+  const texKey = `${gKey}|${outId}|${shoeId}|${hairId}|${skinId}|${hairColorId}`;
 
   let dynTex = _tripoDynTexCache.get(texKey);
   if (!dynTex) {
     const { S, baseData, region, normY, normX } = mask;
     const out = (SHOP_ITEMS.outfit || []).find((x) => x.id === outId) || SHOP_ITEMS.outfit[0];
     const shoe = (SHOP_ITEMS.shoe || []).find((x) => x.id === shoeId) || SHOP_ITEMS.shoe[0];
-    const hair = (SHOP_ITEMS.hair || []).find((x) => x.id === hairId);
-    const dyeHair = Boolean(hair && !hair.isOriginal && hair.price > 0 && hair.c1);
+    const skinPal = SKIN_PALETTES.find((x) => x.id === skinId) || SKIN_PALETTES[1]; // default: peach
+    const skinRgb = skinPal.warm || hexToRgbArr(skinPal.hex);
+    const hairPal = HAIR_PALETTES.find((x) => x.id === hairColorId);
+    const legacyHair = (SHOP_ITEMS.hair || []).find((x) => x.id === hairId);
+    let dyeHair = false;
+    let hairC1 = null;
+    let hairC2 = null;
+    if (hairPal && !hairPal.isOriginal && hairPal.c1) {
+      dyeHair = true;
+      hairC1 = hexToRgbArr(hairPal.c1);
+      hairC2 = hexToRgbArr(hairPal.c2 || hairPal.c1);
+    } else if (hairColorId === 'orig' && legacyHair && !legacyHair.isOriginal && legacyHair.price > 0 && legacyHair.c1) {
+      dyeHair = true;
+      hairC1 = hexToRgbArr(legacyHair.c1);
+      hairC2 = hexToRgbArr(legacyHair.c2 || legacyHair.c1);
+    }
 
     const topC1 = hexToRgbArr(out.c1 || out.top || 0xffffff);
     const topC2 = hexToRgbArr(out.c2 || out.trim || 0x111827);
@@ -2713,8 +2754,6 @@ function applyTripoDynamicTexture(p, gear) {
     const shCol = hexToRgbArr(out.shorts ?? 0x111827);
     const shoeC1 = hexToRgbArr(shoe.c1 || shoe.shoe || 0xffffff);
     const shoeC2 = hexToRgbArr(shoe.c2 || shoe.accent || 0x2563eb);
-    const hairC1 = dyeHair ? hexToRgbArr(hair.c1) : null;
-    const hairC2 = dyeHair ? hexToRgbArr(hair.c2 || hair.c1) : null;
     const wear = out.wear || 'plain';
 
     const cv = document.createElement('canvas');
@@ -2805,6 +2844,19 @@ function applyTripoDynamicTexture(p, gear) {
         dst[p4]     = Math.min(255, Math.round(hr));
         dst[p4 + 1] = Math.min(255, Math.round(hg));
         dst[p4 + 2] = Math.min(255, Math.round(hb));
+        dst[p4 + 3] = 255;
+      } else if (reg === 5) {
+        // SKIN: Remove muddy grayish AO cast and apply warm, lively, natural healthy skin tone!
+        const luma01 = (0.299 * br + 0.587 * bg + 0.114 * bb) / 255;
+        const tone = Math.pow(Math.max(0.24, Math.min(1.06, luma01 * 1.15 + 0.06)), 0.85);
+        // Subtle warm rosy subsurface tint in shadowed cheek/jaw areas so zero gray cast remains!
+        const warmSub = (1 - Math.min(1, tone)) * 0.14;
+        const sr = skinRgb[0] * Math.min(1.08, tone + warmSub);
+        const sg = skinRgb[1] * Math.min(1.05, tone + warmSub * 0.42);
+        const sb = skinRgb[2] * Math.min(1.02, tone * 0.96);
+        dst[p4]     = Math.min(255, Math.round(sr * 0.86 + br * 0.14));
+        dst[p4 + 1] = Math.min(255, Math.round(sg * 0.86 + bg * 0.14));
+        dst[p4 + 2] = Math.min(255, Math.round(sb * 0.86 + bb * 0.14));
         dst[p4 + 3] = 255;
       } else {
         dst[p4] = br; dst[p4 + 1] = bg; dst[p4 + 2] = bb; dst[p4 + 3] = 255;
@@ -6709,6 +6761,8 @@ function buildLocalP2PProfilePayload() {
     lg: userProfile.equippedLegSleeve || 'none',
     wr: userProfile.equippedWrist || 'none',
     hr: userProfile.equippedHair || (userProfile.isFemale ? 'ponytail' : 'twoblock'),
+    sk: userProfile.skinColor || 'peach',
+    hc: userProfile.hairColor || 'orig',
     hd: userProfile.handedness || 'right',
     wp: userProfile.winPoints || state.winPoints || 11,
     fx: userProfile.fxSkin || 'default',
@@ -6743,6 +6797,8 @@ function broadcastSpecList() {
       n: getDisplayNickname(),
       out: getActiveP2POutfitId(),
       hr: userProfile.equippedHair || (userProfile.isFemale ? 'ponytail' : 'twoblock'),
+    sk: userProfile.skinColor || 'peach',
+    hc: userProfile.hairColor || 'orig',
       fem: Boolean(userProfile.isFemale),
     });
   }
@@ -7710,6 +7766,8 @@ function setupConn(conn) {
         legsleeve: msg.lg || 'none',
         wrist: msg.wr || 'none',
         hair: msg.hr || (remoteP.isFemale ? 'ponytail' : 'twoblock'),
+        skinColor: msg.sk || 'peach',
+        hairColor: msg.hc || 'orig',
         backName: state.p2pRemoteName || 'PLAYER',
       });
       if (msg.hd === 'left' || msg.hd === 'right') applyHandednessToPlayer(remoteP, msg.hd);
@@ -8619,6 +8677,7 @@ const userProfile = {
   ownedLegSleeves: ['none'], equippedLegSleeve: 'none',
   ownedWrists: ['none'], equippedWrist: 'none',
   ownedHairs: ['twoblock', 'ponytail'], equippedHair: 'twoblock',
+  skinColor: 'peach', hairColor: 'orig',
   boardBannerText: '',
   dailyMissions: null,
   weeklyMissions: null,
@@ -8911,6 +8970,8 @@ function getLocalGearSet(overrideOutfitId) {
     legsleeve: userProfile.equippedLegSleeve || 'none',
     wrist: userProfile.equippedWrist || 'none',
     hair: userProfile.equippedHair || (userProfile.isFemale ? 'ponytail' : 'twoblock'),
+    skinColor: userProfile.skinColor || 'peach',
+    hairColor: userProfile.hairColor || 'orig',
   };
 }
 
@@ -10343,6 +10404,7 @@ document.getElementById('btnFxPrevAction')?.addEventListener('click', () => {
 });
 
 function renderShopSheet() {
+  if (activeShopTab === 'hair' || activeShopTab === 'skin') activeShopTab = 'outfit';
   const coinsEl = document.getElementById('shopCoinsBadge');
   if (coinsEl) coinsEl.textContent = `🪙 ${userProfile.coins || 0} P`;
   document.querySelectorAll('.shop-tab-btn').forEach((b) => {
@@ -10478,7 +10540,7 @@ function renderShopSheet() {
 let activeEquipSlot = 'racket';
 function renderEquipSheet() {
   const cp = CHAR_PRESETS[userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun')] || CHAR_PRESETS.minjun;
-  const emojiMap = { minjun: '👦', seoyeon: '👧', taeo: '🧑', jia: '👩' };
+  const emojiMap = { minjun: '👦', seoyeon: '👧', taeo: '👦', taehee: '👧', jia: '👧' };
   document.getElementById('equipCharAvatar').textContent = emojiMap[cp.id] || '👦';
   document.getElementById('equipCharName').textContent = `${getDisplayNickname()} (${cp.name})`;
   const _eqR = getRankInfo(userProfile.trophies || 0);
@@ -10507,8 +10569,12 @@ function renderEquipSheet() {
   document.getElementById('slotNameAcc').textContent = eqAcc.name;
   document.getElementById('slotImgWrist').innerHTML = makeShopItemSVG('wrist', eqWb);
   document.getElementById('slotNameWrist').textContent = eqWb.name;
-  document.getElementById('slotImgHair').innerHTML = makeShopItemSVG('hair', eqHr);
-  document.getElementById('slotNameHair').textContent = eqHr.name;
+  const _eqSkinPal = SKIN_PALETTES.find((x) => x.id === (userProfile.skinColor || 'peach')) || SKIN_PALETTES[1];
+  const _eqHairPal = HAIR_PALETTES.find((x) => x.id === (userProfile.hairColor || 'orig')) || HAIR_PALETTES[0];
+  const _dotSk = document.getElementById('slotDotSkin');
+  const _dotHr = document.getElementById('slotDotHair');
+  if (_dotSk) _dotSk.style.background = _eqSkinPal.hex;
+  if (_dotHr) _dotHr.style.background = _eqHairPal.isOriginal ? (userProfile.isFemale ? '#f43f5e' : '#f97316') : _eqHairPal.hex;
   document.getElementById('slotImgRacket').innerHTML = makeShopItemSVG('racket', eqRkItem);
   document.getElementById('slotNameRacket').textContent = rkSpec.short;
   document.getElementById('slotBalRacket').textContent = rkSpec.balance;
@@ -10529,7 +10595,19 @@ function renderEquipSheet() {
     b.classList.toggle('border-slate-700', !on);
   });
 
-  // Populate owned inventory bag for selected slot
+  // Populate owned inventory bag OR Skin/Hair Color Customize Palette!
+  const bag = document.getElementById('equipBagGrid');
+  const palPanel = document.getElementById('equipStylePalettePanel');
+  if (activeEquipSlot === 'style') {
+    document.getElementById('equipBagTitle').textContent = '🎨 피부 · 헤어 컬러 꾸미기 (스타일 고정)';
+    document.getElementById('equipBagCount').textContent = '미리보기 후 반영하기';
+    if (bag) bag.classList.add('hidden');
+    if (palPanel) palPanel.classList.remove('hidden');
+    renderColorPalettePanel('equip');
+    return;
+  }
+  if (bag) bag.classList.remove('hidden');
+  if (palPanel) palPanel.classList.add('hidden');
   const labelMap = { outfit: '유니폼', shoe: '배드민턴화', racket: '라켓', acc: '헤어밴드', sleeve: '암 슬리브', legsleeve: '레그 슬리브', wrist: '손목 보호대', hair: '헤어스타일' };
   const ownedMap = {
     outfit: userProfile.ownedOutfits || ['default'],
@@ -10557,8 +10635,7 @@ function renderEquipSheet() {
 
   document.getElementById('equipBagTitle').textContent = `🎒 보유 중인 ${labelMap[activeEquipSlot]} (클릭해 장착)`;
   document.getElementById('equipBagCount').textContent = `${ownedItems.length}개 보유`;
-  const bag = document.getElementById('equipBagGrid');
-  bag.innerHTML = '';
+  if (bag) bag.innerHTML = '';
   ownedItems.forEach((it) => {
     const isEq = it.id === curId;
     const btn = document.createElement('button');
@@ -10665,6 +10742,8 @@ function loadProfile() {
       if (!Array.isArray(userProfile.ownedWrists)) userProfile.ownedWrists = ['default'];
       if (!Array.isArray(userProfile.ownedHairs)) userProfile.ownedHairs = ['twoblock', 'ponytail'];
       if (!userProfile.equippedHair) userProfile.equippedHair = userProfile.isFemale ? 'ponytail' : 'twoblock';
+      if (!userProfile.skinColor) userProfile.skinColor = 'peach';
+      if (!userProfile.hairColor) userProfile.hairColor = 'orig';
       if (!userProfile.equippedLegSleeve) userProfile.equippedLegSleeve = 'none';
       if (typeof userProfile.boardBannerText !== 'string') userProfile.boardBannerText = '';
       if (!userProfile.storyStars || typeof userProfile.storyStars !== 'object') userProfile.storyStars = {};
@@ -12013,9 +12092,106 @@ function updateLockedCharBadge() {
   el.innerHTML = `<span>${em}</span><span>${cp.name}</span>`;
 }
 
+let _draftSkinColor = null;
+let _draftHairColor = null;
+
+function previewDraftSkinHair(skinId, hairId) {
+  _draftSkinColor = skinId || _draftSkinColor || userProfile.skinColor || 'peach';
+  _draftHairColor = hairId || _draftHairColor || userProfile.hairColor || 'orig';
+  if (typeof p1 !== 'undefined' && p1) {
+    const g = getLocalGearSet();
+    g.skinColor = _draftSkinColor;
+    g.hairColor = _draftHairColor;
+    applyGearSetToPlayer(p1, g);
+  }
+}
+
+function commitDraftSkinHair(btnEl) {
+  userProfile.skinColor = _draftSkinColor || userProfile.skinColor || 'peach';
+  userProfile.hairColor = _draftHairColor || userProfile.hairColor || 'orig';
+  if (userProfile.hairColor !== 'orig') {
+    userProfile.equippedHair = userProfile.isFemale ? 'ponytail' : 'twoblock';
+  }
+  applyCosmeticsToPlayer(p1);
+  saveProfile();
+  renderColorPalettePanel('nick');
+  renderColorPalettePanel('equip');
+  const _eqSkinPal = SKIN_PALETTES.find((x) => x.id === userProfile.skinColor) || SKIN_PALETTES[1];
+  const _eqHairPal = HAIR_PALETTES.find((x) => x.id === userProfile.hairColor) || HAIR_PALETTES[0];
+  const _dotSk = document.getElementById('slotDotSkin');
+  const _dotHr = document.getElementById('slotDotHair');
+  if (_dotSk) _dotSk.style.background = _eqSkinPal.hex;
+  if (_dotHr) _dotHr.style.background = _eqHairPal.isOriginal ? (userProfile.isFemale ? '#f43f5e' : '#f97316') : _eqHairPal.hex;
+  if (btnEl) {
+    const prevTxt = btnEl.dataset.origLabel || btnEl.textContent;
+    btnEl.dataset.origLabel = prevTxt;
+    btnEl.textContent = '✨ 반영 완료!';
+    setTimeout(() => { btnEl.textContent = prevTxt; }, 1100);
+  }
+}
+
+function renderColorPalettePanel(prefix) {
+  const skinBox = document.getElementById(`${prefix}SkinPalette`);
+  const hairBox = document.getElementById(`${prefix}HairPalette`);
+  const skinLbl = document.getElementById(`${prefix}SkinLabel`);
+  const hairLbl = document.getElementById(`${prefix}HairLabel`);
+  if (!skinBox || !hairBox) return;
+  const curSkin = _draftSkinColor || userProfile.skinColor || 'peach';
+  const curHair = _draftHairColor || userProfile.hairColor || 'orig';
+  const skObj = SKIN_PALETTES.find((x) => x.id === curSkin) || SKIN_PALETTES[1];
+  const hrObj = HAIR_PALETTES.find((x) => x.id === curHair) || HAIR_PALETTES[0];
+  if (skinLbl) skinLbl.textContent = skObj.name;
+  if (hairLbl) hairLbl.textContent = hrObj.name;
+
+  skinBox.innerHTML = '';
+  SKIN_PALETTES.forEach((p) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.title = p.name;
+    const on = p.id === curSkin;
+    b.className = `w-7 h-7 rounded-full transition-transform ${on ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-slate-950 scale-110' : 'border border-white/30 hover:scale-105'}`;
+    b.style.background = p.hex;
+    b.onclick = () => {
+      audio.ensure();
+      triggerHaptic(10);
+      previewDraftSkinHair(p.id, curHair);
+      renderColorPalettePanel(prefix);
+    };
+    skinBox.appendChild(b);
+  });
+
+  hairBox.innerHTML = '';
+  HAIR_PALETTES.forEach((p) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.title = p.name;
+    const on = p.id === curHair;
+    b.className = `w-7 h-7 rounded-full transition-transform ${on ? 'ring-2 ring-sky-300 ring-offset-2 ring-offset-slate-950 scale-110' : 'border border-white/30 hover:scale-105'}`;
+    b.style.background = p.isOriginal ? (userProfile.isFemale ? '#f43f5e' : '#f97316') : p.hex;
+    b.onclick = () => {
+      audio.ensure();
+      triggerHaptic(10);
+      previewDraftSkinHair(curSkin, p.id);
+      renderColorPalettePanel(prefix);
+    };
+    hairBox.appendChild(b);
+  });
+}
+
+document.getElementById('btnNickApplyStyle')?.addEventListener('click', (e) => {
+  audio.ensure();
+  triggerHaptic(16);
+  commitDraftSkinHair(e.currentTarget);
+});
+document.getElementById('btnEquipApplyStyle')?.addEventListener('click', (e) => {
+  audio.ensure();
+  triggerHaptic(16);
+  commitDraftSkinHair(e.currentTarget);
+});
+
 function selectCharacterPreset(charId, forceInit = false) {
   if (userProfile.charLocked && !forceInit) return;
-  const cp = CHAR_PRESETS[charId] || CHAR_PRESETS.minjun;
+  const cp = CHAR_PRESETS[charId] || CHAR_PRESETS.taeo;
   userProfile.charId = cp.id;
   userProfile.isFemale = cp.isFemale;
   if (!forceInit || !userProfile.equippedHair) userProfile.equippedHair = cp.isFemale ? 'ponytail' : 'twoblock';
@@ -12030,6 +12206,8 @@ function selectCharacterPreset(charId, forceInit = false) {
   });
   updateLockedCharBadge();
   updateHomeSummary();
+  renderColorPalettePanel('nick');
+  renderColorPalettePanel('equip');
 }
 document.querySelectorAll('.char-pick-btn').forEach((btn) => {
   btn.onclick = () => { selectCharacterPreset(btn.dataset.char); saveProfile(); };
@@ -12904,6 +13082,8 @@ document.getElementById('btnOpenGuideFromSettings')?.addEventListener('click', (
 const confirmNick = () => {
   state.isCreatingChar = false;
   userProfile.charLocked = true;
+  if (_draftSkinColor) userProfile.skinColor = _draftSkinColor;
+  if (_draftHairColor) userProfile.hairColor = _draftHairColor;
   applyNickname(nickModalInput?.value || '플레이어');
   updateLockedCharBadge();
   nickModal?.classList.add('hidden');
