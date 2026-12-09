@@ -6,8 +6,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BadmintonAudio } from './audio.js?v=20261209c';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209c';
+import { BadmintonAudio } from './audio.js?v=20261209e';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209e';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -2436,6 +2436,51 @@ function attachCustomGlbToPlayer(p, file) {
   });
 }
 
+function applyTripoHandGrip(p) {
+  if (!p || !p.customIsTripo || !p.customFingerBones || !p.customFingerRestQ) return;
+  const isLeft = p.handedness === 'left';
+  const rkPref = isLeft ? 'L_' : 'R_';
+  const frPref = isLeft ? 'R_' : 'L_';
+  const qCurl = new THREE.Quaternion();
+  const axX = new THREE.Vector3(1, 0, 0);
+  const axZ = new THREE.Vector3(0, 0, 1);
+  const qAux = new THREE.Quaternion();
+
+  const curlFinger = (pref, name, radX, radZ = 0) => {
+    const b = p.customFingerBones[pref + name];
+    const rq = p.customFingerRestQ[pref + name];
+    if (!b || !rq) return;
+    // R_ hand curls inward with +X; L_ hand curls inward with -X
+    const sgn = pref === 'R_' ? 1 : -1;
+    qCurl.setFromAxisAngle(axX, radX * sgn);
+    b.quaternion.copy(rq).multiply(qCurl);
+    if (radZ !== 0) {
+      qAux.setFromAxisAngle(axZ, radZ * sgn);
+      b.quaternion.multiply(qAux);
+    }
+  };
+
+  // Racket Hand: Firm authentic badminton forehand grip wrapped cleanly around overgrip!
+  curlFinger(rkPref, 'Thumb1', 0.48, 0.35);
+  curlFinger(rkPref, 'Thumb2', 0.52, 0.0);
+  curlFinger(rkPref, 'Thumb3', 0.35, 0.0);
+  ['Index', 'Mid', 'Ring', 'Pinky'].forEach((f, idx) => {
+    const extra = idx * 0.06; // Pinky & ring curl slightly tighter like a real badminton grip
+    curlFinger(rkPref, f + '1', 0.92 + extra, 0);
+    curlFinger(rkPref, f + '2', 1.15 + extra, 0);
+    curlFinger(rkPref, f + '3', 0.78 + extra, 0);
+  });
+
+  // Free Hand: Natural relaxed athletic semi-curled fingers (never flat mannequin hands!)
+  curlFinger(frPref, 'Thumb1', 0.22, 0.14);
+  curlFinger(frPref, 'Thumb2', 0.24, 0.0);
+  ['Index', 'Mid', 'Ring', 'Pinky'].forEach((f, idx) => {
+    curlFinger(frPref, f + '1', 0.28 + idx * 0.04, 0);
+    curlFinger(frPref, f + '2', 0.36 + idx * 0.05, 0);
+    curlFinger(frPref, f + '3', 0.22 + idx * 0.03, 0);
+  });
+}
+
 function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
   if (p.customModel) p.root.remove(p.customModel);
   p.rig.group.visible = false;
@@ -2443,11 +2488,14 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
   const rawBones = {};
   m.traverse((o) => {
     if (o.isMesh) {
-      o.castShadow = true; o.receiveShadow = true;
+      // On mobile GPUs, skip real-time shadow-map pass for 12k-tri SkinnedMesh (cuts skinning GPU cost ~50%!)
+      o.castShadow = !isMobileViewport;
+      o.receiveShadow = !isMobileViewport;
       if (o.material) {
         const cloneMat = (mt) => {
           const cm = mt.clone();
-          if (cm.roughness !== undefined) cm.roughness = Math.max(0.55, cm.roughness);
+          if (cm.roughness !== undefined) cm.roughness = Math.max(0.64, cm.roughness);
+          if (cm.envMapIntensity !== undefined) cm.envMapIntensity = 0.55;
           if (tintHex && cm.color) cm.color.lerp(new THREE.Color(tintHex), 0.34);
           return cm;
         };
@@ -2543,7 +2591,24 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
   p.customHipsBaseY = cb.hips ? cb.hips.position.y : 0;
   p.customBaseModelY = m.position.y;
 
-  // Mount Pro Racket cleanly into detected hand bone (respecting Left/Right handedness & Tripo hand axes!)
+  // Cache Tripo finger bones & rest quaternions so racket hand curls firmly around the grip
+  // and free hand relaxes naturally (zero stiff mannequin open-palm fingers!)
+  if (isTripoRig) {
+    p.customFingerBones = {};
+    p.customFingerRestQ = {};
+    ['R_', 'L_'].forEach((pref) => {
+      ['Thumb1', 'Thumb2', 'Thumb3', 'Index1', 'Index2', 'Index3', 'Mid1', 'Mid2', 'Mid3', 'Ring1', 'Ring2', 'Ring3', 'Pinky1', 'Pinky2', 'Pinky3'].forEach((fn) => {
+        const b = rawBones[pref + fn];
+        if (b) {
+          p.customFingerBones[pref + fn] = b;
+          p.customFingerRestQ[pref + fn] = b.quaternion.clone();
+        }
+      });
+    });
+    applyTripoHandGrip(p);
+  }
+
+  // Mount Pro Racket cleanly into detected hand bone (respecting Left/Right handedness & Tripo palm crease!)
   const mountHand = p.handedness === 'left' ? (cb.lHand || cb.rHand) : (cb.rHand || cb.lHand);
   if (mountHand && p.activeRacket) {
     m.updateMatrixWorld(true);
@@ -2554,9 +2619,9 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
     const isLeftMount = (mountHand === cb.lHand);
     p.activeRacket.scale.setScalar(invS);
     if (isTripoRig) {
-      // Tripo R_Hand/L_Hand: local +X points forward (+Z), local +Y points along fingers!
-      p.activeRacket.position.set(0.015 * invS, 0.055 * invS, (isLeftMount ? -0.01 : 0.01) * invS);
-      p.activeRacket.rotation.set(0, Math.PI * 0.5, -Math.PI * 0.44);
+      // Nestled directly inside palm crease so curled fingers wrap cleanly around the overgrip!
+      p.activeRacket.position.set(-0.042 * invS, 0.076 * invS, (isLeftMount ? -0.022 : 0.022) * invS);
+      p.activeRacket.rotation.set(0.08, Math.PI * 0.5, -Math.PI * 0.44);
     } else {
       p.activeRacket.position.set((isLeftMount ? -0.01 : 0.01) * invS, 0.065 * invS, 0.025 * invS);
       p.activeRacket.rotation.set(0.18, 0, isLeftMount ? Math.PI * 0.42 : -Math.PI * 0.42);
@@ -2571,7 +2636,7 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
 // Production .GLB 3D Humanoid Avatar Loader:
 // Priority 1: Local GitHub Pages files (./player_male.glb, ./player_female.glb)
 // Priority 2: Official Three.js CDN rigged 3D humanoid models (Xbot.glb / Michelle.glb)
-const GLB_AVATAR_SOURCES = { male: ['./player_male.glb?v=20261209c'], female: ['./player_female.glb?v=20261209c'] };
+const GLB_AVATAR_SOURCES = { male: ['./player_male.glb?v=20261209e'], female: ['./player_female.glb?v=20261209e'] };
 const _glbTemplateCache = { male: null, female: null };
 const _glbLoadingState = { male: false, female: false };
 const _glbPendingPlayers = { male: new Set(), female: new Set() };
@@ -11297,7 +11362,13 @@ document.getElementById('btnSpecLeave')?.addEventListener('click', () => {
     if (mountHand) {
       const isLeftMount = (mountHand === p.customBones.lHand);
       if (p.customIsTripo) {
-        p.activeRacket.rotation.set(0, Math.PI * 0.5, -Math.PI * 0.44);
+        const wsH = new THREE.Vector3();
+        mountHand.getWorldScale(wsH);
+        const invSH = Math.max(0.1, Math.min(200, 1 / Math.max(0.005, Math.abs(wsH.x) || 1)));
+        p.activeRacket.scale.setScalar(invSH);
+        p.activeRacket.position.set(-0.042 * invSH, 0.076 * invSH, (isLeftMount ? -0.022 : 0.022) * invSH);
+        p.activeRacket.rotation.set(0.08, Math.PI * 0.5, -Math.PI * 0.44);
+        applyTripoHandGrip(p);
       } else {
         p.activeRacket.rotation.set(0.18, 0, isLeftMount ? Math.PI * 0.42 : -Math.PI * 0.42);
       }
@@ -11425,7 +11496,7 @@ function selectCharacterPreset(charId, forceInit = false) {
   const cp = CHAR_PRESETS[charId] || CHAR_PRESETS.minjun;
   userProfile.charId = cp.id;
   userProfile.isFemale = cp.isFemale;
-  userProfile.equippedHair = cp.isFemale ? 'ponytail' : 'twoblock';
+  if (!forceInit || !userProfile.equippedHair) userProfile.equippedHair = cp.isFemale ? 'ponytail' : 'twoblock';
   swapPlayerCharacter(p1, cp.isFemale);
   swapPlayerCharacter(p2, !cp.isFemale);
   applyCosmeticsToPlayer(p1);
@@ -12258,7 +12329,8 @@ if (userProfile.racketId && RACKETS[userProfile.racketId]) {
   renderRacketSelector();
 }
 selectHand(userProfile.handedness === 'left' ? 'left' : 'right');
-selectCharacterPreset(userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun'));
+selectCharacterPreset(userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun'), true);
+loadDefaultHumanAvatars();
 applyDiffSelection(userProfile.aiDiff || 'normal');
 applyPtsSelection(userProfile.winPoints || 11);
 audio.muted = Boolean(userProfile.muted);
