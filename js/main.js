@@ -6,8 +6,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BadmintonAudio } from './audio.js?v=20261209e';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209e';
+import { BadmintonAudio } from './audio.js?v=20261209f';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209f';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -2481,6 +2481,228 @@ function applyTripoHandGrip(p) {
   });
 }
 
+
+const _tripoGearTexCache = new Map();
+function getTripoGearFabricTex(c1, c2, style = 'tech') {
+  const key = `tg_${c1}_${c2}_${style}`;
+  if (_tripoGearTexCache.has(key)) return _tripoGearTexCache.get(key);
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 256;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = c1 || '#111827';
+  ctx.fillRect(0, 0, 256, 256);
+  if (style === 'ribbed') {
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    for (let x = 0; x < 256; x += 8) ctx.fillRect(x, 0, 3, 256);
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    for (let x = 4; x < 256; x += 8) ctx.fillRect(x, 0, 2, 256);
+  } else if (style === 'melange') {
+    for (let y = 0; y < 256; y += 4) {
+      ctx.fillStyle = (y % 8 === 0) ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.12)';
+      ctx.fillRect(0, y, 256, 2);
+    }
+  } else {
+    // Micro-knit athletic compression weave + crisp pro chevron accent bands
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    for (let y = 0; y < 256; y += 6) ctx.fillRect(0, y, 256, 2);
+    ctx.fillStyle = c2 || '#38bdf8';
+    ctx.fillRect(0, 20, 256, 14);
+    ctx.fillRect(0, 222, 256, 14);
+    ctx.globalAlpha = 0.85;
+    ctx.strokeStyle = c2 || '#38bdf8';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(0, 128); ctx.lineTo(64, 108); ctx.lineTo(128, 128); ctx.lineTo(192, 108); ctx.lineTo(256, 128);
+    ctx.stroke();
+    ctx.globalAlpha = 1.0;
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  _tripoGearTexCache.set(key, tex);
+  return tex;
+}
+
+function disposeTripoGearGroup(grp) {
+  if (!grp) return;
+  if (grp.parent) grp.parent.remove(grp);
+  grp.traverse((o) => {
+    if (o.isMesh) {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach((mt) => { if (mt && typeof mt.dispose === 'function') mt.dispose(); });
+      }
+    }
+  });
+}
+
+function syncTripoGearAttachments(p, gear) {
+  if (!p || !p.customModel || !p.customIsTripo || !p.customBones) return;
+  const g = gear || p._lastGearSet || (p.id === 1 && typeof getLocalGearSet === 'function' ? getLocalGearSet() : null);
+  if (g) p._lastGearSet = { ...g };
+  if (!g) return;
+
+  // Clean up previous attached 3D gear meshes cleanly (zero WebGL memory leak!)
+  if (p._tripoGearGroups && p._tripoGearGroups.length) {
+    p._tripoGearGroups.forEach(disposeTripoGearGroup);
+  }
+  p._tripoGearGroups = [];
+
+  const cb = p.customBones;
+  const isFem = Boolean(p.isFemale);
+  const isLeft = p.handedness === 'left';
+  const rkFore = isLeft ? cb.lFore : cb.rFore;
+  const rkArm  = isLeft ? cb.lArm  : cb.rArm;
+
+  // Measured bone-space limb radii (model height ~0.98)
+  const rArmRad = isFem ? 0.0285 : 0.0365;
+  const rUpRad  = isFem ? 0.0325 : 0.0410;
+  const rKneeRad = isFem ? 0.0425 : 0.0465;
+  const rCalfRad = isFem ? 0.0385 : 0.0425;
+
+  const reg = (parentBone, grp) => {
+    if (!parentBone || !grp) return;
+    parentBone.add(grp);
+    p._tripoGearGroups.push(grp);
+  };
+
+  // 1. WRISTBAND (손목 아대) — plush ribbed terry cuff right above the racket hand!
+  const wbItem = (SHOP_ITEMS.wrist || []).find((x) => x.id === (g.wrist || 'none'));
+  if (wbItem && wbItem.id !== 'none' && rkFore) {
+    const wg = new THREE.Group();
+    const wbTex = getTripoGearFabricTex(wbItem.c1 || '#111827', wbItem.c2 || '#f8fafc', 'ribbed');
+    const wbMat = new THREE.MeshStandardMaterial({ map: wbTex, roughness: 0.78, metalness: 0.05 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: wbItem.c2 || '#f8fafc', roughness: 0.45, metalness: 0.25 });
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(rArmRad * 0.96, rArmRad * 1.05, 0.038, 20), wbMat);
+    cuff.position.y = 0.088;
+    wg.add(cuff);
+    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(rArmRad * 1.01, 0.0022, 8, 22), trimMat);
+    ring1.rotation.x = Math.PI * 0.5; ring1.position.y = 0.088;
+    wg.add(ring1);
+    reg(rkFore, wg);
+  }
+
+  // 2. ARM COMPRESSION SLEEVE (압박 암슬리브) — sleek tapered sleeve hugging Upperarm + Forearm!
+  const slvItem = (SHOP_ITEMS.sleeve || []).find((x) => x.id === (g.sleeve || 'none'));
+  if (slvItem && slvItem.id !== 'none' && rkFore) {
+    const slvTex = getTripoGearFabricTex(slvItem.c1 || '#111827', slvItem.c2 || '#38bdf8', 'tech');
+    const slvMat = new THREE.MeshStandardMaterial({ map: slvTex, roughness: 0.52, metalness: 0.12 });
+    const accMat = new THREE.MeshStandardMaterial({ color: slvItem.c2 || '#38bdf8', roughness: 0.35, metalness: 0.35 });
+    const fg = new THREE.Group();
+    const fTube = new THREE.Mesh(new THREE.CylinderGeometry(rArmRad * 0.94, rArmRad * 1.12, 0.092, 22), slvMat);
+    fTube.position.y = 0.048;
+    fg.add(fTube);
+    const fBand = new THREE.Mesh(new THREE.TorusGeometry(rArmRad * 0.96, 0.0020, 8, 22), accMat);
+    fBand.rotation.x = Math.PI * 0.5; fBand.position.y = 0.088;
+    fg.add(fBand);
+    reg(rkFore, fg);
+
+    if (rkArm) {
+      const ug = new THREE.Group();
+      const uTube = new THREE.Mesh(new THREE.CylinderGeometry(rArmRad * 1.10, rUpRad * 1.06, 0.072, 22), slvMat);
+      uTube.position.y = 0.078;
+      ug.add(uTube);
+      const uBand = new THREE.Mesh(new THREE.TorusGeometry(rUpRad * 1.06, 0.0022, 8, 22), accMat);
+      uBand.rotation.x = Math.PI * 0.5; uBand.position.y = 0.044;
+      ug.add(uBand);
+      reg(rkArm, ug);
+    }
+  }
+
+  // 3. KNEE BRACE / CALF SLEEVE (무릎 보호대 · 카프 슬리브) — mounted on BOTH legs!
+  const legItem = (SHOP_ITEMS.legsleeve || []).find((x) => x.id === (g.legsleeve || 'none'));
+  if (legItem && legItem.id !== 'none') {
+    const lStyle = legItem.style || 'calf';
+    const lTex = getTripoGearFabricTex(legItem.c1 || '#111827', legItem.c2 || '#38bdf8', 'tech');
+    const lMat = new THREE.MeshStandardMaterial({ map: lTex, roughness: 0.55, metalness: 0.12 });
+    const lAccMat = new THREE.MeshStandardMaterial({ color: legItem.c2 || '#ef4444', roughness: 0.38, metalness: 0.32 });
+    [cb.rLeg, cb.lLeg].forEach((calfBone) => {
+      if (!calfBone) return;
+      const lg = new THREE.Group();
+      if (lStyle === 'calf' || lStyle === 'full') {
+        const cTube = new THREE.Mesh(new THREE.CylinderGeometry(rCalfRad * 0.90, rCalfRad * 1.08, 0.105, 22), lMat);
+        cTube.position.y = 0.095;
+        lg.add(cTube);
+        const cStripe = new THREE.Mesh(new THREE.TorusGeometry(rCalfRad * 1.05, 0.0024, 8, 22), lAccMat);
+        cStripe.rotation.x = Math.PI * 0.5; cStripe.position.y = 0.052;
+        lg.add(cStripe);
+      }
+      if (lStyle === 'knee' || lStyle === 'full') {
+        const kTube = new THREE.Mesh(new THREE.CylinderGeometry(rKneeRad * 1.04, rKneeRad * 1.08, 0.062, 22), lMat);
+        kTube.position.y = 0.014;
+        lg.add(kTube);
+        // Stabilizer Patella Ring on front of knee (+X in Tripo Calf bone space points straight forward +Z!)
+        const patella = new THREE.Mesh(new THREE.TorusGeometry(0.017, 0.0036, 10, 20), lAccMat);
+        patella.rotation.y = Math.PI * 0.5;
+        patella.position.set(rKneeRad * 1.06, 0.012, 0);
+        lg.add(patella);
+      }
+      reg(calfBone, lg);
+    });
+  }
+
+  // 4. HEAD GEAR (헤어밴드 · 스포츠 고글 · 챔피언 황금 왕관) — level-aligned to character space!
+  const accItem = (SHOP_ITEMS.acc || []).find((x) => x.id === (g.acc || 'no_band'));
+  if (accItem && accItem.hbStyle && accItem.hbStyle !== 'off' && cb.head && p.customParentRestQ?.head && p.customRestQuat?.head) {
+    // Build a level character-space anchor inside Head bone (cancels Head's tilted rest rotation!)
+    const headWorldRestQ = p.customParentRestQ.head.clone().multiply(p.customRestQuat.head).normalize();
+    const hg = new THREE.Group();
+    hg.quaternion.copy(headWorldRestQ).invert();
+
+    const style = accItem.hbStyle;
+    if (style === 'shades') {
+      // Sleek Wrap-Around Iridescent Mirror Sports Goggles
+      const frameMat = new THREE.MeshStandardMaterial({ color: accItem.c2 || '#0f172a', roughness: 0.3, metalness: 0.65 });
+      const lensMat = new THREE.MeshStandardMaterial({ color: accItem.c1 || '#06b6d4', emissive: accItem.c3 || '#0ea5e9', emissiveIntensity: 0.25, roughness: 0.12, metalness: 0.88 });
+      const rEyeZ = isFem ? 0.088 : 0.082;
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.030, 20, 1, true, -Math.PI * 0.34, Math.PI * 0.68), lensMat);
+      lens.position.set(0, 0.072, rEyeZ - 0.044);
+      hg.add(lens);
+      const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.070, 0.070, 0.006, 20, 1, true, -Math.PI * 0.36, Math.PI * 0.72), frameMat);
+      topBar.position.set(0, 0.088, rEyeZ - 0.044);
+      hg.add(topBar);
+      [-1, 1].forEach((sx) => {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.007, 0.078), frameMat);
+        arm.position.set(sx * 0.062, 0.078, rEyeZ - 0.056);
+        hg.add(arm);
+      });
+    } else if (style === 'crown') {
+      // Champion 24K Metallic Golden Crown with Jewel Accents
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.22, roughness: 0.22, metalness: 0.92 });
+      const gemMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, emissive: 0xbe123c, emissiveIntensity: 0.4, roughness: 0.15, metalness: 0.5 });
+      const crownBaseY = isFem ? 0.238 : 0.230;
+      const baseRing = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.052, 0.024, 24, 1, true), goldMat);
+      baseRing.material.side = THREE.DoubleSide;
+      baseRing.position.set(0, crownBaseY, 0.008);
+      hg.add(baseRing);
+      for (let i = 0; i < 5; i++) {
+        const ang = (i / 5) * Math.PI * 2;
+        const px = Math.sin(ang) * 0.055, pz = Math.cos(ang) * 0.055 + 0.008;
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.044, 6), goldMat);
+        spike.position.set(px, crownBaseY + 0.028, pz);
+        hg.add(spike);
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.0075, 0), gemMat);
+        gem.position.set(px * 1.05, crownBaseY + 0.002, pz + (i === 0 ? 0.004 : 0));
+        hg.add(gem);
+      }
+    } else {
+      // Wide Athletic Knit Sports Headband (fitted cleanly to male/female head brow!)
+      const hbTex = getTripoGearFabricTex(accItem.c1 || '#2563eb', accItem.c2 || '#f8fafc', style === 'ribbed' ? 'ribbed' : (style === 'melange' ? 'melange' : 'tech'));
+      const hbMat = new THREE.MeshStandardMaterial({ map: hbTex, roughness: 0.72, metalness: 0.06, side: THREE.DoubleSide });
+      const hbRx = isFem ? 0.098 : 0.094;
+      const hbRz = isFem ? 0.106 : 0.102;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.03, 0.036, 28, 1, true), hbMat);
+      band.scale.set(hbRx, 1, hbRz);
+      band.position.set(0, isFem ? 0.128 : 0.122, 0.006);
+      band.rotation.x = -0.14;
+      hg.add(band);
+    }
+    reg(cb.head, hg);
+  }
+}
+
 function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
   if (p.customModel) p.root.remove(p.customModel);
   p.rig.group.visible = false;
@@ -2629,6 +2851,7 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
     mountHand.add(p.activeRacket);
   }
 
+  if (isTripoRig) syncTripoGearAttachments(p, p._lastGearSet || null);
   const badge = document.getElementById('modelBadge');
   if (badge && labelText) badge.textContent = labelText;
 }
@@ -2636,7 +2859,7 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
 // Production .GLB 3D Humanoid Avatar Loader:
 // Priority 1: Local GitHub Pages files (./player_male.glb, ./player_female.glb)
 // Priority 2: Official Three.js CDN rigged 3D humanoid models (Xbot.glb / Michelle.glb)
-const GLB_AVATAR_SOURCES = { male: ['./player_male.glb?v=20261209e'], female: ['./player_female.glb?v=20261209e'] };
+const GLB_AVATAR_SOURCES = { male: ['./player_male.glb?v=20261209f'], female: ['./player_female.glb?v=20261209f'] };
 const _glbTemplateCache = { male: null, female: null };
 const _glbLoadingState = { male: false, female: false };
 const _glbPendingPlayers = { male: new Set(), female: new Set() };
@@ -3139,13 +3362,13 @@ function updatePlayerRigAnimation(p, dt) {
         let headX = -0.20, headY = 0.18;
         // Racket side: clavicle, upperarm, forearm, wrist
         let rClY = 0, rClZ = 0;
-        let rAx = -0.62, rAy = 0.52, rAz = 0.22;
-        let rFx = -1.05, rFy = 0.45, rFz = -0.42;
-        let rWx = -0.15, rWy = 0.0, rWz = 0.0;
+        let rAx = -0.52, rAy = 0.36, rAz = 0.34;
+        let rFx = -0.92, rFy = 0.32, rFz = -0.24;
+        let rWx = -0.12, rWy = 0.0, rWz = 0.0;
         // Free (balance) arm
         let lClY = 0, lClZ = 0;
-        let lAx = -0.48, lAy = -0.42, lAz = -0.18;
-        let lFx = -0.88, lFy = -0.42, lFz = 0.32;
+        let lAx = -0.38, lAy = -0.28, lAz = -0.30;
+        let lFx = -0.78, lFy = -0.28, lFz = 0.22;
         // Legs: thigh (rx<0 = forward), calf (rx>0 = knee bend back), foot
         let rUx = -0.44 - readyBounce * 2.0, rUy = -0.08, rUz = -0.09, rKx = 0.86 + readyBounce * 4.0, rFxA = -0.28;
         let lUx = -0.38 - readyBounce * 2.0, lUy =  0.08, lUz =  0.09, lKx = 0.76 + readyBounce * 4.0, lFxA = -0.24;
@@ -3270,7 +3493,7 @@ function updatePlayerRigAnimation(p, dt) {
           if (p.swingTimer > 0) {
             const prog = 1 - p.swingTimer / Math.max(0.01, p.swingDuration);
             const m = p.swingMotion;
-            poseSpd = 22; armMoveSpd = 32; legMoveSpd = 20;
+            poseSpd = 20; armMoveSpd = 24; legMoveSpd = 19;
 
             if (m === 'fhSmash' || m === 'fhJumpSmash' || m === 'fhOverhead' || m === 'fhDrop') {
               const isDrop = m === 'fhDrop';
@@ -9039,6 +9262,8 @@ function getWristPatternTexture(wb, cp) {
 }
 
 function applyGearSetToPlayer(p, gear) {
+  if (p && gear) p._lastGearSet = { ...gear };
+  if (p && p.customIsTripo && p.customModel) syncTripoGearAttachments(p, gear);
   if (!p || !p.rig || !p.rig.mats || !gear) return;
   const m = p.rig.mats;
   const cp = CHAR_PRESETS[gear.charId || (p.isFemale ? 'seoyeon' : 'minjun')] || CHAR_PRESETS.minjun;
@@ -11369,6 +11594,7 @@ document.getElementById('btnSpecLeave')?.addEventListener('click', () => {
         p.activeRacket.position.set(-0.042 * invSH, 0.076 * invSH, (isLeftMount ? -0.022 : 0.022) * invSH);
         p.activeRacket.rotation.set(0.08, Math.PI * 0.5, -Math.PI * 0.44);
         applyTripoHandGrip(p);
+        syncTripoGearAttachments(p, p._lastGearSet || null);
       } else {
         p.activeRacket.rotation.set(0.18, 0, isLeftMount ? Math.PI * 0.42 : -Math.PI * 0.42);
       }
