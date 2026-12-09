@@ -4,6 +4,99 @@ export class BadmintonAudio {
     this.ctx = null; this.muted = false; this.noiseBuf = null;
     this.master = null; this.dryBus = null; this.wetBus = null;
     this.reverbIn = null; this.hitBuffers = {};
+    // 5-Track Lobby/Shop Random BGM Controller (auto-muted during matches)
+    this.bgmEnabled = false;
+    this.bgmVolume = 0.34;
+    this.bgmAudio = null;
+    this.bgmLastIdx = -1;
+    this.bgmShouldPlay = false;
+    this.bgmPendingUnlock = false;
+    this.bgmTracks = (typeof window !== 'undefined' && Array.isArray(window.__INLINE_BGM_URLS__) && window.__INLINE_BGM_URLS__.length)
+      ? window.__INLINE_BGM_URLS__.slice()
+      : ['./audio/bgm_1.mp3', './audio/bgm_2.mp3', './audio/bgm_3.mp3', './audio/bgm_4.mp3', './audio/bgm_5.mp3'];
+  }
+  ensureBgmElement() {
+    if (this.bgmAudio || typeof Audio === 'undefined') return this.bgmAudio;
+    const el = new Audio();
+    el.preload = 'none';
+    el.loop = false;
+    el.volume = this.bgmVolume;
+    el.addEventListener('ended', () => {
+      const hidden = (typeof document !== 'undefined' && document.hidden);
+      if (this.bgmShouldPlay && this.bgmEnabled && !this.muted && !hidden) {
+        this.playRandomBgm();
+      }
+    });
+    el.addEventListener('error', () => {
+      this.bgmPendingUnlock = true;
+    });
+    this.bgmAudio = el;
+    return el;
+  }
+  pickNextBgmIndex() {
+    const n = this.bgmTracks.length;
+    if (n <= 1) return 0;
+    let idx = Math.floor(Math.random() * n);
+    if (idx === this.bgmLastIdx) idx = (idx + 1 + Math.floor(Math.random() * (n - 1))) % n;
+    return idx;
+  }
+  playRandomBgm() {
+    if (!this.bgmTracks.length) return;
+    const el = this.ensureBgmElement();
+    if (!el) return;
+    const idx = this.pickNextBgmIndex();
+    this.bgmLastIdx = idx;
+    el.src = this.bgmTracks[idx];
+    try { el.currentTime = 0; } catch (_) {}
+    el.volume = this.bgmVolume;
+    const p = el.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => { this.bgmPendingUnlock = false; }).catch(() => { this.bgmPendingUnlock = true; });
+    }
+  }
+  syncBgm(shouldPlay) {
+    const nextShould = Boolean(shouldPlay);
+    const hidden = (typeof document !== 'undefined' && document.hidden);
+    const allow = nextShould && this.bgmEnabled && !this.muted && !hidden;
+    // Zero-overhead per-frame fast path
+    if (nextShould === this.bgmShouldPlay) {
+      if (!allow && (!this.bgmAudio || this.bgmAudio.paused)) return;
+      if (allow && this.bgmAudio && !this.bgmAudio.paused && !this.bgmAudio.ended) return;
+    }
+    this.bgmShouldPlay = nextShould;
+    if (!allow) {
+      if (this.bgmAudio && !this.bgmAudio.paused) {
+        try { this.bgmAudio.pause(); } catch (_) {}
+      }
+      return;
+    }
+    if (!this.bgmAudio || !this.bgmAudio.src) {
+      if (!this.bgmPendingUnlock) this.playRandomBgm();
+      return;
+    }
+    if (this.bgmAudio.ended) {
+      if (!this.bgmPendingUnlock) this.playRandomBgm();
+      return;
+    }
+    if (this.bgmAudio.paused && !this.bgmPendingUnlock) {
+      this.bgmAudio.volume = this.bgmVolume;
+      const p = this.bgmAudio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => { this.bgmPendingUnlock = false; }).catch(() => { this.bgmPendingUnlock = true; });
+      }
+    }
+  }
+  setBgmEnabled(enabled) {
+    this.bgmEnabled = Boolean(enabled);
+    this.bgmPendingUnlock = false;
+    this.syncBgm(this.bgmShouldPlay);
+  }
+  unlockBgm() {
+    if (!this.bgmShouldPlay || !this.bgmEnabled || this.muted) return;
+    if (this.bgmPendingUnlock || !this.bgmAudio || this.bgmAudio.paused) {
+      this.bgmPendingUnlock = false;
+      this.syncBgm(true);
+    }
   }
   buildPhysicalHitBuffer(sr, opts) {
     const len = Math.floor(sr * opts.duration);
@@ -342,33 +435,16 @@ export class BadmintonAudio {
     });
   }
   updateAmbience(phase, isTension, dt) {
+    // Play 5-track random MP3 BGM ONLY outside matches (menu/lobby/shop/locker)
+    this.syncBgm(phase === 'menu');
     if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    if (!isTension || phase !== 'rally') return;
     const t = this.ctx.currentTime;
-    // 2) Upbeat Brawl Stars-inspired procedural arcade groove in Menu Lobby (gentle & bouncy!)
     this._bgmAccum = (this._bgmAccum || 0) + dt;
-    const stepDur = phase === 'menu' ? 0.255 : (isTension && phase === 'rally' ? 0.42 : 999);
-    if (this._bgmAccum >= stepDur) {
+    if (this._bgmAccum >= 0.42) {
       this._bgmAccum = 0;
       this._bgmStep = ((this._bgmStep || 0) + 1) % 16;
-      if (phase === 'menu') {
-        const mel = [523.25, 0, 659.25, 783.99, 0, 659.25, 880, 783.99, 587.33, 0, 659.25, 783.99, 1046.5, 0, 783.99, 659.25];
-        const bass = [130.81, 0, 0, 130.81, 164.81, 0, 196.0, 0, 146.83, 0, 0, 146.83, 196.0, 0, 164.81, 0];
-        const fM = mel[this._bgmStep], fB = bass[this._bgmStep];
-        if (fM > 0) {
-          const o = this.ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = fM;
-          const g = this.ctx.createGain();
-          g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.042, t + 0.012);
-          g.gain.exponentialRampToValueAtTime(0.0008, t + 0.20);
-          o.connect(g); this.route(g, 0.35); o.start(t); o.stop(t + 0.22);
-        }
-        if (fB > 0) {
-          const o = this.ctx.createOscillator(); o.type = 'sine'; o.frequency.value = fB;
-          const g = this.ctx.createGain();
-          g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.055, t + 0.015);
-          g.gain.exponentialRampToValueAtTime(0.0008, t + 0.22);
-          o.connect(g); this.dryBus && g.connect(this.dryBus); o.start(t); o.stop(t + 0.24);
-        }
-      } else if (isTension && phase === 'rally' && (this._bgmStep % 2 === 0)) {
+      if (this._bgmStep % 2 === 0) {
         // Subtle heartbeat tension pulse on DEUCE / SET POINT / MATCH POINT!
         const o = this.ctx.createOscillator(); o.type = 'sine';
         o.frequency.setValueAtTime(92, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.09);
@@ -393,5 +469,43 @@ export class BadmintonAudio {
     this.route(g, 0.25);
     osc.start(t);
     osc.stop(t + 0.07);
+  }
+  playUiClick(kind = 'tap') {
+    const ctx = this.ensure(); if (!ctx) return;
+    const t = ctx.currentTime;
+    if (kind === 'back') {
+      const o = ctx.createOscillator(); o.type = 'triangle';
+      o.frequency.setValueAtTime(520, t);
+      o.frequency.exponentialRampToValueAtTime(280, t + 0.055);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.11, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + 0.065);
+      o.connect(g); this.route(g, 0.12); o.start(t); o.stop(t + 0.07);
+      return;
+    }
+    if (kind === 'confirm') {
+      [660, 990].forEach((f, i) => {
+        const st = t + i * 0.036;
+        const o = ctx.createOscillator(); o.type = 'triangle';
+        o.frequency.setValueAtTime(f, st);
+        o.frequency.exponentialRampToValueAtTime(f * 1.12, st + 0.045);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, st);
+        g.gain.linearRampToValueAtTime(0.12, st + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0008, st + 0.065);
+        o.connect(g); this.route(g, 0.18); o.start(st); o.stop(st + 0.072);
+      });
+      return;
+    }
+    // Crisp tactile arcade pop ('톡!')
+    const o = ctx.createOscillator(); o.type = 'triangle';
+    o.frequency.setValueAtTime(780, t);
+    o.frequency.exponentialRampToValueAtTime(460, t + 0.038);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.105, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + 0.048);
+    o.connect(g); this.route(g, 0.14); o.start(t); o.stop(t + 0.052);
   }
 }

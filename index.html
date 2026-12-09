@@ -41,9 +41,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
   <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@600;700;900&display=swap" rel="stylesheet">
-  <link rel="preload" href="./player_male.glb?v=20261209j" as="fetch" crossorigin />
-  <link rel="preload" href="./player_female.glb?v=20261209j" as="fetch" crossorigin />
-  <link rel="stylesheet" href="./css/style.css?v=20261209j" />
+  <link rel="stylesheet" href="./css/style.css?v=20261209x" />
 </head>
 <body class="in-menu flex flex-col bg-[#060a14] text-slate-100">
 
@@ -108,6 +106,9 @@
       <div id="topRightHudBar" class="pointer-events-auto absolute right-0 top-0 flex flex-col sm:flex-row items-center gap-1 brawl-card bg-slate-900/92 rounded-2xl p-1">
         <button id="btnMute" type="button" class="min-w-[36px] px-1.5 py-1 rounded-xl hover:bg-white/15 text-slate-100 flex flex-col items-center justify-center leading-none">
           <span id="icoMute" class="text-xs">🔊</span><span class="text-[8px] font-extrabold text-slate-300 mt-0.5">소리</span>
+        </button>
+        <button id="btnBgm" type="button" title="로비·상점 BGM 켜기/끄기" class="bgm-toggle-btn min-w-[36px] px-1.5 py-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 flex flex-col items-center justify-center leading-none transition">
+          <span class="bgm-ico text-xs">🎵</span><span class="bgm-lbl text-[8px] font-extrabold text-amber-200 mt-0.5">BGM</span>
         </button>
         <button id="btnCamToggle" type="button" class="min-w-[36px] px-1.5 py-1 rounded-xl bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-200 flex flex-col items-center justify-center leading-none">
           <span class="text-xs">🎥</span><span class="text-[8px] font-extrabold text-sky-200 mt-0.5">시점</span>
@@ -246,14 +247,14 @@
             <span class="text-[11px] sm:text-xs font-black leading-none mt-0.5">점프</span>
           </button>
 
-          <!-- Clear: Top-Left Diagonal -->
+          <!-- Clear: Top-Left Diagonal (Tap = Clear, Hold = Driven Clear!) -->
           <button type="button" data-act="clear" class="pad-btn shot-pad-btn absolute right-[86px] sm:right-[100px] bottom-[76px] sm:bottom-[88px] w-[64px] h-[64px] sm:w-[74px] sm:h-[74px] rounded-full bg-gradient-to-b from-sky-500/92 to-blue-700/92 flex flex-col items-center justify-center text-white">
             <span class="text-xs leading-none">☁️</span>
             <span class="stroke-text text-xs sm:text-sm font-black leading-none mt-0.5">클리어</span>
             <span class="text-[7.5px] font-extrabold text-sky-100 mt-0.5">홀드:드리븐</span>
           </button>
 
-          <!-- Drop: Inner-Left of Smash -->
+          <!-- Drop: Inner-Left of Smash (Tap = Drop, Hold = Feint!) -->
           <button type="button" data-act="drop" class="pad-btn shot-pad-btn absolute right-[92px] sm:right-[106px] bottom-1 w-[66px] h-[66px] sm:w-[76px] sm:h-[76px] rounded-full bg-gradient-to-b from-emerald-500/92 to-teal-700/92 flex flex-col items-center justify-center text-white">
             <span class="text-xs leading-none">🍃</span>
             <span class="stroke-text text-xs sm:text-sm font-black leading-none mt-0.5">드롭</span>
@@ -346,10 +347,16 @@
               <span id="homeTitlePillText" class="truncate">🏸 신입 동호인</span>
               <span class="text-[9px] text-amber-300 font-extrabold shrink-0">칭호 ▸</span>
             </button>
-            <button id="homeTrophyPill" type="button" class="brawl-pill bg-slate-950/92 hover:bg-slate-900 px-2.5 py-1.5 rounded-xl border-2 border-amber-400/75 text-[11px] sm:text-xs font-black text-amber-200 flex items-center gap-1 shrink-0 transition active:scale-95">
-              <span>🏆</span>
-              <span id="homeTrophyPillText" class="tabular-nums">0/12</span>
-            </button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btnHomeBgm" type="button" title="로비·상점 BGM 켜기/끄기" class="bgm-toggle-btn brawl-pill px-2.5 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border-2 border-slate-600/70 text-slate-300 text-[11px] sm:text-xs font-black flex items-center gap-1 shrink-0 transition active:scale-95">
+                <span class="bgm-ico">🔇</span>
+                <span class="bgm-lbl">BGM</span>
+              </button>
+              <button id="homeTrophyPill" type="button" class="brawl-pill bg-slate-950/92 hover:bg-slate-900 px-2.5 py-1.5 rounded-xl border-2 border-amber-400/75 text-[11px] sm:text-xs font-black text-amber-200 flex items-center gap-1 shrink-0 transition active:scale-95">
+                <span>🏆</span>
+                <span id="homeTrophyPillText" class="tabular-nums">0/12</span>
+              </button>
+            </div>
           </div>
 
           <!-- Row 1: Character Badge + High-Visibility Equipment Locker Arcade Button -->
@@ -459,7 +466,7 @@
         <div class="flex items-center justify-between gap-2">
           <div>
             <h2 class="brawl-title text-xl text-amber-300 leading-none">🏆 스토리 투어</h2>
-            <p class="text-[11px] text-slate-300 mt-1">대표 대회를 클리어하고 포인트(P)를 모아 캐릭터를 꾸며보세요!</p>
+            <p class="text-[11px] text-slate-300 mt-1">세계지도에서 대륙을 선택해 36개 국제 투어 스테이지에 도전하세요!</p>
           </div>
           <button id="btnCloseStory" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200 shrink-0">← 홈</button>
         </div>
@@ -497,16 +504,18 @@
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <span id="shopCoinsBadge" class="brawl-pill px-2.5 py-1 rounded-lg bg-amber-300 text-slate-950 text-xs font-black">🪙 0 P</span>
+              <button id="btnShopBgm" type="button" title="BGM 켜기/끄기" class="bgm-toggle-btn inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 text-[11px] font-black transition"><span class="bgm-ico">🎵</span><span class="bgm-lbl">BGM</span></button>
               <button id="btnCloseShop" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200">← 홈</button>
             </div>
           </div>
           <!-- Perfectly Aligned Single-Row Horizontal Scrollable Gear Tabs -->
           <div class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 pb-0.5 shrink-0">
             <button type="button" data-shop-tab="outfit" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-amber-400 text-slate-950 border-amber-300">🏆 유니폼</button>
-            <button type="button" data-shop-tab="casual" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">👕 캐주얼 의류</button>
             <button type="button" data-shop-tab="fx" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">✨ 이펙트</button>
             <button type="button" data-shop-tab="shoe" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">👟 신발</button>
             <button type="button" data-shop-tab="racket" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🏸 라켓</button>
+            <button type="button" data-shop-tab="stencil" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🎨 스텐실</button>
+            <button type="button" data-shop-tab="grip" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🎗️ 그립</button>
             <button type="button" data-shop-tab="acc" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🎀 헤어밴드</button>
             <button type="button" data-shop-tab="sleeve" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">💪 암 슬리브</button>
             <button type="button" data-shop-tab="legsleeve" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🦵 레그 슬리브</button>
@@ -530,6 +539,7 @@
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <button id="btnEquipFlipView" type="button" class="showroom-flip-btn px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-sky-400/65 text-sky-200 hover:border-amber-300 hover:text-amber-200 text-[11px] font-black transition">🔄 뒤태</button>
+            <button id="btnEquipBgm" type="button" title="BGM 켜기/끄기" class="bgm-toggle-btn inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 text-[11px] font-black transition"><span class="bgm-ico">🎵</span><span class="bgm-lbl">BGM</span></button>
             <button id="btnEquipToShop" type="button" class="arcade-btn px-2.5 py-1.5 rounded-xl bg-amber-300 text-slate-950 text-[11px] font-black">🛍️ 상점</button>
             <button id="btnCloseEquip" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200">← 홈</button>
           </div>
@@ -618,6 +628,11 @@
             </div>
           </div>
 
+          <!-- Racket Custom Quick Switch (Stencil & Overgrip) -->
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="slotBtnStencil" type="button" data-eq-slot="stencil" class="eq-slot-btn flex-1 py-1 px-2 rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 text-[10px] font-black text-rose-200 flex items-center justify-center gap-1 transition">🎨 거트 스텐실 · <span id="slotNameStencil" class="text-white truncate max-w-[74px]">기본</span></button>
+            <button id="slotBtnGrip" type="button" data-eq-slot="grip" class="eq-slot-btn flex-1 py-1 px-2 rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 text-[10px] font-black text-amber-200 flex items-center justify-center gap-1 transition">🎗️ 그립 컬러 · <span id="slotNameGrip" class="text-white truncate max-w-[74px]">기본</span></button>
+          </div>
           <!-- Owned Gear Bag -->
           <div class="flex items-center justify-between shrink-0">
             <span id="equipBagTitle" class="text-[11px] font-black text-sky-300">🎒 보유 중인 라켓 (터치하면 바로 착용)</span>
@@ -1132,6 +1147,6 @@
     </div>
   </main>
 
-  <script type="module" src="./js/main.js?v=20261209j"></script>
+  <script type="module" src="./js/main.js?v=20261209ak"></script>
 </body>
 </html>
