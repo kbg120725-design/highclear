@@ -6,8 +6,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BadmintonAudio } from './audio.js?v=20261209i';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209i';
+import { BadmintonAudio } from './audio.js?v=20261209j';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209j';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -2769,43 +2769,85 @@ function applyTripoDynamicTexture(p, gear) {
       const wx = posXMap[i], wy = posYMap[i], wz = posZMap[i];
 
       if (reg === 1 && outId !== 'default') {
-        // SHIRT / JERSEY: Crisp Yonex/Victor/Rider/Casual graphics multiplied by natural 3D fabric folds!
-        const shade = Math.max(0.36, Math.min(1.14, (0.299 * br + 0.587 * bg + 0.114 * bb) / 210));
-        const ny = normY[i] / 255; // 0=hem, 1=collar
-        const nx = normX[i] / 255; // 0=left, 1=right
-        const isFront = wz >= 0;
-        let r = topC1[0], gg = topC1[1], b = topC1[2];
+        // PRO BADMINTON CUT-AND-SEW JERSEY (Yonex / Victor / Rider inspired tailored panels, V-neck collar, curved flank piping & hem!)
+        const shade = Math.max(0.42, Math.min(1.12, (0.299 * br + 0.587 * bg + 0.114 * bb) / 212));
+        const torsoYMin = isFem ? 0.446 : 0.435;
+        const torsoYMax = isFem ? 0.688 : 0.695;
+        const torsoZMid = isFem ? 0.040 : -0.008;
+        const ny = Math.max(0, Math.min(1, (wy - torsoYMin) / (torsoYMax - torsoYMin))); // 0=hem, 1=collar
+        const ax = Math.min(1, Math.abs(wx) / 0.128); // 0=centerline, 1=side flank/armpit
+        const sx = wx / 0.128; // signed [-1..+1] across torso
+        const isSleeve = Math.abs(wx) > 0.128;
+        const isFront = wz >= torsoZMid;
 
-        if (wear === 'grad_red' || wear === 'grad_pink') {
-          // Smooth vertical-diagonal athletic jersey gradient + sleek shoulder piping (no square bib!)
-          const k = Math.max(0, Math.min(1, ny * 0.92 + (nx - 0.5) * 0.22));
+        let r = topC1[0], gg = topC1[1], b = topC1[2];
+        const blendCol = (c, a) => { r = r * (1 - a) + c[0] * a; gg = gg * (1 - a) + c[1] * a; b = b * (1 - a) + c[2] * a; };
+        const isGameJersey = ['pro_kor', 'grad_red', 'grad_pink', 'sidemesh', 'black_flare', 'game'].includes(wear);
+
+        if (wear === 'pro_kor') {
+          // Signature National Team Pro Cut (Navy body + Burgundy curved ergonomic side-flanks + Razor-sharp White piping, V-neck & hem!)
+          const flankCurve = 0.56 + 0.16 * Math.sin(ny * Math.PI * 0.92);
+          if (!isSleeve && ax > flankCurve && ny > 0.07 && ny < 0.84) {
+            r = topC2[0]; gg = topC2[1]; b = topC2[2];
+          }
+          // Crisp white piped seam curving cleanly along the flank panel!
+          if (!isSleeve && Math.abs(ax - flankCurve) < 0.045 && ny > 0.06 && ny < 0.80) {
+            blendCol(topC3, 0.95);
+          }
+          // Back aerodynamic shoulder-blade Y-seams!
+          if (!isFront && !isSleeve && ny > 0.48 && ny < 0.86) {
+            const bladeSeam = Math.abs((ny - 0.50) - ax * 0.52);
+            if (bladeSeam < 0.028 && ax > 0.14 && ax < 0.62) blendCol(topC2, 0.85);
+          }
+          // Subtle burgundy shoulder cap accent on sleeve
+          if (isSleeve && Math.abs(wx) > 0.175) blendCol(topC2, 0.72);
+        } else if (wear === 'grad_red' || wear === 'grad_pink') {
+          // STRIDER / VECTRA Pro Cut: Sharp diagonal chest color-block + ergonomic curved side panels + crisp white piping!
+          const diagSplit = (ny * 1.05 + sx * 0.24);
+          const k = Math.max(0, Math.min(1, (diagSplit - 0.28) / 0.56));
           r = topC2[0] * (1 - k) + topC1[0] * k;
           gg = topC2[1] * (1 - k) + topC1[1] * k;
           b = topC2[2] * (1 - k) + topC1[2] * k;
-          // Sleek side flank piping
-          if (nx < 0.10 || nx > 0.90) { r = topC3[0] * 0.65 + r * 0.35; gg = topC3[1] * 0.65 + gg * 0.35; b = topC3[2] * 0.65 + b * 0.35; }
+          // Crisp Yonex/Rider diagonal lightning speed-slash across chest
+          if (isFront && !isSleeve && Math.abs((ny - 0.52) - sx * 0.42) < 0.036) blendCol(topC3, 0.92);
+          if (isFront && !isSleeve && Math.abs((ny - 0.44) - sx * 0.42) < 0.018) blendCol(topC3, 0.65);
+          // Ergonomic curved side-flank panel + white seam
+          const flankCurve = 0.64 + 0.14 * Math.sin(ny * Math.PI);
+          if (!isSleeve && ax > flankCurve && ny > 0.07 && ny < 0.84) blendCol(topC2, 0.85);
+          if (!isSleeve && Math.abs(ax - flankCurve) < 0.038 && ny > 0.06 && ny < 0.80) blendCol(topC3, 0.90);
         } else if (wear === 'sidemesh') {
-          // National-team side mesh flank panels + sharp V-chevron chest stripe
-          if (nx < 0.18 || nx > 0.82) { r = topC2[0]; gg = topC2[1]; b = topC2[2]; }
-          else if (isFront && Math.abs((ny - 0.56) + Math.abs(nx - 0.5) * 0.58) < 0.042) { r = topC2[0]; gg = topC2[1]; b = topC2[2]; }
-          else if (isFront && Math.abs((ny - 0.48) + Math.abs(nx - 0.5) * 0.58) < 0.022) { r = topC3[0]; gg = topC3[1]; b = topC3[2]; }
+          // AEROX (Yonex) National Team Pro Cut: Ergonomic side-mesh panels + twin sharp V-chevrons + shoulder polygon!
+          const flankCurve = 0.60 + 0.15 * Math.sin(ny * Math.PI);
+          if (!isSleeve && ax > flankCurve && ny > 0.07 && ny < 0.85) {
+            r = topC2[0]; gg = topC2[1]; b = topC2[2];
+          }
+          if (!isSleeve && Math.abs(ax - flankCurve) < 0.038 && ny > 0.06 && ny < 0.82) blendCol(topC3, 0.92);
+          if (isFront && !isSleeve) {
+            if (Math.abs((ny - 0.58) + ax * 0.42) < 0.038) blendCol(topC2, 0.95);
+            else if (Math.abs((ny - 0.49) + ax * 0.42) < 0.022) blendCol(topC3, 0.90);
+          } else if (!isFront && !isSleeve && ny > 0.52 && ny < 0.84) {
+            if (Math.abs((ny - 0.54) - ax * 0.48) < 0.026 && ax > 0.15) blendCol(topC2, 0.85);
+          }
         } else if (wear === 'black_flare' || wear === 'game') {
-          // Pro tournament dynamic diagonal lightning flare stripes!
-          const diag = Math.abs((ny * 1.15 - nx * 0.92) - 0.12);
-          const diag2 = Math.abs((ny * 1.15 + nx * 0.92) - 1.04);
-          if (diag < 0.058) { r = topC3[0]; gg = topC3[1]; b = topC3[2]; }
-          else if (diag2 < 0.046) { r = topC2[0]; gg = topC2[1]; b = topC2[2]; }
+          // AEROX / VECTRA Pro Tournament Flare: Crisp angled geometric slashes + curved side piping!
+          const flankCurve = 0.62 + 0.14 * Math.sin(ny * Math.PI);
+          if (!isSleeve && ax > flankCurve && ny > 0.07 && ny < 0.84) blendCol(topC2, 0.78);
+          if (!isSleeve && Math.abs(ax - flankCurve) < 0.036 && ny > 0.06 && ny < 0.82) blendCol(topC3, 0.92);
+          const slash1 = Math.abs((ny - 0.56) - sx * 0.55);
+          const slash2 = Math.abs((ny - 0.42) + sx * 0.55);
+          if (!isSleeve && slash1 < 0.048) blendCol(topC3, 0.95);
+          else if (!isSleeve && slash2 < 0.036) blendCol(topC2, 0.92);
         } else if (wear === 'anorak') {
           // Half-zip color-block athletic windbreaker anorak + crisp chest zip & bar
           if (ny > 0.54) { r = topC1[0]; gg = topC1[1]; b = topC1[2]; }
           else if (ny > 0.46) { r = topC3[0]; gg = topC3[1]; b = topC3[2]; }
           else { r = topC2[0]; gg = topC2[1]; b = topC2[2]; }
-          if (isFront && ny > 0.54 && Math.abs(nx - 0.5) < 0.022) { r = topC3[0]; gg = topC3[1]; b = topC3[2]; }
+          if (isFront && !isSleeve && ny > 0.54 && ax < 0.055) blendCol(topC3, 0.95);
         } else if (wear === 'track') {
           // Retro tracksuit top with dual sleeve/shoulder stripes + center zip line
-          if (Math.abs(nx - 0.15) < 0.032 || Math.abs(nx - 0.85) < 0.032 || Math.abs(nx - 0.22) < 0.022 || Math.abs(nx - 0.78) < 0.022) {
+          if ((isSleeve && Math.abs(wz - torsoZMid) < 0.022) || (!isSleeve && (Math.abs(ax - 0.76) < 0.045 || Math.abs(ax - 0.88) < 0.045))) {
             r = topC2[0]; gg = topC2[1]; b = topC2[2];
-          } else if (isFront && Math.abs(nx - 0.5) < 0.018) {
+          } else if (isFront && !isSleeve && ax < 0.045) {
             r = topC3[0]; gg = topC3[1]; b = topC3[2];
           }
         } else if (wear === 'hoodie' || wear === 'sweatshirt') {
@@ -2814,38 +2856,51 @@ function applyTripoDynamicTexture(p, gear) {
           r = Math.max(0, Math.min(255, topC1[0] + grain * 0.6));
           gg = Math.max(0, Math.min(255, topC1[1] + grain * 0.6));
           b = Math.max(0, Math.min(255, topC1[2] + grain * 0.6));
-          if (ny < 0.09) { r *= 0.88; gg *= 0.88; b *= 0.88; } // ribbed hem
-          if (wear === 'hoodie' && isFront && ny > 0.55 && ny < 0.90 && (Math.abs(nx - 0.44) < 0.014 || Math.abs(nx - 0.56) < 0.014)) {
-            r = topC3[0]; gg = topC3[1]; b = topC3[2]; // hood strings
-          } else if (wear === 'hoodie' && isFront && ny > 0.12 && ny < 0.34 && nx > 0.26 && nx < 0.74) {
-            r *= 0.92; gg *= 0.92; b *= 0.92; // kangaroo pocket
+          if (ny < 0.09) { r *= 0.86; gg *= 0.86; b *= 0.86; }
+          if (wear === 'hoodie' && isFront && !isSleeve && ny > 0.54 && ny < 0.90 && Math.abs(ax - 0.14) < 0.035) {
+            blendCol(topC3, 0.95); // hood strings
+          } else if (wear === 'hoodie' && isFront && !isSleeve && ny > 0.12 && ny < 0.36 && ax < 0.52) {
+            r *= 0.90; gg *= 0.90; b *= 0.90; // kangaroo pocket
           }
         } else if (wear === 'cas_court' || wear === 'cas_mascot' || wear === 'casual') {
-          // Crisp graphic badminton court/badge print on front/back
-          if (ny > 0.38 && ny < 0.74 && nx > 0.26 && nx < 0.74) {
-            const border = (ny < 0.42 || ny > 0.70 || nx < 0.30 || nx > 0.70);
-            const midLine = Math.abs(ny - 0.56) < 0.022 || Math.abs(nx - 0.5) < 0.022;
-            if (border || midLine) {
-              const cc = border ? topC2 : topC3;
-              r = cc[0] * 0.85 + topC1[0] * 0.15; gg = cc[1] * 0.85 + topC1[1] * 0.15; b = cc[2] * 0.85 + topC1[2] * 0.15;
-            }
+          // Crisp graphic badminton court/badge print on front & back
+          if (!isSleeve && ny > 0.36 && ny < 0.74 && ax < 0.48) {
+            const border = (ny < 0.40 || ny > 0.70 || ax > 0.42);
+            const midLine = Math.abs(ny - 0.55) < 0.022 || ax < 0.04;
+            if (border || midLine) blendCol(border ? topC2 : topC3, 0.90);
           }
         }
-        // Subtle narrow collar trim only at the very top edge
-        if (ny > 0.945) { r = topC3[0] * 0.55 + r * 0.45; gg = topC3[1] * 0.55 + gg * 0.45; b = topC3[2] * 0.55 + b * 0.45; }
+
+        // Universal Pro Badminton Finishing Details (V-neck collar, crisp hem trim, sleeve cuff piping!)
+        if (isGameJersey) {
+          // Crisp bottom hem band separating jersey from shorts/skort cleanly (like 8420/8418!)
+          if (!isSleeve && ny < 0.072) blendCol(topC3, 0.92);
+          // Crisp V-neck collar on front / curved collar band on back
+          if (!isSleeve) {
+            if (isFront) {
+              const vDepth = (1 - ny) + ax * 0.46;
+              if (vDepth < 0.16 && ax < 0.42) blendCol(topC3, 0.95);
+              else if (vDepth < 0.21 && ax < 0.46) blendCol(topC2, 0.90);
+            } else if (ny > 0.91 && ax < 0.44) {
+              blendCol(topC3, 0.92);
+            }
+          }
+          // Crisp contrast cuff band on ends of short sleeves
+          if (isSleeve && Math.abs(wx) > (isFem ? 0.165 : 0.175)) blendCol(topC3, 0.85);
+        }
 
         dst[p4]     = Math.min(255, Math.round(r * shade));
         dst[p4 + 1] = Math.min(255, Math.round(gg * shade));
         dst[p4 + 2] = Math.min(255, Math.round(b * shade));
         dst[p4 + 3] = 255;
       } else if (reg === 2 && outId !== 'default') {
-        // SHORTS / UPPER PANTS: recolor shorts cleanly while preserving fabric folds!
+        // SHORTS / SKORT: tailored matching color + crisp side piping & hem detail!
         const lumaS = 0.299 * br + 0.587 * bg + 0.114 * bb;
-        const shadeS = Math.max(0.45, Math.min(1.25, (lumaS + 26) / 68));
-        const nx = normX[i] / 255;
+        const shadeS = Math.max(0.50, Math.min(1.22, (lumaS + 28) / 68));
+        const axS = Math.min(1, Math.abs(wx) / 0.112);
         const isSideTrim = (pantsStyle === 'track')
-          ? (nx < 0.11 || nx > 0.89)
-          : (nx < 0.06 || nx > 0.94);
+          ? (axS > 0.82 && Math.abs(wz - (isFem ? 0.040 : -0.008)) < 0.026)
+          : (axS > 0.88 && Math.abs(wz - (isFem ? 0.040 : -0.008)) < 0.018);
         const col = isSideTrim ? topC3 : shCol;
         dst[p4]     = Math.min(255, Math.round(col[0] * shadeS));
         dst[p4 + 1] = Math.min(255, Math.round(col[1] * shadeS));
