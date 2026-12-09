@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BadmintonAudio } from './audio.js?v=20261208h';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261208h';
+import { BadmintonAudio } from './audio.js?v=20261209a';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209a';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -2457,22 +2458,23 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
   });
 
   const cb = {
-    hips:     findHumanoidBone(rawBones, ['hips$', 'j_bip_c_hips', 'pelvis']),
-    spine:    findHumanoidBone(rawBones, ['spine1$', 'j_bip_c_chest', 'spine2$', 'spine$']),
-    head:     findHumanoidBone(rawBones, ['head$', 'j_bip_c_head']),
-    rArm:     findHumanoidBone(rawBones, ['rightarm$', 'j_bip_r_upperarm', 'upperarm[_.]?r', 'arm[_.]?r']),
-    rFore:    findHumanoidBone(rawBones, ['rightforearm$', 'j_bip_r_lowerarm', 'lowerarm[_.]?r', 'forearm[_.]?r']),
-    rHand:    findHumanoidBone(rawBones, ['righthand$', 'j_bip_r_hand', 'hand[_.]?r']),
-    lArm:     findHumanoidBone(rawBones, ['leftarm$', 'j_bip_l_upperarm', 'upperarm[_.]?l', 'arm[_.]?l']),
-    lFore:    findHumanoidBone(rawBones, ['leftforearm$', 'j_bip_l_lowerarm', 'lowerarm[_.]?l', 'forearm[_.]?l']),
-    lHand:    findHumanoidBone(rawBones, ['lefthand$', 'j_bip_l_hand', 'hand[_.]?l']),
-    rUpLeg:   findHumanoidBone(rawBones, ['rightupleg$', 'j_bip_r_upperleg', 'thigh[_.]?r']),
-    rLeg:     findHumanoidBone(rawBones, ['rightleg$', 'j_bip_r_lowerleg', 'shin[_.]?r', 'calf[_.]?r']),
-    rFoot:    findHumanoidBone(rawBones, ['rightfoot$', 'j_bip_r_foot', 'foot[_.]?r']),
-    lUpLeg:   findHumanoidBone(rawBones, ['leftupleg$', 'j_bip_l_upperleg', 'thigh[_.]?l']),
-    lLeg:     findHumanoidBone(rawBones, ['leftleg$', 'j_bip_l_lowerleg', 'shin[_.]?l', 'calf[_.]?l']),
-    lFoot:    findHumanoidBone(rawBones, ['leftfoot$', 'j_bip_l_foot', 'foot[_.]?l']),
+    hips:     findHumanoidBone(rawBones, ['^hip$', 'hips$', 'j_bip_c_hips', '^pelvis$', 'pelvis']),
+    spine:    findHumanoidBone(rawBones, ['^spine01$', '^spine1$', 'spine1$', 'j_bip_c_chest', '^spine02$', 'spine2$', 'spine$']),
+    head:     findHumanoidBone(rawBones, ['^head$', 'head$', 'j_bip_c_head']),
+    rArm:     findHumanoidBone(rawBones, ['^r_upperarm$', 'rightarm$', 'j_bip_r_upperarm', 'upperarm[_.]?r', 'arm[_.]?r']),
+    rFore:    findHumanoidBone(rawBones, ['^r_forearm$', 'rightforearm$', 'j_bip_r_lowerarm', 'lowerarm[_.]?r', 'forearm[_.]?r']),
+    rHand:    findHumanoidBone(rawBones, ['^r_hand$', 'righthand$', 'j_bip_r_hand', 'hand[_.]?r']),
+    lArm:     findHumanoidBone(rawBones, ['^l_upperarm$', 'leftarm$', 'j_bip_l_upperarm', 'upperarm[_.]?l', 'arm[_.]?l']),
+    lFore:    findHumanoidBone(rawBones, ['^l_forearm$', 'leftforearm$', 'j_bip_l_lowerarm', 'lowerarm[_.]?l', 'forearm[_.]?l']),
+    lHand:    findHumanoidBone(rawBones, ['^l_hand$', 'lefthand$', 'j_bip_l_hand', 'hand[_.]?l']),
+    rUpLeg:   findHumanoidBone(rawBones, ['^r_thigh$', 'rightupleg$', 'j_bip_r_upperleg', 'thigh[_.]?r']),
+    rLeg:     findHumanoidBone(rawBones, ['^r_calf$', 'rightleg$', 'j_bip_r_lowerleg', 'shin[_.]?r', 'calf[_.]?r']),
+    rFoot:    findHumanoidBone(rawBones, ['^r_foot$', 'rightfoot$', 'j_bip_r_foot', 'foot[_.]?r']),
+    lUpLeg:   findHumanoidBone(rawBones, ['^l_thigh$', 'leftupleg$', 'j_bip_l_upperleg', 'thigh[_.]?l']),
+    lLeg:     findHumanoidBone(rawBones, ['^l_calf$', 'leftleg$', 'j_bip_l_lowerleg', 'shin[_.]?l', 'calf[_.]?l']),
+    lFoot:    findHumanoidBone(rawBones, ['^l_foot$', 'leftfoot$', 'j_bip_l_foot', 'foot[_.]?l']),
   };
+  const isTripoRig = Boolean(rawBones['BoneRoot'] || rawBones['R_Upperarm'] || rawBones['L_Upperarm']);
 
   // Guaranteed Exact Geometry-Space Box3 Height Normalization (immune to uninitialized SkinnedMesh boneMatrices!)
   m.position.set(0, 0, 0);
@@ -2508,11 +2510,34 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
   p.root.add(m);
   p.customModel = m;
   p.customBones = cb;
+  p.customIsTripo = isTripoRig;
   p.customRest = {};
-  Object.entries(cb).forEach(([k, bone]) => { if (bone) p.customRest[k] = bone.rotation.clone(); });
+  p.customRestQuat = {};
+  p.customParentRestQ = {};
+  p.customParentRestInv = {};
+  // Compute rest-pose parent orientations in model-local space (immune to arbitrary bone axis conventions!)
+  const rootWorldQ = new THREE.Quaternion();
+  p.root.updateMatrixWorld(true);
+  p.root.getWorldQuaternion(rootWorldQ);
+  const rootWorldInv = rootWorldQ.clone().invert();
+  const tmpPQ = new THREE.Quaternion();
+  Object.entries(cb).forEach(([k, bone]) => {
+    if (!bone) return;
+    p.customRest[k] = bone.rotation.clone();
+    p.customRestQuat[k] = bone.quaternion.clone();
+    if (bone.parent) {
+      bone.parent.getWorldQuaternion(tmpPQ);
+      const localParentQ = rootWorldInv.clone().multiply(tmpPQ).normalize();
+      p.customParentRestQ[k] = localParentQ;
+      p.customParentRestInv[k] = localParentQ.clone().invert();
+    } else {
+      p.customParentRestQ[k] = new THREE.Quaternion();
+      p.customParentRestInv[k] = new THREE.Quaternion();
+    }
+  });
   p.customHipsBaseY = cb.hips ? cb.hips.position.y : 0;
 
-  // Mount Pro Racket cleanly into detected hand bone (respecting Left/Right handedness!)
+  // Mount Pro Racket cleanly into detected hand bone (respecting Left/Right handedness & Tripo hand axes!)
   const mountHand = p.handedness === 'left' ? (cb.lHand || cb.rHand) : (cb.rHand || cb.lHand);
   if (mountHand && p.activeRacket) {
     m.updateMatrixWorld(true);
@@ -2522,8 +2547,14 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
     const invS = Math.max(0.1, Math.min(200, 1 / Math.max(0.005, safeWs)));
     const isLeftMount = (mountHand === cb.lHand);
     p.activeRacket.scale.setScalar(invS);
-    p.activeRacket.position.set((isLeftMount ? -0.01 : 0.01) * invS, 0.065 * invS, 0.025 * invS);
-    p.activeRacket.rotation.set(0.18, 0, isLeftMount ? Math.PI * 0.42 : -Math.PI * 0.42);
+    if (isTripoRig) {
+      // Tripo R_Hand/L_Hand: local +X points forward (+Z), local +Y points along fingers!
+      p.activeRacket.position.set(0.015 * invS, 0.055 * invS, (isLeftMount ? -0.01 : 0.01) * invS);
+      p.activeRacket.rotation.set(0, Math.PI * 0.5, -Math.PI * 0.44);
+    } else {
+      p.activeRacket.position.set((isLeftMount ? -0.01 : 0.01) * invS, 0.065 * invS, 0.025 * invS);
+      p.activeRacket.rotation.set(0.18, 0, isLeftMount ? Math.PI * 0.42 : -Math.PI * 0.42);
+    }
     mountHand.add(p.activeRacket);
   }
 
@@ -2534,9 +2565,10 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
 // Production .GLB 3D Humanoid Avatar Loader:
 // Priority 1: Local GitHub Pages files (./player_male.glb, ./player_female.glb)
 // Priority 2: Official Three.js CDN rigged 3D humanoid models (Xbot.glb / Michelle.glb)
-const GLB_AVATAR_SOURCES = { male: [], female: [] };
+const GLB_AVATAR_SOURCES = { male: [], female: ['./player_female.glb?v=20261209a'] };
 const _glbTemplateCache = { male: null, female: null };
 const _glbLoadingState = { male: false, female: false };
+const _glbPendingPlayers = { male: new Set(), female: new Set() };
 
 function detachCustomGlbFromPlayer(p) {
   if (!p) return;
@@ -2563,8 +2595,48 @@ function detachCustomGlbFromPlayer(p) {
   }
 }
 
-function loadGlbAvatarForPlayer() {}
-function loadDefaultHumanAvatars() {}
+function loadGlbAvatarForPlayer(p) {
+  if (!p || p._isUserLocalFileGlb) return;
+  const gKey = p.isFemale ? 'female' : 'male';
+  const urls = GLB_AVATAR_SOURCES[gKey];
+  if (!urls || !urls.length) return;
+  if (_glbTemplateCache[gKey]) {
+    if (p._glbGenderKey === gKey && p.customModel) return;
+    const cloned = SkeletonUtils.clone(_glbTemplateCache[gKey]);
+    bindHumanGltfScene(p, cloned, `✨ ${p.id}P 3D 여자 캐릭터 적용 완료!`, null);
+    p._glbGenderKey = gKey;
+    return;
+  }
+  _glbPendingPlayers[gKey].add(p);
+  if (_glbLoadingState[gKey]) return;
+  _glbLoadingState[gKey] = true;
+  gltfLoader.load(
+    urls[0],
+    (gltf) => {
+      _glbLoadingState[gKey] = false;
+      if (!gltf || !gltf.scene) return;
+      _glbTemplateCache[gKey] = gltf.scene;
+      _glbPendingPlayers[gKey].forEach((pl) => {
+        if (!pl || pl._isUserLocalFileGlb) return;
+        const wantKey = pl.isFemale ? 'female' : 'male';
+        if (wantKey !== gKey) return;
+        const cloned = SkeletonUtils.clone(_glbTemplateCache[gKey]);
+        bindHumanGltfScene(pl, cloned, `✨ ${pl.id}P 3D 여자 캐릭터 적용 완료!`, null);
+        pl._glbGenderKey = gKey;
+      });
+      _glbPendingPlayers[gKey].clear();
+    },
+    undefined,
+    () => {
+      _glbLoadingState[gKey] = false;
+      _glbPendingPlayers[gKey].clear();
+    }
+  );
+}
+function loadDefaultHumanAvatars() {
+  if (p1 && p1.isFemale) loadGlbAvatarForPlayer(p1);
+  if (p2 && p2.isFemale) loadGlbAvatarForPlayer(p2);
+}
 
 document.getElementById('glbFileInput1')?.addEventListener('change', (e) => {
   if (e.target.files?.[0]) attachCustomGlbToPlayer(p1, e.target.files[0]);
@@ -2946,6 +3018,52 @@ function updatePlayerRigAnimation(p, dt) {
 
       const spnSpd = p.swingTimer > 0 ? 18 : 11;
       const armSpd = p.swingTimer > 0 ? 28 : 14;
+      if (p.customIsTripo && p.customRestQuat && p.customParentRestQ && p.customParentRestInv) {
+        // Exact Character-Space Quaternion Delta Engine for Tripo 78-bone A-Pose Skeleton!
+        // Character space: +X = left, +Y = up, +Z = forward (immune to twisted local bone axes!)
+        const _eT = p._tripoTmpEuler || (p._tripoTmpEuler = new THREE.Euler(0, 0, 0, 'YXZ'));
+        const _qD = p._tripoTmpQD || (p._tripoTmpQD = new THREE.Quaternion());
+        const _qT = p._tripoTmpQT || (p._tripoTmpQT = new THREE.Quaternion());
+        const applyTripo = (key, rx, ry, rz, spd) => {
+          const bone = cb[key], rq = p.customRestQuat[key], pq = p.customParentRestQ[key], pinv = p.customParentRestInv[key];
+          if (!bone || !rq || !pq || !pinv) return;
+          _eT.set(rx, ry, rz, 'YXZ');
+          _qD.setFromEuler(_eT);
+          _qT.copy(pinv).multiply(_qD).multiply(pq).multiply(rq).normalize();
+          bone.quaternion.slerp(_qT, 1 - Math.exp(-spd * dt));
+        };
+        const rkArmK = h === 1 ? 'rArm' : 'lArm', rkForeK = h === 1 ? 'rFore' : 'lFore', rkHandK = h === 1 ? 'rHand' : 'lHand';
+        const frArmK = h === 1 ? 'lArm' : 'rArm', frForeK = h === 1 ? 'lFore' : 'rFore';
+        const rkUpK  = h === 1 ? 'rUpLeg' : 'lUpLeg', rkKnK = h === 1 ? 'rLeg' : 'lLeg';
+        const frUpK  = h === 1 ? 'lUpLeg' : 'rUpLeg', frKnK = h === 1 ? 'lLeg' : 'rLeg';
+
+        // Torso & Head
+        applyTripo('spine', spX * 0.78, spY * 0.85, spZ * 0.65, spnSpd);
+        applyTripo('head', hdX * 0.75, hdY * 0.85, 0, 10);
+
+        // Arms (convert Mixamo T-pose swX/swZ/elZ into Tripo A-pose character-space angles!)
+        // A-pose already hangs ~0.68 rad down; raising overhead = negative rz (right) / positive rz (left)
+        const rkRaise = Math.max(-1.45, Math.min(0.65, (swX - 0.68) * 0.85));
+        const rkSwingFwd = Math.max(-1.35, Math.min(1.45, (swZ * rkFwd) * 0.85));
+        const rkElbowBend = Math.max(-0.15, Math.min(1.55, (elZ * rkFwd) * 0.72));
+        applyTripo(rkArmK, -rkSwingFwd * 0.72, h * rkSwingFwd * 0.42, h * rkRaise, armSpd);
+        applyTripo(rkForeK, -rkElbowBend * 0.82, h * rkElbowBend * 0.35, 0, armSpd + 4);
+        applyTripo(rkHandK, -(wrZ * rkFwd) * 0.65, 0, 0, armSpd + 6);
+
+        const frRaise = Math.max(-1.25, Math.min(0.60, (frX - 0.72) * 0.75));
+        const frSwingFwd = Math.max(-1.0, Math.min(1.25, (frZ * frFwd) * 0.75));
+        const frElbowBend = Math.max(-0.1, Math.min(1.35, (frElZ * frFwd) * 0.65));
+        applyTripo(frArmK, -frSwingFwd * 0.65, -h * frSwingFwd * 0.35, -h * frRaise, spnSpd + 2);
+        applyTripo(frForeK, -frElbowBend * 0.75, -h * frElbowBend * 0.30, 0, spnSpd + 4);
+
+        // Legs: negative rx swings thigh forward (+Z), positive rx bends knee backward (-Z)
+        applyTripo(rkUpK, -rUX * 0.88, 0, rUZ * 0.75, 16);
+        applyTripo(rkKnK, -rKX * 0.90, 0, 0, 18);
+        applyTripo(frUpK, -lUX * 0.88, 0, lUZ * 0.75, 16);
+        applyTripo(frKnK, -lKX * 0.90, 0, 0, 18);
+        return;
+      }
+
       if (cb.hips && typeof p.customHipsBaseY === 'number') {
         const hipScale = p.customHipsBaseY > 10 ? 100 : 1; // cm-space vs m-space Mixamo hips
         cb.hips.position.y = damp(cb.hips.position.y, p.customHipsBaseY - hipDrop * hipScale, 14, dt);
@@ -4091,6 +4209,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
     shuttle.vx = velDef.vx; shuttle.vz = velDef.vz;
     shuttle.vy = defExactNetY !== null ? solveVyForNetHeight(shuttle.y, shuttle.z, velDef.vz, defExactNetY, isCounterDrive) : (vy * 0.86);
     shuttle.lastHitter = p.id; shuttle.hitLockTimer = 0.06; shuttle.isChanceBall = false; shuttle.chanceNotified = false;
+  state._p2pFloorGrace = 0; state._p2pFloorGraceDone = false;
     shuttle.shotStyle = shotType; shuttle.hitGrade = grade;
   if (p.id === 1) {
     state.lastP1ShotType = shotType; state.lastP1WasJump = !p.onGround; state.lastP1WasDrivenClear = Boolean(shuttle.isDrivenClear);
@@ -4372,6 +4491,41 @@ function attemptHit(p, buttonType, aiAimX = null) {
   } else {
     shuttle.vy = vy > 0 ? vy * 0.86 : vy * 0.72;
   }
+  // Exact Net-Clearance Simulation Guard: guarantee well-timed Hairpin / Drop / Feint shots
+  // clear the 1.55m net tape cleanly under true quadratic drag (eliminates phantom Hairpin net faults!).
+  if (!isBad && (shotType === 'hairpin' || shotType === 'drop' || shotType === 'feint')) {
+    const minNetClearY = NET_H + (shotType === 'hairpin' ? 0.14 : 0.16);
+    for (let npass = 0; npass < 4; npass++) {
+      let sx = shuttle.x, sy = shuttle.y, sz = shuttle.z;
+      let svx = shuttle.vx, svy = shuttle.vy, svz = shuttle.vz;
+      const simDt = 1 / 120;
+      let crossed = false, yAtNet = -1;
+      for (let k = 0; k < 240 && sy > 0.05; k++) {
+        const pZ = sz, pY = sy;
+        const sp = Math.hypot(svx, svy, svz);
+        const qd = 0.18 + Math.min(0.72, sp * 0.036);
+        const dh = Math.exp(-qd * simDt), dv = Math.exp(-qd * 0.42 * simDt);
+        svx *= dh; svz *= dh; svy = Math.max(-7.6, (svy - GRAVITY * simDt) * dv);
+        sx += svx * simDt; sy += svy * simDt; sz += svz * simDt;
+        if ((pZ > 0 && sz <= 0) || (pZ < 0 && sz >= 0)) {
+          const frac = Math.abs(pZ) / Math.max(1e-4, Math.abs(pZ - sz));
+          yAtNet = pY + (sy - pY) * frac;
+          crossed = true;
+          break;
+        }
+      }
+      if (crossed && yAtNet >= minNetClearY) break;
+      if (!crossed) {
+        // Shot fell short before reaching net: gently boost horizontal Z speed toward opponent side + lift
+        shuttle.vz = Math.sign(p.attackDir) * Math.max(Math.abs(shuttle.vz) * 1.16, 2.85);
+        shuttle.vy += 0.65;
+      } else {
+        const deficit = minNetClearY - yAtNet;
+        shuttle.vy += Math.max(0.32, deficit * 2.4);
+      }
+    }
+  }
+
   // Exact Landing Verification Guard: when minNetVy lifts a well-timed smash/drive/push upward,
   // gently pull horizontal velocity inward so GOOD/GREAT/PERFECT hits NEVER sail long-out or side-out!
   if (!isBad && (shuttle.isSmash || shotType === 'drive' || shotType === 'under' || shotType === 'clear')) {
@@ -5016,7 +5170,13 @@ function updateShuttlePhysics(dt) {
     }
     return;
   }
-  if (state.phase !== 'rally') { landingRing.visible = false; shuttleFloorShadow.visible = false; serveBoxMesh.visible = false; serveTargetDot.visible = false; return; }
+  if (state.phase !== 'rally') { state._p2pFloorGrace = 0; state._p2pFloorGraceDone = false; landingRing.visible = false; shuttleFloorShadow.visible = false; serveBoxMesh.visible = false; serveTargetDot.visible = false; return; }
+  if ((state._p2pFloorGrace || 0) > 0) {
+    state._p2pFloorGrace -= dt;
+    if (state._p2pFloorGrace > 0) return;
+    state._p2pFloorGrace = 0;
+    state._p2pFloorGraceDone = true;
+  }
   serveBoxMesh.visible = (state.rallyCount === 1); serveTargetDot.visible = false;
 
   const prevZ = shuttle.z;
@@ -5077,9 +5237,10 @@ function updateShuttlePhysics(dt) {
   }
 
   if ((prevZ > 0 && shuttle.z <= 0) || (prevZ < 0 && shuttle.z >= 0)) {
-    if (shuttle.y < NET_H + 0.06) {
+    const _isSoftNetShot = shuttle.shotStyle === 'hairpin' || shuttle.shotStyle === 'drop' || shuttle.shotStyle === 'feint';
+    if (shuttle.y < NET_H + 0.02) {
       state.netRipple = 1.0; state.netFlashTimer = 0.35; state.netFlashColor = 0xf43f5e; audio.playNet();
-      if (shuttle.y > NET_H - 0.16 && Math.abs(shuttle.vz) > 3.2) {
+      if (shuttle.y > NET_H - 0.18 && Math.abs(shuttle.vz) > (_isSoftNetShot ? 1.45 : 2.8)) {
         shuttle.vz *= 0.34; shuttle.vx *= 0.48; shuttle.vy = Math.max(1.75, shuttle.vy * 0.38 + 2.1);
         shuttle.z = prevZ > 0 ? -0.14 : 0.14;
         state.netFlashColor = 0xfacc15; state.netFlashTimer = 0.55;
@@ -5096,6 +5257,16 @@ function updateShuttlePhysics(dt) {
   }
   if (shuttle.y > 8.2) { shuttle.y = 8.2; shuttle.vy = -Math.abs(shuttle.vy) * 0.3; }
   if (shuttle.y <= 0.06) {
+    const _remoteDefending = state.mode === 'p2p' && (
+      (state.p2pRole === 'host' && shuttle.z < 0 && shuttle.lastHitter === 1)
+      || (state.p2pRole === 'spec_host' && ((shuttle.z < 0 && shuttle.lastHitter === 1) || (shuttle.z > 0 && shuttle.lastHitter === 2)))
+    );
+    if (_remoteDefending && !state._p2pFloorGraceDone) {
+      shuttle.y = 0.06; shuttle.vx *= 0.25; shuttle.vz *= 0.25; shuttle.vy = 0;
+      state._p2pFloorGrace = Math.min(0.11, Math.max(0.065, (state.p2pPingMs || 30) * 0.0014));
+      return;
+    }
+    state._p2pFloorGrace = 0; state._p2pFloorGraceDone = false;
     shuttle.y = 0.06; shuttle.vx *= 0.08; shuttle.vz *= 0.08; shuttle.vy = 0; audio.playShuttleFloorBounce();
     let trueIn, edgeDist = 9.9, isCloseCall = false, outLabel = 'OUT! 아웃';
     const maxX = COURT_HALF_X + LINE_TOL;
@@ -6805,12 +6976,25 @@ function setupConn(conn) {
         hPl.swingArc = []; hPl.swingArcColor = msg.gr === 'perfect' ? '#facc15' : (msg.col || '#38bdf8');
         hPl.hitTargetPos = { x: shuttle.x, y: shuttle.y, z: shuttle.z };
         oPl.splitStepTimer = 0.22;
-        // Advance shuttle slightly by half-RTT so Host sees Guest's return smoothly on time!
-        const halfRttH = Math.min(0.04, (state.p2pPingMs || 26) * 0.0005);
-        if (halfRttH > 0.004) {
-          shuttle.x += shuttle.vx * halfRttH;
-          shuttle.y = Math.max(0.12, shuttle.y + shuttle.vy * halfRttH - 0.5 * GRAVITY * halfRttH * halfRttH);
-          shuttle.z += shuttle.vz * halfRttH;
+        state._p2pFloorGrace = 0; state._p2pFloorGraceDone = false;
+        // Advance shuttle by half-RTT using exact aerodynamic micro-steps (updating velocity + drag identically
+        // to updateShuttlePhysics, and stopping before z=0 so net clearance is never distorted or skipped!).
+        let remRtt = Math.min(0.025, (state.p2pPingMs || 26) * 0.00045);
+        const startSignZ = Math.sign(shuttle.z);
+        while (remRtt > 0.001) {
+          const sDt = Math.min(1 / 120, remRtt);
+          const spH = Math.hypot(shuttle.vx, shuttle.vy, shuttle.vz);
+          const qdH = 0.18 + Math.min(0.72, spH * 0.036);
+          const hdH = shuttle.isSmash ? qdH * 0.36 : (shuttle.shotStyle === 'drive' ? qdH * 0.56 : qdH);
+          const dhH = Math.exp(-hdH * sDt), dvH = Math.exp(-qdH * 0.42 * sDt);
+          const nextZ = shuttle.z + (shuttle.vz * dhH) * sDt;
+          if (startSignZ !== 0 && Math.sign(nextZ) !== startSignZ) break;
+          shuttle.vx *= dhH; shuttle.vz *= dhH;
+          shuttle.vy = Math.max(shuttle.isSmash ? -12.5 : -7.6, (shuttle.vy - GRAVITY * sDt) * dvH);
+          shuttle.x += shuttle.vx * sDt;
+          shuttle.y = Math.max(0.12, shuttle.y + shuttle.vy * sDt);
+          shuttle.z += shuttle.vz * sDt;
+          remRtt -= sDt;
         }
         audio.playShuttleHit(validSrv ? 'serve' : shuttle.shotStyle, shuttle.hitGrade);
         spawnHitFX(shuttle.x, shuttle.y, shuttle.z, msg.col || '#facc15', shuttle.hitGrade, Boolean(msg.pw));
@@ -10784,7 +10968,11 @@ document.getElementById('btnSpecLeave')?.addEventListener('click', () => {
     const mountHand = isLeft ? (p.customBones.lHand || p.customBones.rHand) : (p.customBones.rHand || p.customBones.lHand);
     if (mountHand) {
       const isLeftMount = (mountHand === p.customBones.lHand);
-      p.activeRacket.rotation.set(0.18, 0, isLeftMount ? Math.PI * 0.42 : -Math.PI * 0.42);
+      if (p.customIsTripo) {
+        p.activeRacket.rotation.set(0, Math.PI * 0.5, -Math.PI * 0.44);
+      } else {
+        p.activeRacket.rotation.set(0.18, 0, isLeftMount ? Math.PI * 0.42 : -Math.PI * 0.42);
+      }
       mountHand.add(p.activeRacket);
     }
   } else if (p.rig && p.activeRacket) {
@@ -10894,7 +11082,7 @@ function swapPlayerCharacter(p, isFemale) {
   applyRacketToPlayer(p, p.id === 1 ? selectedRacketId : (p.isFemale ? 'arc11pro' : 'bs12'));
   if (p.groundRing) p.groundRing.material.color.setHex(p.isFemale ? 0xf43f5e : 0x38bdf8);
   if (p.id === 1 && typeof applyCosmeticsToPlayer === 'function') applyCosmeticsToPlayer(p);
-
+  if (p.isFemale) loadGlbAvatarForPlayer(p);
 }
 function updateLockedCharBadge() {
   const el = document.getElementById('homeLockedCharBadge');
@@ -11327,9 +11515,23 @@ function animate(now) {
         shuttle.vy = (shuttle.vy - GRAVITY * dt) * gDampV;
         const gMinVy = shuttle.isSmash ? -12.5 : -7.6;
         if (shuttle.vy < gMinVy) shuttle.vy = gMinVy;
+        const prevZG = shuttle.z;
         shuttle.x += shuttle.vx * dt;
         shuttle.y = Math.max(0.04, shuttle.y + shuttle.vy * dt);
         shuttle.z += shuttle.vz * dt;
+        if ((prevZG > 0 && shuttle.z <= 0) || (prevZG < 0 && shuttle.z >= 0)) {
+          const _gSoftShot = shuttle.shotStyle === 'hairpin' || shuttle.shotStyle === 'drop' || shuttle.shotStyle === 'feint';
+          if (shuttle.y < NET_H + 0.02) {
+            state.netRipple = 1.0; state.netFlashTimer = 0.35; state.netFlashColor = 0xf43f5e; audio.playNet();
+            if (shuttle.y > NET_H - 0.18 && Math.abs(shuttle.vz) > (_gSoftShot ? 1.45 : 2.8)) {
+              shuttle.vz *= 0.34; shuttle.vx *= 0.48; shuttle.vy = Math.max(1.75, shuttle.vy * 0.38 + 2.1);
+              shuttle.z = prevZG > 0 ? -0.14 : 0.14;
+              state.netFlashColor = 0xfacc15; state.netFlashTimer = 0.55;
+            } else {
+              shuttle.z = prevZG > 0 ? 0.10 : -0.10; shuttle.vz = -shuttle.vz * 0.25; shuttle.vy = -1.2;
+            }
+          }
+        }
         // Local 0ms swingBufferTimer auto-fire (same 0.24s pre-net & early-press feel as solo!)
         if (p2.swingBufferTimer > 0) {
           p2.swingBufferTimer = Math.max(0, p2.swingBufferTimer - dt);
