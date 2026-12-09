@@ -6,8 +6,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BadmintonAudio } from './audio.js?v=20261209b';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209b';
+import { BadmintonAudio } from './audio.js?v=20261209c';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209c';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -2571,7 +2571,7 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
 // Production .GLB 3D Humanoid Avatar Loader:
 // Priority 1: Local GitHub Pages files (./player_male.glb, ./player_female.glb)
 // Priority 2: Official Three.js CDN rigged 3D humanoid models (Xbot.glb / Michelle.glb)
-const GLB_AVATAR_SOURCES = { male: [], female: ['./player_female.glb?v=20261209b'] };
+const GLB_AVATAR_SOURCES = { male: ['./player_male.glb?v=20261209c'], female: ['./player_female.glb?v=20261209c'] };
 const _glbTemplateCache = { male: null, female: null };
 const _glbLoadingState = { male: false, female: false };
 const _glbPendingPlayers = { male: new Set(), female: new Set() };
@@ -2601,20 +2601,9 @@ function detachCustomGlbFromPlayer(p) {
   }
 }
 
-function loadGlbAvatarForPlayer(p) {
-  if (!p || p._isUserLocalFileGlb) return;
-  const gKey = p.isFemale ? 'female' : 'male';
+function preloadGlbTemplate(gKey) {
   const urls = GLB_AVATAR_SOURCES[gKey];
-  if (!urls || !urls.length) return;
-  if (_glbTemplateCache[gKey]) {
-    if (p._glbGenderKey === gKey && p.customModel) return;
-    const cloned = SkeletonUtils.clone(_glbTemplateCache[gKey]);
-    bindHumanGltfScene(p, cloned, `✨ ${p.id}P 3D 여자 캐릭터 적용 완료!`, null);
-    p._glbGenderKey = gKey;
-    return;
-  }
-  _glbPendingPlayers[gKey].add(p);
-  if (_glbLoadingState[gKey]) return;
+  if (!urls || !urls.length || _glbTemplateCache[gKey] || _glbLoadingState[gKey]) return;
   _glbLoadingState[gKey] = true;
   gltfLoader.load(
     urls[0],
@@ -2627,7 +2616,7 @@ function loadGlbAvatarForPlayer(p) {
         const wantKey = pl.isFemale ? 'female' : 'male';
         if (wantKey !== gKey) return;
         const cloned = SkeletonUtils.clone(_glbTemplateCache[gKey]);
-        bindHumanGltfScene(pl, cloned, `✨ ${pl.id}P 3D 여자 캐릭터 적용 완료!`, null);
+        bindHumanGltfScene(pl, cloned, `✨ ${pl.id}P 3D ${pl.isFemale ? '여자' : '남자'} 캐릭터 적용 완료!`, null);
         pl._glbGenderKey = gKey;
       });
       _glbPendingPlayers[gKey].clear();
@@ -2635,14 +2624,40 @@ function loadGlbAvatarForPlayer(p) {
     undefined,
     () => {
       _glbLoadingState[gKey] = false;
+      // Fallback to procedural rig ONLY if GLB download actually fails
+      _glbPendingPlayers[gKey].forEach((pl) => {
+        if (pl && !pl.customModel && pl.rig && pl.rig.group) pl.rig.group.visible = true;
+      });
       _glbPendingPlayers[gKey].clear();
     }
   );
 }
-function loadDefaultHumanAvatars() {
-  if (p1 && p1.isFemale) loadGlbAvatarForPlayer(p1);
-  if (p2 && p2.isFemale) loadGlbAvatarForPlayer(p2);
+function loadGlbAvatarForPlayer(p) {
+  if (!p || p._isUserLocalFileGlb) return;
+  const gKey = p.isFemale ? 'female' : 'male';
+  const urls = GLB_AVATAR_SOURCES[gKey];
+  if (!urls || !urls.length) return;
+  if (_glbTemplateCache[gKey]) {
+    if (p._glbGenderKey === gKey && p.customModel) return;
+    const cloned = SkeletonUtils.clone(_glbTemplateCache[gKey]);
+    bindHumanGltfScene(p, cloned, `✨ ${p.id}P 3D ${p.isFemale ? '여자' : '남자'} 캐릭터 적용 완료!`, null);
+    p._glbGenderKey = gKey;
+    return;
+  }
+  // Hide old procedural rig immediately while GLB loads so old character NEVER flashes!
+  if (p.rig && p.rig.group) p.rig.group.visible = false;
+  _glbPendingPlayers[gKey].add(p);
+  preloadGlbTemplate(gKey);
 }
+function loadDefaultHumanAvatars() {
+  preloadGlbTemplate('male');
+  preloadGlbTemplate('female');
+  if (p1) loadGlbAvatarForPlayer(p1);
+  if (p2) loadGlbAvatarForPlayer(p2);
+}
+// Kick off parallel preload of both 3D avatars immediately on module boot!
+preloadGlbTemplate('male');
+preloadGlbTemplate('female');
 
 document.getElementById('glbFileInput1')?.addEventListener('change', (e) => {
   if (e.target.files?.[0]) attachCustomGlbToPlayer(p1, e.target.files[0]);
@@ -11395,7 +11410,7 @@ function swapPlayerCharacter(p, isFemale) {
   applyRacketToPlayer(p, p.id === 1 ? selectedRacketId : (p.isFemale ? 'arc11pro' : 'bs12'));
   if (p.groundRing) p.groundRing.material.color.setHex(p.isFemale ? 0xf43f5e : 0x38bdf8);
   if (p.id === 1 && typeof applyCosmeticsToPlayer === 'function') applyCosmeticsToPlayer(p);
-  if (p.isFemale) loadGlbAvatarForPlayer(p);
+  loadGlbAvatarForPlayer(p);
 }
 function updateLockedCharBadge() {
   const el = document.getElementById('homeLockedCharBadge');
