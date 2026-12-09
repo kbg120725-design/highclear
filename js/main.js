@@ -6,8 +6,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BadmintonAudio } from './audio.js?v=20261209a';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209a';
+import { BadmintonAudio } from './audio.js?v=20261209b';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209b';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -2459,8 +2459,13 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
 
   const cb = {
     hips:     findHumanoidBone(rawBones, ['^hip$', 'hips$', 'j_bip_c_hips', '^pelvis$', 'pelvis']),
-    spine:    findHumanoidBone(rawBones, ['^spine01$', '^spine1$', 'spine1$', 'j_bip_c_chest', '^spine02$', 'spine2$', 'spine$']),
+    waist:    findHumanoidBone(rawBones, ['^waist$', 'waist$']),
+    spine:    findHumanoidBone(rawBones, ['^spine01$', '^spine1$', 'spine1$', 'j_bip_c_chest', 'spine$']),
+    spine2:   findHumanoidBone(rawBones, ['^spine02$', 'spine2$', 'chest$']),
+    neck:     findHumanoidBone(rawBones, ['^necktwist01$', '^neck$', 'neck$']),
     head:     findHumanoidBone(rawBones, ['^head$', 'head$', 'j_bip_c_head']),
+    rClav:    findHumanoidBone(rawBones, ['^r_clavicle$', 'rightshoulder$', 'clavicle[_.]?r']),
+    lClav:    findHumanoidBone(rawBones, ['^l_clavicle$', 'leftshoulder$', 'clavicle[_.]?l']),
     rArm:     findHumanoidBone(rawBones, ['^r_upperarm$', 'rightarm$', 'j_bip_r_upperarm', 'upperarm[_.]?r', 'arm[_.]?r']),
     rFore:    findHumanoidBone(rawBones, ['^r_forearm$', 'rightforearm$', 'j_bip_r_lowerarm', 'lowerarm[_.]?r', 'forearm[_.]?r']),
     rHand:    findHumanoidBone(rawBones, ['^r_hand$', 'righthand$', 'j_bip_r_hand', 'hand[_.]?r']),
@@ -2536,6 +2541,7 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
     }
   });
   p.customHipsBaseY = cb.hips ? cb.hips.position.y : 0;
+  p.customBaseModelY = m.position.y;
 
   // Mount Pro Racket cleanly into detected hand bone (respecting Left/Right handedness & Tripo hand axes!)
   const mountHand = p.handedness === 'left' ? (cb.lHand || cb.rHand) : (cb.rHand || cb.lHand);
@@ -2565,7 +2571,7 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
 // Production .GLB 3D Humanoid Avatar Loader:
 // Priority 1: Local GitHub Pages files (./player_male.glb, ./player_female.glb)
 // Priority 2: Official Three.js CDN rigged 3D humanoid models (Xbot.glb / Michelle.glb)
-const GLB_AVATAR_SOURCES = { male: [], female: ['./player_female.glb?v=20261209a'] };
+const GLB_AVATAR_SOURCES = { male: [], female: ['./player_female.glb?v=20261209b'] };
 const _glbTemplateCache = { male: null, female: null };
 const _glbLoadingState = { male: false, female: false };
 const _glbPendingPlayers = { male: new Set(), female: new Set() };
@@ -3019,8 +3025,11 @@ function updatePlayerRigAnimation(p, dt) {
       const spnSpd = p.swingTimer > 0 ? 18 : 11;
       const armSpd = p.swingTimer > 0 ? 28 : 14;
       if (p.customIsTripo && p.customRestQuat && p.customParentRestQ && p.customParentRestInv) {
-        // Exact Character-Space Quaternion Delta Engine for Tripo 78-bone A-Pose Skeleton!
-        // Character space: +X = left, +Y = up, +Z = forward (immune to twisted local bone axes!)
+        // ============================================================
+        // BWF PRO BADMINTON BIOMECHANICS ENGINE (Tripo 78-Bone A-Pose)
+        // Character space: +X = left, +Y = up, +Z = forward
+        // Verified FK joint trajectories + dynamic hip-drop ground planting
+        // ============================================================
         const _eT = p._tripoTmpEuler || (p._tripoTmpEuler = new THREE.Euler(0, 0, 0, 'YXZ'));
         const _qD = p._tripoTmpQD || (p._tripoTmpQD = new THREE.Quaternion());
         const _qT = p._tripoTmpQT || (p._tripoTmpQT = new THREE.Quaternion());
@@ -3032,35 +3041,339 @@ function updatePlayerRigAnimation(p, dt) {
           _qT.copy(pinv).multiply(_qD).multiply(pq).multiply(rq).normalize();
           bone.quaternion.slerp(_qT, 1 - Math.exp(-spd * dt));
         };
-        const rkArmK = h === 1 ? 'rArm' : 'lArm', rkForeK = h === 1 ? 'rFore' : 'lFore', rkHandK = h === 1 ? 'rHand' : 'lHand';
-        const frArmK = h === 1 ? 'lArm' : 'rArm', frForeK = h === 1 ? 'lFore' : 'rFore';
-        const rkUpK  = h === 1 ? 'rUpLeg' : 'lUpLeg', rkKnK = h === 1 ? 'rLeg' : 'lLeg';
-        const frUpK  = h === 1 ? 'lUpLeg' : 'rUpLeg', frKnK = h === 1 ? 'lLeg' : 'rLeg';
+        const rkClavK = h === 1 ? 'rClav' : 'lClav', frClavK = h === 1 ? 'lClav' : 'rClav';
+        const rkArmK  = h === 1 ? 'rArm'  : 'lArm',  rkForeK = h === 1 ? 'rFore' : 'lFore', rkHandK = h === 1 ? 'rHand' : 'lHand';
+        const frArmK  = h === 1 ? 'lArm'  : 'rArm',  frForeK = h === 1 ? 'lFore' : 'rFore';
+        const rkUpK   = h === 1 ? 'rUpLeg' : 'lUpLeg', rkKnK = h === 1 ? 'rLeg' : 'lLeg', rkFtK = h === 1 ? 'rFoot' : 'lFoot';
+        const frUpK   = h === 1 ? 'lUpLeg' : 'rUpLeg', frKnK = h === 1 ? 'lLeg' : 'rLeg', frFtK = h === 1 ? 'lFoot' : 'rFoot';
 
-        // Torso & Head
-        applyTripo('spine', spX * 0.78, spY * 0.85, spZ * 0.65, spnSpd);
-        applyTripo('head', hdX * 0.75, hdY * 0.85, 0, 10);
+        // Helper: mirror canonical right-handed (h=+1) angles cleanly for left-handed (h=-1) players!
+        const M = h;
+        const tNow = performance.now() * 0.001;
+        const idlePulse = Math.sin(tNow * 3.1 + p.id * 1.7);
+        const readyBounce = Math.abs(Math.sin(tNow * 4.4 + p.id * 1.1)) * 0.025;
 
-        // Arms (convert Mixamo T-pose swX/swZ/elZ into Tripo A-pose character-space angles!)
-        // A-pose already hangs ~0.68 rad down; raising overhead = negative rz (right) / positive rz (left)
-        const rkRaise = Math.max(-1.45, Math.min(0.65, (swX - 0.68) * 0.85));
-        const rkSwingFwd = Math.max(-1.35, Math.min(1.45, (swZ * rkFwd) * 0.85));
-        const rkElbowBend = Math.max(-0.15, Math.min(1.55, (elZ * rkFwd) * 0.72));
-        applyTripo(rkArmK, -rkSwingFwd * 0.72, h * rkSwingFwd * 0.42, h * rkRaise, armSpd);
-        applyTripo(rkForeK, -rkElbowBend * 0.82, h * rkElbowBend * 0.35, 0, armSpd + 4);
-        applyTripo(rkHandK, -(wrZ * rkFwd) * 0.65, 0, 0, armSpd + 6);
+        // Canonical Right-Handed Pose Channels (rx, ry, rz)
+        let hipDropW = 0.075 + squashK * 0.14 + readyBounce;
+        let torsoX = 0.34, torsoY = -0.22, torsoZ = p.leanX * 0.45 * M;
+        let headX = -0.20, headY = 0.18;
+        // Racket side: clavicle, upperarm, forearm, wrist
+        let rClY = 0, rClZ = 0;
+        let rAx = -0.62, rAy = 0.52, rAz = 0.22;
+        let rFx = -1.05, rFy = 0.45, rFz = -0.42;
+        let rWx = -0.15, rWy = 0.0, rWz = 0.0;
+        // Free (balance) arm
+        let lClY = 0, lClZ = 0;
+        let lAx = -0.48, lAy = -0.42, lAz = -0.18;
+        let lFx = -0.88, lFy = -0.42, lFz = 0.32;
+        // Legs: thigh (rx<0 = forward), calf (rx>0 = knee bend back), foot
+        let rUx = -0.44 - readyBounce * 2.0, rUy = -0.08, rUz = -0.09, rKx = 0.86 + readyBounce * 4.0, rFxA = -0.28;
+        let lUx = -0.38 - readyBounce * 2.0, lUy =  0.08, lUz =  0.09, lKx = 0.76 + readyBounce * 4.0, lFxA = -0.24;
 
-        const frRaise = Math.max(-1.25, Math.min(0.60, (frX - 0.72) * 0.75));
-        const frSwingFwd = Math.max(-1.0, Math.min(1.25, (frZ * frFwd) * 0.75));
-        const frElbowBend = Math.max(-0.1, Math.min(1.35, (frElZ * frFwd) * 0.65));
-        applyTripo(frArmK, -frSwingFwd * 0.65, -h * frSwingFwd * 0.35, -h * frRaise, spnSpd + 2);
-        applyTripo(frForeK, -frElbowBend * 0.75, -h * frElbowBend * 0.30, 0, spnSpd + 4);
+        let poseSpd = 13, armMoveSpd = 15, legMoveSpd = 16;
 
-        // Legs: negative rx swings thigh forward (+Z), positive rx bends knee backward (-Z)
-        applyTripo(rkUpK, -rUX * 0.88, 0, rUZ * 0.75, 16);
-        applyTripo(rkKnK, -rKX * 0.90, 0, 0, 18);
-        applyTripo(frUpK, -lUX * 0.88, 0, lUZ * 0.75, 16);
-        applyTripo(frKnK, -lKX * 0.90, 0, 0, 18);
+        if (inShowroomIdle) {
+          // Natural relaxed athlete poise in Lobby / Showroom (subtle weight shift & breathing)
+          hipDropW = 0.02 + Math.abs(idlePulse) * 0.008;
+          torsoX = 0.06 + idlePulse * 0.025;
+          torsoY = -0.14 + Math.sin(tNow * 1.1) * 0.06;
+          torsoZ = Math.sin(tNow * 1.4) * 0.03;
+          headX = -0.04 + idlePulse * 0.02;
+          headY = 0.12 - Math.sin(tNow * 1.1) * 0.08;
+          rAx = -0.32 + idlePulse * 0.03; rAy = 0.35; rAz = 0.38;
+          rFx = -0.85; rFy = 0.35; rFz = -0.35;
+          lAx = -0.14 - idlePulse * 0.03; lAy = -0.16; lAz = -0.34;
+          lFx = -0.42; lFy = -0.20; lFz = 0.18;
+          rUx = -0.10; rUy = -0.06; rUz = -0.06; rKx = 0.18; rFxA = -0.06;
+          lUx = -0.04; lUy =  0.06; lUz =  0.06; lKx = 0.10; lFxA = -0.04;
+          poseSpd = 7; armMoveSpd = 8; legMoveSpd = 8;
+        } else {
+          // 1. Base Stance / Footwork Layer
+          if (inServePose) {
+            hipDropW = 0.075;
+            torsoX = 0.28; torsoY = -0.32; torsoZ = 0;
+            rAx = -0.18; rAy = 0.22; rAz = 0.32;
+            rFx = -0.78; rFy = 0.35; rFz = -0.28;
+            rWx = 0.25;
+            lAx = -0.78; lAy = -0.38; lAz = -0.15;
+            lFx = -0.75; lFy = -0.35; lFz = 0.22;
+            rUx = -0.22; rKx = 0.56; lUx = -0.46; lKx = 0.68;
+          } else if (inReceiveServePose) {
+            // Deep loaded BWF Split-Step Receive Stance
+            hipDropW = 0.125 + readyBounce;
+            torsoX = 0.44; torsoY = -0.16;
+            rAx = -0.76; rAy = 0.58; rAz = 0.15;
+            rFx = -1.18; rFy = 0.48; rFz = -0.46;
+            lAx = -0.60; lAy = -0.48; lAz = -0.12;
+            lFx = -0.95; lFy = -0.45; lFz = 0.34;
+            rUx = -0.56; rUz = -0.14; rKx = 1.06; rFxA = -0.36;
+            lUx = -0.52; lUz =  0.14; lKx = 0.98; lFxA = -0.34;
+          } else if (!p.onGround) {
+            // Mid-Air BWF Jump Smash Bow / Scissor-Kick Load!
+            hipDropW = 0.0;
+            torsoX = -0.28; torsoY = -0.68; torsoZ = -0.14;
+            rClY = -0.16; rClZ = -0.28;
+            rAx = 0.22; rAy = -0.22; rAz = -1.72;
+            rFx = 0.35; rFy = -0.32; rFz = -0.92;
+            lAx = -0.92; lAy = -0.12; lAz = 1.38;
+            lFx = -0.28; lFy = 0; lFz = 0.15;
+            rUx = 0.28; rUz = -0.10; rKx = 1.35; rFxA = 0.35;
+            lUx = -0.46; lUz = 0.10; lKx = 1.18; lFxA = 0.28;
+            poseSpd = 16; armMoveSpd = 18; legMoveSpd = 18;
+          } else if (speedAbs > 0.26) {
+            if (isSide) {
+              // Fast BWF Lateral Chasse Step
+              const spr = Math.abs(s) * 0.42 * amp;
+              const sideDir = relLatVel < -0.3 ? 1 : -1;
+              hipDropW = 0.105 + 0.045 * amp;
+              torsoX = 0.38; torsoY = sideDir * 0.32; torsoZ = -sideDir * 0.14 * amp;
+              rUx = -0.48; rUz = -0.14 - spr; rKx = 0.96; rFxA = -0.30;
+              lUx = -0.46; lUz =  0.14 + spr; lKx = 0.92; lFxA = -0.28;
+              rAx = -0.68; rAy = 0.52; rAz = 0.18;
+              rFx = -1.08; rFy = 0.45; rFz = -0.42;
+              lAx = -0.52; lAy = -0.46 - sideDir * 0.25; lAz = -0.14;
+              lFx = -0.88; lFy = -0.38; lFz = 0.30;
+            } else {
+              // Authentic BWF Forward/Back Running Footwork with Counter-Rotating Torso & Deep Trailing Knee!
+              hipDropW = 0.075 + 0.045 * amp - Math.abs(s) * 0.025 * amp;
+              torsoX = 0.34 + (fwdVel > 0.4 ? 0.16 * amp : (fwdVel < -0.4 ? -0.12 * amp : 0));
+              torsoY = -0.16 - s * 0.26 * amp;
+              torsoZ = p.leanX * 0.55 * M;
+              rUx = -s * 0.88 * amp - 0.24; rUy = -0.06; rUz = -0.08;
+              rKx = Math.max(0.28, -c * 0.95 * amp + 0.62); rFxA = -0.22;
+              lUx =  s * 0.88 * amp - 0.24; lUy =  0.06; lUz =  0.08;
+              lKx = Math.max(0.28,  c * 0.95 * amp + 0.62); lFxA = -0.22;
+              // Racket arm stays alert in front; free arm pumps rhythmically!
+              rAx = -0.62 + s * 0.14 * amp; rAy = 0.50; rAz = 0.20;
+              rFx = -1.02; rFy = 0.42; rFz = -0.40;
+              lAx = -0.44 - s * 0.68 * amp; lAy = -0.36; lAz = -0.16;
+              lFx = -0.82 - Math.max(0, -s) * 0.35 * amp; lFy = -0.32; lFz = 0.28;
+            }
+          }
+
+          // 2. Incoming Shuttle Pre-Load (Trophy Coil BEFORE Hit!)
+          if (incoming && p.swingTimer <= 0 && distToShuttle < 5.2 && p.onGround) {
+            const prep = Math.max(0, Math.min(1, (5.2 - distToShuttle) / 3.2));
+            const isHigh = shuttle.y > 1.80;
+            const isBhSide = relShuttleSide < -0.25;
+            if (isHigh) {
+              torsoY += (isBhSide ? 0.55 : -0.65) * prep;
+              torsoX -= 0.34 * prep;
+              rClZ = -0.24 * prep;
+              rAx = rAx * (1 - prep) + 0.18 * prep;
+              rAy = rAy * (1 - prep) + (isBhSide ? 0.45 : -0.20) * prep;
+              rAz = rAz * (1 - prep) + (-1.58) * prep;
+              rFx = rFx * (1 - prep) + 0.28 * prep;
+              rFz = rFz * (1 - prep) + (-0.82) * prep;
+              lAx = lAx * (1 - prep) + (-0.85) * prep;
+              lAz = lAz * (1 - prep) + 1.25 * prep;
+              lFx = lFx * (1 - prep) + (-0.25) * prep;
+            } else {
+              hipDropW += 0.055 * prep;
+              torsoX += 0.18 * prep;
+              torsoY += (isBhSide ? 0.38 : -0.32) * prep;
+              rAx = rAx * (1 - prep) + (-0.82) * prep;
+              rAy = rAy * (1 - prep) + (isBhSide ? 0.85 : 0.48) * prep;
+            }
+          }
+
+          // 3. Real-Time Head Tracking of the Shuttlecock
+          if (state.phase === 'rally') {
+            const dxH = (shuttle.x - p.x) * (-p.attackDir) * M;
+            const dzH = Math.max(0.5, (shuttle.z - p.z) * p.attackDir);
+            const dyH = shuttle.y - (p.y + 1.48);
+            headY = Math.max(-0.68, Math.min(0.68, Math.atan2(dxH, dzH) - torsoY * 0.65));
+            headX = Math.max(-0.58, Math.min(0.42, -Math.atan2(dyH, Math.hypot(dxH, dzH)) * 0.72 - torsoX * 0.45));
+          }
+
+          // 4. Full 3-Phase BWF Shot Kinetic Chain (Backswing -> Whip Impact -> Follow-Through!)
+          if (p.swingTimer > 0) {
+            const prog = 1 - p.swingTimer / Math.max(0.01, p.swingDuration);
+            const m = p.swingMotion;
+            poseSpd = 22; armMoveSpd = 32; legMoveSpd = 20;
+
+            if (m === 'fhSmash' || m === 'fhJumpSmash' || m === 'fhOverhead' || m === 'fhDrop') {
+              const isDrop = m === 'fhDrop';
+              const isJump = m === 'fhJumpSmash' || !p.onGround;
+              const pwr = isDrop ? 0.78 : (m === 'fhJumpSmash' ? 1.12 : 1.0);
+              if (prog < 0.25) {
+                // Phase 1: Trophy Backswing Coil
+                const k = prog / 0.25;
+                torsoX = -0.24 * k; torsoY = -0.74 * k; torsoZ = -0.16 * k;
+                rClY = -0.16 * k; rClZ = -0.28 * k;
+                rAx = 0.24; rAy = -0.20; rAz = -1.68;
+                rFx = 0.36; rFy = -0.34; rFz = -0.88;
+                rWx = 0.35;
+                lAx = -0.88; lAy = -0.12; lAz = 1.38;
+                lFx = -0.24; lFy = 0; lFz = 0.14;
+                if (isJump) {
+                  hipDropW = 0.0;
+                  rUx = 0.28; rKx = 1.38; lUx = -0.44; lKx = 1.15;
+                } else {
+                  hipDropW = 0.08;
+                  rUx = 0.20; rKx = 0.64; lUx = -0.48; lKx = 0.72;
+                }
+              } else if (prog < 0.56) {
+                // Phase 2: Explosive High-Overhead Whip Impact + Non-Racket Pull-Down + Scissor Kick!
+                const k = (prog - 0.25) / 0.31;
+                const snap = Math.sin(k * Math.PI * 0.5);
+                torsoX = -0.24 + 0.56 * snap * pwr;
+                torsoY = -0.74 + 1.12 * snap * pwr;
+                torsoZ = -0.16 + 0.34 * snap * pwr;
+                rClY = -0.16 + 0.28 * snap; rClZ = -0.34;
+                rAx = 0.24 - 0.66 * snap;
+                rAy = -0.20 + 0.38 * snap;
+                rAz = -1.68 - 0.42 * snap; // reaches straight high overhead (y > 0.84)!
+                rFx = 0.36 - 0.54 * snap;
+                rFy = -0.34 + 0.34 * snap;
+                rFz = -0.88 + 0.78 * snap;
+                rWx = 0.35 - 0.95 * snap * pwr; // crisp pronation wrist snap!
+                rWy = -0.45 * snap * pwr;
+                // Left arm pulls down sharply into chest to generate torso torque!
+                lAx = -0.88 + 0.56 * snap; lAy = -0.12 + 0.48 * snap; lAz = 1.38 - 1.72 * snap;
+                lFx = -0.24 - 0.88 * snap; lFy = -0.52 * snap; lFz = 0.28 * snap;
+                if (isJump) {
+                  hipDropW = 0.0;
+                  rUx = 0.28 - 0.92 * snap; rKx = 1.38 - 0.85 * snap;
+                  lUx = -0.44 + 0.88 * snap; lKx = 1.15 - 0.35 * snap;
+                } else {
+                  hipDropW = 0.06;
+                  rUx = 0.20 - 0.64 * snap; rKx = 0.64 - 0.16 * snap;
+                  lUx = -0.48 + 0.74 * snap; lKx = 0.72;
+                }
+              } else {
+                // Phase 3: Cross-Body Deceleration Follow-Through (racket sweeps to left hip!)
+                const k = (prog - 0.56) / 0.44;
+                const ft = 1 - Math.pow(1 - k, 2);
+                torsoX = 0.32 + 0.18 * ft * pwr;
+                torsoY = 0.38 + 0.36 * ft * pwr;
+                torsoZ = 0.18;
+                rClY = 0.12; rClZ = -0.34 + 0.38 * ft;
+                rAx = -0.42 - 0.08 * ft;
+                rAy = 0.18 + 1.02 * ft * pwr;
+                rAz = -2.10 + 2.68 * ft * pwr;
+                rFx = -0.18 - 0.52 * ft;
+                rFy = 0.62 * ft;
+                rFz = -0.10 - 0.14 * ft;
+                rWx = -0.55 * (1 - ft * 0.5);
+                lAx = -0.32 + 0.65 * ft; lAy = 0.36 - 0.68 * ft; lAz = -0.34;
+                lFx = -1.12 + 0.48 * ft; lFy = -0.22; lFz = 0.24;
+                hipDropW = isJump ? (0.04 * ft) : (0.095 + 0.03 * ft);
+                rUx = -0.44 - 0.16 * ft; rKx = 0.48 + 0.40 * ft;
+                lUx = 0.26 + 0.10 * ft; lKx = 0.72;
+              }
+            } else if (m === 'bhOverhead' || m === 'bhDrive') {
+              // Authentic BWF Backhand: Turn back slightly, high Elbow Lead, explosive forearm snap!
+              const snap = Math.sin(Math.min(1, prog * 1.45) * Math.PI * 0.5);
+              const isHighBh = m === 'bhOverhead';
+              hipDropW = isHighBh ? 0.07 : 0.11;
+              torsoX = isHighBh ? (0.14 - 0.10 * snap) : 0.34;
+              torsoY = 0.52 + 0.36 * snap;
+              torsoZ = 0.12 * snap;
+              rClY = 0.18; rClZ = isHighBh ? -0.22 : 0.0;
+              rAx = (isHighBh ? -0.85 : -0.55) + 0.25 * snap;
+              rAy = 1.15 - 1.55 * snap;
+              rAz = (isHighBh ? -1.45 : -0.45) - 0.25 * snap;
+              rFx = -1.15 + 1.02 * snap;
+              rFy = 0.55 - 0.75 * snap;
+              rFz = -0.45 + 0.38 * snap;
+              rWx = 0.35 - 0.85 * snap;
+              lAx = 0.25; lAy = -0.35; lAz = -0.30;
+              lFx = -0.55; lFy = -0.20; lFz = 0.20;
+              rUx = -0.52; rKx = 0.84; lUx = 0.28; lKx = 0.68;
+            } else if (m === 'fhDrive') {
+              // Crisp Horizontal Forehand Drive Whip
+              const snap = Math.sin(Math.min(1, prog * 1.5) * Math.PI * 0.5);
+              hipDropW = 0.115;
+              torsoX = 0.34; torsoY = -0.62 + 1.18 * snap; torsoZ = -0.08 + 0.18 * snap;
+              rAx = -0.52; rAy = -0.55 + 1.65 * snap; rAz = -0.55 + 0.72 * snap;
+              rFx = -0.95 + 0.68 * snap; rFy = 0.45; rFz = -0.35;
+              rWx = 0.25 - 0.75 * snap;
+              lAx = -0.28 + 0.52 * snap; lAy = -0.42; lAz = -0.25;
+              lFx = -0.75; lFy = -0.25; lFz = 0.24;
+              rUx = -0.56; rKx = 0.96; lUx = 0.22; lKx = 0.74;
+            } else if (m === 'fhHairpin' || m === 'bhHairpin' || m === 'fhUnder' || m === 'bhUnder') {
+              // Signature BWF Deep Frontcourt Lunge + Soft Upward Wrist Lift!
+              const isUnder = m === 'fhUnder' || m === 'bhUnder';
+              const isBh = m === 'bhHairpin' || m === 'bhUnder';
+              const lift = Math.sin(Math.min(1, prog * 1.35) * Math.PI * 0.5);
+              hipDropW = 0.145;
+              torsoX = 0.56 - (isUnder ? 0.14 * lift : 0.04 * lift);
+              torsoY = isBh ? (0.34 + 0.22 * lift) : (-0.34 + 0.42 * lift);
+              torsoZ = isBh ? 0.08 : -0.06;
+              rAx = -0.92 - (isUnder ? 0.45 * lift : 0.18 * lift);
+              rAy = isBh ? (0.85 - 0.75 * lift) : (0.42 + 0.32 * lift);
+              rAz = 0.18 - (isUnder ? 0.32 * lift : 0.10 * lift);
+              rFx = -0.45 - (isUnder ? 0.32 * lift : 0.15 * lift);
+              rFy = 0.25; rFz = -0.18;
+              rWx = 0.22 - (isUnder ? 0.78 * lift : 0.45 * lift);
+              // Free arm stretches far behind for authentic badminton lunge counterbalance!
+              lAx = 0.68; lAy = -0.32; lAz = 0.38;
+              lFx = -0.28; lFy = -0.10; lFz = 0.12;
+              // Deep racket-leg lunge forward, trailing leg extended back!
+              rUx = -0.92; rUy = -0.06; rUz = -0.08; rKx = 1.16; rFxA = -0.22;
+              lUx =  0.58; lUy =  0.06; lUz =  0.10; lKx = 0.64; lFxA = 0.32;
+            } else if (m === 'serve') {
+              const push = Math.sin(Math.min(1, prog * 1.3) * Math.PI * 0.5);
+              hipDropW = 0.075;
+              torsoX = 0.28; torsoY = -0.32 + 0.48 * push;
+              rAx = -0.18 - 0.65 * push; rAy = 0.22 + 0.48 * push; rAz = 0.32 - 0.14 * push;
+              rFx = -0.78 + 0.35 * push; rFy = 0.35; rFz = -0.25;
+              rWx = 0.25 - 0.65 * push;
+              lAx = -0.78 + 0.38 * push; lAy = -0.38; lAz = -0.15;
+              lFx = -0.75 + 0.25 * push; lFy = -0.30; lFz = 0.20;
+              rUx = -0.22 - 0.18 * push; rKx = 0.56; lUx = -0.46 + 0.14 * push; lKx = 0.64;
+            }
+          } else if (p.emote === 'win') {
+            // Energetic Double Fist-Pump Victory Bounce!
+            const pump = Math.sin(p.emotePhase * 2.2) * 0.24;
+            hipDropW = 0.03;
+            torsoX = -0.12; torsoY = Math.sin(p.emotePhase) * 0.16;
+            headX = -0.20;
+            rAx = -0.55; rAy = 0.20; rAz = -1.78 + pump;
+            rFx = -0.95; rFy = 0.35; rFz = -0.35;
+            lAx = -0.55; lAy = -0.20; lAz = 1.78 - pump;
+            lFx = -0.95; lFy = -0.35; lFz = 0.35;
+            rUx = -0.18; rKx = 0.36; lUx = -0.18; lKx = 0.36;
+          } else if (p.emote === 'lose') {
+            // Defeat Exhausted Slump
+            hipDropW = 0.08;
+            torsoX = 0.46; torsoY = 0; headX = 0.42;
+            rAx = -0.24; rAy = 0.15; rAz = 0.45; rFx = -0.35; rFy = 0.15; rFz = -0.15;
+            lAx = -0.24; lAy = -0.15; lAz = -0.45; lFx = -0.35; lFy = -0.15; lFz = 0.15;
+            rUx = -0.36; rKx = 0.72; lUx = -0.36; lKx = 0.72;
+          }
+        }
+
+        // Dynamic Hip-Drop Ground Planting (keeps shoes solidly on the court during crouches & lunges!)
+        if (typeof p.customBaseModelY === 'number') {
+          p.customModel.position.y = damp(p.customModel.position.y, p.customBaseModelY - hipDropW, 16, dt);
+        }
+
+        // Distribute torso bend & twist smoothly across Waist -> Spine01 -> Spine02 (zero stiff plank torso!)
+        applyTripo('waist',  torsoX * 0.30, torsoY * 0.30 * M, torsoZ * 0.30 * M, poseSpd);
+        applyTripo('spine',  torsoX * 0.40, torsoY * 0.40 * M, torsoZ * 0.40 * M, poseSpd);
+        applyTripo('spine2', torsoX * 0.30, torsoY * 0.30 * M, torsoZ * 0.30 * M, poseSpd);
+        applyTripo('neck',   headX * 0.38,  headY * 0.38 * M,  0, 12);
+        applyTripo('head',   headX * 0.62,  headY * 0.62 * M,  0, 12);
+
+        // Shoulders, Arms, Elbows, Wrist
+        applyTripo(rkClavK, 0, rClY * M, rClZ * M, armMoveSpd);
+        applyTripo(rkArmK,  rAx, rAy * M, rAz * M, armMoveSpd);
+        applyTripo(rkForeK, rFx, rFy * M, rFz * M, armMoveSpd + 4);
+        applyTripo(rkHandK, rWx, rWy * M, rWz * M, armMoveSpd + 6);
+
+        applyTripo(frClavK, 0, lClY * M, lClZ * M, poseSpd + 2);
+        applyTripo(frArmK,  lAx, lAy * M, lAz * M, poseSpd + 2);
+        applyTripo(frForeK, lFx, lFy * M, lFz * M, poseSpd + 4);
+
+        // Legs, Knees, Ankles
+        applyTripo(rkUpK, rUx, rUy * M, rUz * M, legMoveSpd);
+        applyTripo(rkKnK, rKx, 0, 0, legMoveSpd + 2);
+        applyTripo(rkFtK, rFxA, 0, 0, legMoveSpd);
+        applyTripo(frUpK, lUx, lUy * M, lUz * M, legMoveSpd);
+        applyTripo(frKnK, lKx, 0, 0, legMoveSpd + 2);
+        applyTripo(frFtK, lFxA, 0, 0, legMoveSpd);
         return;
       }
 
