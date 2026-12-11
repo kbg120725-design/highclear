@@ -377,6 +377,18 @@
             </button>
           </div>
 
+          <!-- Online Real-Time Auto Matchmaking Button -->
+          <button id="btnAutoMatchLobby" type="button" class="arcade-btn w-full py-2.5 px-3 rounded-2xl bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 text-white flex items-center justify-between gap-2 shadow-lg">
+            <span class="flex items-center gap-2 min-w-0">
+              <span class="text-lg leading-none">⚡</span>
+              <span class="flex flex-col text-left leading-tight min-w-0">
+                <span class="stroke-sm text-sm font-black tracking-tight truncate">실시간 자동 매칭 (온라인 1:1)</span>
+                <span class="text-[10px] font-bold text-purple-100/95 truncate">동시 접속자와 즉시 연결 · 없으면 AI 자동 전환</span>
+              </span>
+            </span>
+            <span class="px-2.5 py-1 rounded-xl bg-amber-300 text-slate-950 text-[10.5px] font-black shrink-0 shadow">매칭 시작 ▸</span>
+          </button>
+
           <!-- Row 2: 2x2 Mode Grid (Story Tour + AI Match + Friend 1:1 + Practice) -->
           <div class="grid grid-cols-2 gap-2">
             <button id="btnOpenStory" type="button" class="arcade-btn py-3 px-2.5 rounded-2xl bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-slate-950 flex flex-col items-center justify-center leading-tight">
@@ -437,6 +449,16 @@
               <select id="p2pOutfitSelect" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-amber-400"></select>
             </div>
           </div>
+        </div>
+
+        <div class="bg-gradient-to-r from-indigo-950/90 to-purple-950/90 border border-purple-400/50 rounded-2xl p-3.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-black text-purple-200">⚡ 실시간 자동 매칭</span>
+            <span class="text-[10px] font-bold text-amber-300">코드 입력 불필요</span>
+          </div>
+          <button id="btnAutoMatchP2p" type="button" class="arcade-btn w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-400 via-purple-500 to-pink-500 text-white font-black text-sm">
+            ⚡ 비슷한 랭크 온라인 상대 자동 찾기
+          </button>
         </div>
 
         <div class="bg-slate-900/80 border border-sky-500/30 rounded-2xl p-4 space-y-3">
@@ -1149,11 +1171,78 @@
         </div>
       </div>
     </div>
+
+    <!-- Real-Time Auto-Matchmaking Radar Modal -->
+    <div id="autoMatchModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+      <div class="glass w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl border-2 border-purple-400/60 space-y-4">
+        <div class="relative mx-auto w-20 h-20 flex items-center justify-center">
+          <span class="absolute inset-0 rounded-full bg-purple-500/30 animate-ping"></span>
+          <span class="relative w-16 h-16 rounded-full bg-gradient-to-b from-indigo-500 to-purple-600 border-2 border-amber-300 flex items-center justify-center text-3xl shadow-xl">📡</span>
+        </div>
+        <div class="space-y-1">
+          <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/60 text-[11px] font-black text-amber-300">
+            ⏱️ <span id="autoMatchTimer">15초 후 AI 자동 매칭</span>
+          </div>
+          <h2 class="brawl-title text-2xl text-white pt-1">실시간 상대 찾는 중...</h2>
+          <p id="autoMatchStatus" class="text-xs font-bold text-sky-200 leading-relaxed">비슷한 랭크 점수의 온라인 플레이어를 검색하고 있습니다.</p>
+        </div>
+        <div class="space-y-2 pt-1">
+          <button id="btnAutoMatchNowAi" type="button" class="arcade-btn w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-sm">
+            🤖 기다리지 않고 바로 AI 대전 시작
+          </button>
+          <button id="btnCancelAutoMatch" type="button" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-black">
+            ✕ 매칭 취소
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Friend List & Direct Invite Modal -->
+    <div id="friendModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+      <div class="glass w-full max-w-sm rounded-3xl p-5 shadow-2xl border-2 border-sky-400/50 space-y-3.5 max-h-[85dvh] flex flex-col">
+        <div class="flex items-center justify-between shrink-0">
+          <div>
+            <h2 class="brawl-title text-xl text-sky-300 leading-none">👥 온라인 친구 목록</h2>
+            <p class="text-[11px] text-slate-300 mt-1">친구 ID(HC-XXXX)로 추가하고 바로 초대하세요</p>
+          </div>
+          <button id="btnCloseFriendModal" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200">✕ 닫기</button>
+        </div>
+
+        <div class="bg-slate-950/90 border border-amber-400/40 rounded-2xl px-3 py-2 flex items-center justify-between gap-2 shrink-0">
+          <span class="text-xs font-bold text-slate-300">내 고유 ID: <b id="modalMyFriendCode" class="text-amber-300">HC-----</b></span>
+          <button id="btnModalCopyCode" type="button" class="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-black">복사 📋</button>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <input id="friendSearchInput" type="text" maxlength="8" placeholder="친구 ID 입력 (예: HC-1234)" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 focus:border-sky-400 rounded-xl px-3 py-2 text-xs font-black text-white uppercase focus:outline-none" />
+          <button id="btnAddFriend" type="button" class="arcade-btn shrink-0 px-3.5 py-2 rounded-xl bg-gradient-to-b from-sky-400 to-blue-500 text-slate-950 text-xs font-black">+ 추가</button>
+        </div>
+
+        <div id="friendListContainer" class="flex-1 min-h-[100px] overflow-y-auto space-y-2 pr-0.5">
+          <div class="text-center text-xs text-slate-400 py-6">등록된 친구가 없습니다.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Incoming Friend Match Invite Banner -->
+    <div id="incomingInviteBanner" class="hidden fixed top-14 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-md z-50 brawl-card bg-slate-950/95 border-2 border-amber-400 rounded-2xl p-3 shadow-2xl flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <div class="text-[10px] font-black text-amber-300">⚡ 실시간 1:1 대전 초대</div>
+        <div id="incomingInviteText" class="text-xs font-black text-white truncate">친구 님이 대전을 신청했습니다!</div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btnAcceptInvite" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-400 text-slate-950 text-xs font-black">수락</button>
+        <button id="btnDeclineInvite" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-black">거절</button>
+      </div>
+    </div>
+
+    <!-- Non-Blocking Notification Toast -->
+    <div id="onlineToastBanner" class="hidden pointer-events-none fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-slate-950/95 border border-amber-400/70 text-xs font-black text-amber-200 shadow-2xl whitespace-nowrap"></div>
   </main>
 
   <script type="module" src="./js/main.js?v=20261209ak"></script>
 
-  <!-- Firebase Online Auth, Rank & Friend ID Manager -->
+  <!-- Firebase Online Auth, Auto-Matchmaking, Friend Invite & Rank Manager -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import {
@@ -1165,10 +1254,26 @@
       signOut,
       onAuthStateChanged
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, updateDoc, increment } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      addDoc,
+      collection,
+      query,
+      where,
+      getDocs,
+      onSnapshot,
+      runTransaction,
+      arrayUnion,
+      increment
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
-      apiKey: "AIzaSyDVDtxKrD7WyWv51y_9JfvpNfWUxuQ_er4",
+      apiKey: "AIzaSyDVDtxKrD7WyWv51y_9JfvpNFWUxuQ_er4",
       authDomain: "highclear-game.firebaseapp.com",
       projectId: "highclear-game",
       storageBucket: "highclear-game.firebasestorage.app",
@@ -1182,6 +1287,23 @@
     const db = getFirestore(app);
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
+
+    let isMatchmaking = false;
+    let matchTimerId = null;
+    let matchUnsubscribe = null;
+    let activeTicketRef = null;
+    let inviteUnsubscribe = null;
+    let activeInvite = null;
+    let lastScoreSyncAt = 0;
+
+    function showToast(msg, duration = 3200) {
+      const el = document.getElementById("onlineToastBanner");
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add("hidden"), duration);
+    }
 
     function getOnlineTier(score) {
       if (score >= 2000) return "💎 다이아";
@@ -1218,6 +1340,30 @@
       return `로그인 오류 (${code || error?.message || "알 수 없음"})`;
     }
 
+    function renderStatusBar(userData) {
+      const statusEl = document.getElementById("user-status-bar");
+      if (!statusEl || !userData) return;
+      const tier = getOnlineTier(userData.rankScore || 1000);
+      statusEl.innerHTML = `
+        <div class="flex items-center gap-1.5 min-w-0 truncate">
+          <span class="text-emerald-400 shrink-0">●</span>
+          <span class="text-white font-black truncate">${userData.nickname}</span>
+          <span class="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/50 text-amber-300 text-[10px] shrink-0">${tier} ${userData.rankScore}</span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" onclick="copyMyFriendCode('${userData.friendCode}')" class="px-1.5 py-0.5 rounded-lg bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/60 text-sky-200 text-[10px] font-black transition" title="클릭해서 내 ID 복사">
+            ${userData.friendCode} 📋
+          </button>
+          <button type="button" onclick="openFriendModal()" class="px-1.5 py-0.5 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/60 text-emerald-200 text-[10px] font-black transition">
+            👥 친구
+          </button>
+          <button type="button" onclick="logoutUser()" class="px-1.5 py-0.5 rounded-lg bg-slate-800 hover:bg-rose-600/80 text-slate-300 hover:text-white text-[10px] font-bold transition">
+            로그아웃
+          </button>
+        </div>
+      `;
+    }
+
     function showStatusError(msg) {
       const statusEl = document.getElementById("user-status-bar");
       if (!statusEl) return;
@@ -1228,12 +1374,8 @@
       bindLoginButton();
     }
 
-    // 리다이렉트 로그인 복귀 결과 확인
     getRedirectResult(auth).catch((error) => {
-      if (error) {
-        const msg = getFriendlyError(error);
-        showStatusError(msg);
-      }
+      if (error) showStatusError(getFriendlyError(error));
     });
 
     window.loginWithGoogle = async function () {
@@ -1252,7 +1394,6 @@
         await signInWithPopup(auth, provider);
       } catch (error) {
         const code = error?.code || "";
-        // 팝업 차단 또는 모바일 환경에서 팝업 불가 시 리다이렉트 방식으로 자동 전환
         if (
           code === "auth/popup-blocked" ||
           code === "auth/cancelled-popup-request" ||
@@ -1269,7 +1410,6 @@
             return;
           }
         }
-
         const msg = getFriendlyError(error);
         if (code !== "auth/popup-closed-by-user") {
           showStatusError(msg);
@@ -1282,29 +1422,412 @@
     };
 
     window.logoutUser = async function () {
+      await cleanupMatchmaking();
       await signOut(auth);
     };
 
     window.copyMyFriendCode = function (code) {
+      if (!code && window.currentUserData) code = window.currentUserData.friendCode;
+      if (!code) return;
       if (navigator.clipboard) {
         navigator.clipboard.writeText(code).then(() => {
-          alert(`내 친구 ID(${code})가 복사되었습니다!`);
+          showToast(`📋 내 친구 ID (${code})가 복사되었습니다!`);
         });
       } else {
         prompt("내 친구 ID를 복사하세요:", code);
       }
     };
 
+    // 경기 종료 후 랭크 점수 반영 (승리: +25, 패배: -15)
     window.updateRankScore = async function (isWin) {
       const user = auth.currentUser;
-      if (!user) return;
-      const userRef = doc(db, "users", user.uid);
-      await updateDoc(userRef, {
-        rankScore: increment(isWin ? 25 : -15),
-        wins: increment(isWin ? 1 : 0),
-        losses: increment(isWin ? 0 : 1)
-      });
+      if (!user || !window.currentUserData) return;
+      const now = Date.now();
+      if (now - lastScoreSyncAt < 5000) return;
+      lastScoreSyncAt = now;
+
+      const delta = isWin ? 25 : -15;
+      const nextScore = Math.max(0, (window.currentUserData.rankScore || 1000) + delta);
+      window.currentUserData.rankScore = nextScore;
+      renderStatusBar(window.currentUserData);
+
+      try {
+        const userRef = doc(db, "users", user.uid);
+        await updateDoc(userRef, {
+          rankScore: nextScore,
+          wins: increment(isWin ? 1 : 0),
+          losses: increment(isWin ? 0 : 1)
+        });
+        showToast(isWin ? "🏆 승리! 온라인 랭크 +25점 반영됨" : "💪 아쉽네요! 온라인 랭크 -15점 반영됨");
+      } catch (e) {
+        console.warn("Rank score update skipped:", e);
+      }
     };
+
+    // =========================================================
+    // 실시간 자동 매칭 엔진 (Firestore 대기열 + PeerJS 4자리 방 연결)
+    // =========================================================
+    async function cleanupMatchmaking(leaveRoom = false) {
+      isMatchmaking = false;
+      if (matchTimerId) {
+        clearInterval(matchTimerId);
+        matchTimerId = null;
+      }
+      if (matchUnsubscribe) {
+        matchUnsubscribe();
+        matchUnsubscribe = null;
+      }
+      if (activeTicketRef) {
+        const refToDel = activeTicketRef;
+        activeTicketRef = null;
+        try {
+          await deleteDoc(refToDel);
+        } catch (e) {}
+      }
+      const modal = document.getElementById("autoMatchModal");
+      if (modal) modal.classList.add("hidden");
+
+      if (leaveRoom) {
+        const leaveBtn = document.getElementById("btnP2pReadyLeave");
+        const readyModal = document.getElementById("p2pReadyModal");
+        if (readyModal && !readyModal.classList.contains("hidden") && leaveBtn) {
+          leaveBtn.click();
+        }
+        const closeP2p = document.getElementById("btnCloseP2p");
+        const p2pSheet = document.getElementById("p2pSheet");
+        if (p2pSheet && !p2pSheet.classList.contains("hidden") && closeP2p) {
+          closeP2p.click();
+        }
+      }
+    }
+
+    function waitForGeneratedRoomCode(timeoutMs = 4500) {
+      return new Promise((resolve) => {
+        const start = Date.now();
+        const iv = setInterval(() => {
+          const disp = document.getElementById("roomCodeDisplay");
+          const code = disp ? disp.textContent.trim() : "";
+          if (/^\d{4}$/.test(code)) {
+            clearInterval(iv);
+            resolve(code);
+          } else if (Date.now() - start > timeoutMs) {
+            clearInterval(iv);
+            resolve(null);
+          }
+        }, 150);
+      });
+    }
+
+    window.startAutoMatchmaking = async function () {
+      const user = auth.currentUser;
+      if (!user || !window.currentUserData) {
+        const goLogin = confirm("실시간 온라인 자동 매칭을 사용하려면 먼저 구글 로그인을 해주세요!\n지금 로그인할까요?");
+        if (goLogin) window.loginWithGoogle();
+        return;
+      }
+
+      if (isMatchmaking) return;
+      await cleanupMatchmaking(false);
+      isMatchmaking = true;
+
+      const modal = document.getElementById("autoMatchModal");
+      const statusTxt = document.getElementById("autoMatchStatus");
+      const timerTxt = document.getElementById("autoMatchTimer");
+      if (modal) modal.classList.remove("hidden");
+      if (statusTxt) statusTxt.textContent = "비슷한 랭크 점수의 동시 접속 상대를 찾는 중...";
+
+      let remainSec = 15;
+      if (timerTxt) timerTxt.textContent = `${remainSec}초 후 AI 자동 매칭`;
+
+      matchTimerId = setInterval(async () => {
+        if (!isMatchmaking) return;
+        remainSec -= 1;
+        if (timerTxt) timerTxt.textContent = `${Math.max(0, remainSec)}초 후 AI 자동 매칭`;
+        if (remainSec <= 0) {
+          await cleanupMatchmaking(true);
+          showToast("🤖 현재 대기 중인 온라인 유저가 없어 AI 대전으로 바로 연결합니다!", 3600);
+          const aiBtn = document.getElementById("btnPlayAi");
+          if (aiBtn) aiBtn.click();
+        }
+      }, 1000);
+
+      const myScore = window.currentUserData.rankScore || 1000;
+      const myNickname = window.currentUserData.nickname || "플레이어";
+      const myFriendCode = window.currentUserData.friendCode || "HC-0000";
+
+      try {
+        // 1. 대기 중인 방이 있는지 조회
+        const q = query(collection(db, "matchmaking_queue"), where("status", "==", "waiting"));
+        const snap = await getDocs(q);
+        const now = Date.now();
+        const candidates = [];
+
+        snap.forEach((docSnap) => {
+          const d = docSnap.data();
+          if (
+            d.hostUid !== user.uid &&
+            /^\d{4}$/.test(d.roomCode || "") &&
+            now - (d.createdAt || 0) < 30000
+          ) {
+            candidates.push({ id: docSnap.id, ref: docSnap.ref, ...d });
+          }
+        });
+
+        // 비슷한 랭크 점수 순 정렬
+        candidates.sort((a, b) => Math.abs((a.rankScore || 1000) - myScore) - Math.abs((b.rankScore || 1000) - myScore));
+
+        // 2. 대기자가 있으면 트랜잭션으로 안전하게 매칭 성사
+        for (const cand of candidates) {
+          try {
+            await runTransaction(db, async (tx) => {
+              const fresh = await tx.get(cand.ref);
+              if (!fresh.exists() || fresh.data().status !== "waiting") {
+                throw new Error("ALREADY_MATCHED");
+              }
+              tx.update(cand.ref, {
+                status: "matched",
+                guestUid: user.uid,
+                guestNickname: myNickname,
+                matchedAt: Date.now()
+              });
+            });
+
+            // 매칭 성공! 상대의 4자리 방으로 자동 입장
+            isMatchmaking = false;
+            if (matchTimerId) {
+              clearInterval(matchTimerId);
+              matchTimerId = null;
+            }
+            if (statusTxt) {
+              statusTxt.textContent = `🎉 매칭 성공! [${cand.hostNickname}] (${cand.rankScore}점) 님 코트에 입장 중...`;
+            }
+
+            const joinInput = document.getElementById("joinCodeInput");
+            const joinBtn = document.getElementById("btnJoinRoom");
+            if (joinInput && joinBtn) {
+              joinInput.value = cand.roomCode;
+              joinBtn.click();
+            }
+
+            setTimeout(() => {
+              if (modal) modal.classList.add("hidden");
+            }, 900);
+            setTimeout(() => {
+              deleteDoc(cand.ref).catch(() => {});
+            }, 5000);
+            return;
+          } catch (txErr) {
+            // 다른 유저가 먼저 잡았으면 다음 후보로 넘어감
+          }
+        }
+
+        // 3. 대기자가 없으면 내가 호스트가 되어 4자리 방 생성 후 대기표 등록
+        const createBtn = document.getElementById("btnCreateRoom");
+        if (createBtn) createBtn.click();
+
+        const generatedCode = await waitForGeneratedRoomCode(4500);
+        if (!isMatchmaking) return;
+
+        if (!generatedCode) {
+          await cleanupMatchmaking(true);
+          alert("온라인 방 생성에 실패했습니다. 네트워크 상태를 확인 후 다시 시도해 주세요.");
+          return;
+        }
+
+        const ticketRef = await addDoc(collection(db, "matchmaking_queue"), {
+          hostUid: user.uid,
+          hostNickname: myNickname,
+          hostFriendCode: myFriendCode,
+          rankScore: myScore,
+          roomCode: generatedCode,
+          status: "waiting",
+          createdAt: Date.now()
+        });
+        activeTicketRef = ticketRef;
+
+        if (statusTxt) {
+          statusTxt.textContent = `📡 대기열 등록 완료! 동시 접속 상대를 기다리는 중...`;
+        }
+
+        matchUnsubscribe = onSnapshot(ticketRef, (docSnap) => {
+          if (!isMatchmaking) return;
+          const d = docSnap.data();
+          if (d && d.status === "matched") {
+            isMatchmaking = false;
+            if (matchTimerId) {
+              clearInterval(matchTimerId);
+              matchTimerId = null;
+            }
+            if (statusTxt) {
+              statusTxt.textContent = `🎉 매칭 성공! [${d.guestNickname || "상대"}] 님이 입장했습니다!`;
+            }
+            setTimeout(() => {
+              if (modal) modal.classList.add("hidden");
+            }, 800);
+            setTimeout(() => {
+              if (matchUnsubscribe) {
+                matchUnsubscribe();
+                matchUnsubscribe = null;
+              }
+              deleteDoc(ticketRef).catch(() => {});
+              activeTicketRef = null;
+            }, 5000);
+          }
+        });
+      } catch (err) {
+        await cleanupMatchmaking(true);
+        alert("매칭 서버 연결 오류: " + (err?.message || err));
+      }
+    };
+
+    // =========================================================
+    // 친구 ID 검색 · 추가 · 실시간 1:1 초대
+    // =========================================================
+    window.openFriendModal = function () {
+      if (!auth.currentUser || !window.currentUserData) {
+        alert("먼저 구글 로그인을 해주세요!");
+        return;
+      }
+      const modal = document.getElementById("friendModal");
+      const codeEl = document.getElementById("modalMyFriendCode");
+      if (codeEl) codeEl.textContent = window.currentUserData.friendCode;
+      renderFriendList();
+      if (modal) modal.classList.remove("hidden");
+    };
+
+    function renderFriendList() {
+      const box = document.getElementById("friendListContainer");
+      if (!box || !window.currentUserData) return;
+      const friends = window.currentUserData.friends || [];
+      if (friends.length === 0) {
+        box.innerHTML = `<div class="text-center text-xs text-slate-400 py-6">등록된 친구가 없습니다.<br/>위 입력창에 친구의 HC-XXXX 코드를 입력해 보세요!</div>`;
+        return;
+      }
+      box.innerHTML = friends
+        .map(
+          (f) => `
+          <div class="bg-slate-900/90 border border-slate-700 rounded-2xl p-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-black text-white truncate">🏸 ${f.nickname}</div>
+              <div class="text-[10px] font-bold text-sky-300">${f.friendCode}</div>
+            </div>
+            <button type="button" onclick="inviteFriendByUid('${f.uid}', '${f.nickname.replace(/'/g, "")}')" class="arcade-btn shrink-0 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 text-xs font-black">
+              ⚔️ 대전 초대
+            </button>
+          </div>
+        `
+        )
+        .join("");
+    }
+
+    async function handleAddFriend() {
+      const input = document.getElementById("friendSearchInput");
+      if (!input || !auth.currentUser || !window.currentUserData) return;
+      let raw = input.value.trim().toUpperCase();
+      if (/^\d{4}$/.test(raw)) raw = `HC-${raw}`;
+      if (!/^HC-\d{4}$/.test(raw)) {
+        alert("친구 ID 형식을 정확히 입력해 주세요. (예: HC-2522)");
+        return;
+      }
+      if (raw === window.currentUserData.friendCode) {
+        alert("본인의 ID는 친구로 추가할 수 없습니다.");
+        return;
+      }
+
+      try {
+        const q = query(collection(db, "users"), where("friendCode", "==", raw));
+        const snap = await getDocs(q);
+        if (snap.empty) {
+          alert(`해당 ID(${raw})를 가진 플레이어를 찾을 수 없습니다.`);
+          return;
+        }
+        const targetDoc = snap.docs[0].data();
+        const existing = window.currentUserData.friends || [];
+        if (existing.some((f) => f.uid === targetDoc.uid)) {
+          alert("이미 친구 목록에 등록된 플레이어입니다.");
+          return;
+        }
+
+        const newFriend = {
+          uid: targetDoc.uid,
+          nickname: targetDoc.nickname || "플레이어",
+          friendCode: targetDoc.friendCode
+        };
+
+        await updateDoc(doc(db, "users", auth.currentUser.uid), {
+          friends: arrayUnion(newFriend)
+        });
+        window.currentUserData.friends = [...existing, newFriend];
+        input.value = "";
+        renderFriendList();
+        showToast(`✅ ${newFriend.nickname} (${newFriend.friendCode}) 님이 친구로 추가되었습니다!`);
+      } catch (e) {
+        alert("친구 추가 오류: " + e.message);
+      }
+    }
+
+    window.inviteFriendByUid = async function (toUid, toNickname) {
+      if (!auth.currentUser || !window.currentUserData) return;
+      const modal = document.getElementById("friendModal");
+      if (modal) modal.classList.add("hidden");
+
+      showToast(`📡 ${toNickname} 님에게 보낼 대전방을 생성 중...`, 2500);
+      const createBtn = document.getElementById("btnCreateRoom");
+      if (createBtn) createBtn.click();
+
+      const code = await waitForGeneratedRoomCode(4500);
+      if (!code) {
+        alert("대전방 코드 생성에 실패했습니다.");
+        return;
+      }
+
+      try {
+        await addDoc(collection(db, "match_invites"), {
+          fromUid: auth.currentUser.uid,
+          fromNickname: window.currentUserData.nickname || "플레이어",
+          toUid,
+          roomCode: code,
+          status: "pending",
+          createdAt: Date.now()
+        });
+        showToast(`📨 ${toNickname} 님에게 실시간 대전 초대를 보냈습니다!`, 4000);
+      } catch (e) {
+        alert("초대 전송 실패: " + e.message);
+      }
+    };
+
+    function listenIncomingInvites(myUid) {
+      if (inviteUnsubscribe) {
+        inviteUnsubscribe();
+        inviteUnsubscribe = null;
+      }
+      const q = query(
+        collection(db, "match_invites"),
+        where("toUid", "==", myUid),
+        where("status", "==", "pending")
+      );
+      inviteUnsubscribe = onSnapshot(q, (snap) => {
+        const now = Date.now();
+        let latest = null;
+        snap.forEach((dSnap) => {
+          const d = dSnap.data();
+          if (now - (d.createdAt || 0) < 60000) {
+            latest = { id: dSnap.id, ref: dSnap.ref, ...d };
+          }
+        });
+
+        const banner = document.getElementById("incomingInviteBanner");
+        const textEl = document.getElementById("incomingInviteText");
+        if (latest && banner && textEl) {
+          activeInvite = latest;
+          textEl.textContent = `🏸 ${latest.fromNickname} 님의 1:1 대전 초대!`;
+          banner.classList.remove("hidden");
+        } else if (banner) {
+          activeInvite = null;
+          banner.classList.add("hidden");
+        }
+      });
+    }
 
     function bindLoginButton() {
       const btn = document.getElementById("btnGoogleLogin");
@@ -1314,6 +1837,66 @@
           window.loginWithGoogle();
         });
       }
+    }
+
+    // UI 버튼 이벤트 연결
+    document.getElementById("btnAutoMatchLobby")?.addEventListener("click", () => window.startAutoMatchmaking());
+    document.getElementById("btnAutoMatchP2p")?.addEventListener("click", () => {
+      document.getElementById("p2pSheet")?.classList.add("hidden");
+      window.startAutoMatchmaking();
+    });
+    document.getElementById("btnCancelAutoMatch")?.addEventListener("click", () => cleanupMatchmaking(true));
+    document.getElementById("btnAutoMatchNowAi")?.addEventListener("click", async () => {
+      await cleanupMatchmaking(true);
+      document.getElementById("btnPlayAi")?.click();
+    });
+
+    document.getElementById("btnCloseFriendModal")?.addEventListener("click", () => {
+      document.getElementById("friendModal")?.classList.add("hidden");
+    });
+    document.getElementById("btnModalCopyCode")?.addEventListener("click", () => window.copyMyFriendCode());
+    document.getElementById("btnAddFriend")?.addEventListener("click", handleAddFriend);
+
+    document.getElementById("btnAcceptInvite")?.addEventListener("click", async () => {
+      if (!activeInvite) return;
+      const inv = activeInvite;
+      activeInvite = null;
+      document.getElementById("incomingInviteBanner")?.classList.add("hidden");
+      try {
+        await updateDoc(inv.ref, { status: "accepted" });
+      } catch (e) {}
+      const joinInput = document.getElementById("joinCodeInput");
+      const joinBtn = document.getElementById("btnJoinRoom");
+      if (joinInput && joinBtn) {
+        joinInput.value = inv.roomCode;
+        joinBtn.click();
+      }
+    });
+
+    document.getElementById("btnDeclineInvite")?.addEventListener("click", async () => {
+      if (!activeInvite) return;
+      const inv = activeInvite;
+      activeInvite = null;
+      document.getElementById("incomingInviteBanner")?.classList.add("hidden");
+      try {
+        await updateDoc(inv.ref, { status: "declined" });
+      } catch (e) {}
+    });
+
+    // 경기 종료 모달 감지하여 온라인 랭크 점수 자동 반영
+    const resultModalEl = document.getElementById("resultModal");
+    if (resultModalEl) {
+      const obs = new MutationObserver(() => {
+        if (!resultModalEl.classList.contains("hidden")) {
+          const titleText = document.getElementById("resultTitle")?.textContent || "";
+          if (titleText.includes("승리") || titleText.includes("우승")) {
+            window.updateRankScore(true);
+          } else if (titleText.includes("패배")) {
+            window.updateRankScore(false);
+          }
+        }
+      });
+      obs.observe(resultModalEl, { attributes: true, attributeFilter: ["class"] });
     }
 
     onAuthStateChanged(auth, async (user) => {
@@ -1342,30 +1925,19 @@
           }
 
           window.currentUserData = userData;
-          const tier = getOnlineTier(userData.rankScore);
-
-          statusEl.innerHTML = `
-            <div class="flex items-center gap-1.5 min-w-0 truncate">
-              <span class="text-emerald-400 shrink-0">●</span>
-              <span class="text-white font-black truncate">${userData.nickname}</span>
-              <span class="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/50 text-amber-300 text-[10px] shrink-0">${tier} ${userData.rankScore}</span>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" onclick="copyMyFriendCode('${userData.friendCode}')" class="px-2 py-0.5 rounded-lg bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/60 text-sky-200 text-[10px] font-black transition" title="클릭해서 내 ID 복사">
-                ID: ${userData.friendCode} 📋
-              </button>
-              <button type="button" onclick="logoutUser()" class="px-1.5 py-0.5 rounded-lg bg-slate-800 hover:bg-rose-600/80 text-slate-300 hover:text-white text-[10px] font-bold transition">
-                로그아웃
-              </button>
-            </div>
-          `;
+          renderStatusBar(userData);
+          listenIncomingInvites(user.uid);
         } catch (err) {
           statusEl.innerHTML = `<span class="text-rose-300 text-[10px]">⚠️ DB 저장 오류: ${err.message}</span>`;
         }
       } else {
         window.currentUserData = null;
+        if (inviteUnsubscribe) {
+          inviteUnsubscribe();
+          inviteUnsubscribe = null;
+        }
         statusEl.innerHTML = `
-          <span class="text-slate-300 text-[10.5px] truncate">🌐 온라인 랭크 · 친구 추가</span>
+          <span class="text-slate-300 text-[10.5px] truncate">🌐 온라인 자동매칭 · 랭크</span>
           <button id="btnGoogleLogin" type="button" class="shrink-0 px-2.5 py-1 rounded-lg bg-gradient-to-r from-sky-400 to-blue-500 hover:from-sky-300 hover:to-blue-400 text-slate-950 font-black text-[11px] shadow transition active:scale-95">
             G 구글 로그인
           </button>
