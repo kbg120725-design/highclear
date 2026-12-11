@@ -296,9 +296,9 @@
         <div class="absolute inset-0 bg-gradient-to-b from-slate-950/75 via-slate-950/10 to-slate-950/88"></div>
       </div>
       <!-- HOME VIEW (Clean Asymmetric Arcade Game Lobby — Key-Art Poster Center!) -->
-      <div id="homeView" class="w-full max-w-md flex-1 flex flex-col justify-between py-1">
+      <div id="homeView" class="w-full max-w-md flex-1 flex flex-col justify-between py-0.5">
         <!-- Top Lobby Header: Profile Card + Quick Actions -->
-        <div class="space-y-2.5">
+        <div class="space-y-1.5">
           <!-- Firebase Online Account & Friend ID Bar -->
           <div id="user-status-bar" class="relative z-30 pointer-events-auto brawl-pill w-full px-3 py-1.5 rounded-xl bg-slate-950/95 border border-sky-400/60 backdrop-blur-md flex items-center justify-between gap-2 text-[11px] font-bold text-slate-200 shadow-lg">
             <span class="text-slate-400">🔄 온라인 서버 연결 중...</span>
@@ -341,10 +341,10 @@
         </div>
 
         <!-- Wide Open Center 3D Court View -->
-        <div class="flex-1 min-h-[72px] pointer-events-none"></div>
+        <div class="flex-1 min-h-[24px] pointer-events-none"></div>
 
         <!-- Compact Asymmetric Bottom Game Dock -->
-        <div class="w-full space-y-2 pb-[max(0.4rem,env(safe-area-inset-bottom))]">
+        <div class="w-full space-y-1.5 pb-[max(0.3rem,env(safe-area-inset-bottom))]">
           <!-- Prestige Bar: High-Contrast Achievement Title + Story Trophy Counter -->
           <div class="flex items-center justify-between gap-1.5">
             <button id="homeTitlePill" type="button" class="brawl-pill bg-slate-950/92 hover:bg-slate-900 px-3 py-1.5 rounded-xl border-2 border-sky-400/80 text-[11px] sm:text-xs font-black text-white flex items-center gap-1.5 max-w-[68%] transition active:scale-95">
@@ -378,12 +378,12 @@
           </div>
 
           <!-- Online Real-Time Auto Matchmaking Button -->
-          <button id="btnAutoMatchLobby" type="button" class="arcade-btn w-full py-2.5 px-3 rounded-2xl bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 text-white flex items-center justify-between gap-2 shadow-lg">
+          <button id="btnAutoMatchLobby" type="button" class="arcade-btn w-full py-2 px-3 rounded-2xl bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 text-white flex items-center justify-between gap-2 shadow-lg">
             <span class="flex items-center gap-2 min-w-0">
-              <span class="text-lg leading-none">⚡</span>
+              <span class="text-base leading-none">⚡</span>
               <span class="flex flex-col text-left leading-tight min-w-0">
-                <span class="stroke-sm text-sm font-black tracking-tight truncate">실시간 자동 매칭 (온라인 1:1)</span>
-                <span class="text-[10px] font-bold text-purple-100/95 truncate">동시 접속자와 즉시 연결 · 없으면 AI 자동 전환</span>
+                <span class="stroke-sm text-[13.5px] font-black tracking-tight truncate">실시간 자동 매칭 (온라인 1:1)</span>
+                <span class="text-[9.5px] font-bold text-purple-100/95 truncate">동시 접속자와 즉시 연결 · 없으면 AI 자동 전환</span>
               </span>
             </span>
             <span class="px-2.5 py-1 rounded-xl bg-amber-300 text-slate-950 text-[10.5px] font-black shrink-0 shadow">매칭 시작 ▸</span>
@@ -1351,6 +1351,9 @@
           <span class="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/50 text-amber-300 text-[10px] shrink-0">${tier} ${userData.rankScore}</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
+          <button type="button" onclick="startAutoMatchmaking()" class="px-1.5 py-0.5 rounded-lg bg-gradient-to-r from-purple-500 to-pink-500 text-white text-[10px] font-black shadow transition active:scale-95">
+            ⚡ 매칭
+          </button>
           <button type="button" onclick="copyMyFriendCode('${userData.friendCode}')" class="px-1.5 py-0.5 rounded-lg bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/60 text-sky-200 text-[10px] font-black transition" title="클릭해서 내 ID 복사">
             ${userData.friendCode} 📋
           </button>
@@ -1358,7 +1361,7 @@
             👥 친구
           </button>
           <button type="button" onclick="logoutUser()" class="px-1.5 py-0.5 rounded-lg bg-slate-800 hover:bg-rose-600/80 text-slate-300 hover:text-white text-[10px] font-bold transition">
-            로그아웃
+            나가기
           </button>
         </div>
       `;
