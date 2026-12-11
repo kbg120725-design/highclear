@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BadmintonAudio } from './audio.js?v=20261208g';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261208g';
+import { BadmintonAudio } from './audio.js?v=20261209y';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261211a';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -30,10 +31,11 @@ const fxCtx = fxCanvas.getContext('2d');
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 const isMobileViewport = window.innerWidth < 768 || ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-const initDpr = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.15 : 2);
+const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
+const initDpr = Math.min(window.devicePixelRatio || 1, 2);
 renderer.setPixelRatio(initDpr);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = isMobileViewport ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 glWrap.appendChild(renderer.domElement);
@@ -83,7 +85,7 @@ scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.92));
 const mainLight = new THREE.DirectionalLight(0xfffbeb, 1.55);
 mainLight.position.set(9.5, 15.0, 5.5); // Crisp diagonal sunlight casting soft shadows across court!
 mainLight.castShadow = true;
-const _shadowRes = isMobileViewport ? 1024 : 2048;
+const _shadowRes = isMobileViewport ? 1536 : 2048;
 mainLight.shadow.mapSize.width = _shadowRes;
 mainLight.shadow.mapSize.height = _shadowRes;
 mainLight.shadow.camera.near = 2; mainLight.shadow.camera.far = 34;
@@ -92,11 +94,11 @@ mainLight.shadow.camera.top = 9.5; mainLight.shadow.camera.bottom = -9.5;
 mainLight.shadow.bias = -0.0004;
 scene.add(mainLight);
 
-const rimCyan = new THREE.DirectionalLight(0x38bdf8, 0.42);
+const rimCyan = new THREE.DirectionalLight(0xdbeafe, 0.26);
 rimCyan.position.set(-7, 5.2, -8);
 scene.add(rimCyan);
 
-const rimWarm = new THREE.DirectionalLight(0xfda4af, 0.35);
+const rimWarm = new THREE.DirectionalLight(0xfff7ed, 0.26);
 rimWarm.position.set(7, 4.8, 8);
 scene.add(rimWarm);
 
@@ -109,11 +111,14 @@ scene.add(impactLight);
 function makeCourtTextures() {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 2048;
   const g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 0, c.height);
-  grad.addColorStop(0, '#0f6b63');
-  grad.addColorStop(0.5, '#12857a');
-  grad.addColorStop(1, '#0e665e');
-  g.fillStyle = grad; g.fillRect(0, 0, c.width, c.height);
+
+  // Authentic Yonex AC364 BWF Official Badminton Court Mat Green (Hue ~146°, zero teal/blue cast!)
+  // 1) Outer mat apron (slightly deeper Yonex green border outside the white lines)
+  const apronGrad = g.createLinearGradient(0, 0, 0, c.height);
+  apronGrad.addColorStop(0, '#166338');
+  apronGrad.addColorStop(0.5, '#196f3f');
+  apronGrad.addColorStop(1, '#166338');
+  g.fillStyle = apronGrad; g.fillRect(0, 0, c.width, c.height);
 
   const mx = (0.65 / 7.4) * c.width, my = (0.80 / 15.0) * c.height;
   const cw = c.width - mx * 2, ch = c.height - my * 2;
@@ -122,9 +127,36 @@ function makeCourtTextures() {
   const shortOff = (1.98 / 6.7) * (ch / 2);
   const backOff = (0.76 / 6.7) * (ch / 2);
 
-  g.fillStyle = 'rgba(255,255,255,0.032)';
+  // 2) Main playing court surface (authentic Yonex tournament green — symmetric top-to-bottom!)
+  const courtGrad = g.createLinearGradient(0, my, 0, my + ch);
+  courtGrad.addColorStop(0, '#1d7a46');
+  courtGrad.addColorStop(0.5, '#228b4e');
+  courtGrad.addColorStop(1, '#1d7a46');
+  g.fillStyle = courtGrad;
+  g.fillRect(mx, my, cw, ch);
+
+  // Subtle singles court focus highlight
+  g.fillStyle = 'rgba(255,255,255,0.025)';
   g.fillRect(mx + singlesInset, my, cw - singlesInset * 2, ch);
 
+  // 3) Authentic Yonex AC364 5-piece PVC roll longitudinal seams (ultra-subtle realism!)
+  for (let s = 1; s < 5; s++) {
+    const sx = Math.round((c.width / 5) * s);
+    g.fillStyle = 'rgba(0, 0, 0, 0.085)';
+    g.fillRect(sx - 1, 0, 2, c.height);
+    g.fillStyle = 'rgba(255, 255, 255, 0.032)';
+    g.fillRect(sx + 1, 0, 1, c.height);
+  }
+
+  // 4) Fine non-slip PVC sand-grain micro-texture on the mat
+  for (let i = 0; i < 6500; i++) {
+    const gx = Math.random() * c.width;
+    const gy = Math.random() * c.height;
+    g.fillStyle = (i & 1) ? 'rgba(255,255,255,0.022)' : 'rgba(0,0,0,0.028)';
+    g.fillRect(gx, gy, 3, 3);
+  }
+
+  // 5) Crisp BWF 40mm pure white court lines
   g.strokeStyle = '#ffffff';
   g.lineWidth = 13;
   g.strokeRect(mx, my, cw, ch);
@@ -139,16 +171,15 @@ function makeCourtTextures() {
   g.moveTo(c.width / 2, netY + shortOff); g.lineTo(c.width / 2, my + ch);
   g.stroke();
 
-  // Clean spotless court surface (no center decals)
-
+  // Matte anti-glare PVC pebbled roughness & micro-bump map
   const rc = document.createElement('canvas'); rc.width = 512; rc.height = 512;
-  const rg = rc.getContext('2d'); rg.fillStyle = '#aaaaaa'; rg.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 5000; i++) {
-    const v = 135 + Math.floor(Math.random() * 50);
-    rg.fillStyle = `rgb(${v},${v},${v})`; rg.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+  const rg = rc.getContext('2d'); rg.fillStyle = '#bcbcbc'; rg.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 7000; i++) {
+    const v = 155 + Math.floor(Math.random() * 55);
+    rg.fillStyle = `rgb(${v},${v},${v})`; rg.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
   }
 
-  const mapTex = new THREE.CanvasTexture(c); mapTex.anisotropy = 8; mapTex.colorSpace = THREE.SRGBColorSpace;
+  const mapTex = new THREE.CanvasTexture(c); mapTex.anisotropy = maxAniso; mapTex.colorSpace = THREE.SRGBColorSpace;
   const roughTex = new THREE.CanvasTexture(rc); roughTex.wrapS = roughTex.wrapT = THREE.RepeatWrapping; roughTex.repeat.set(8, 16);
   return { mapTex, roughTex };
 }
@@ -192,7 +223,7 @@ function makeABoardTexture() {
   drawABoardCanvas(ARENA_BOARD_DEFAULT_TEXT, '#f59e0b');
   const tex = new THREE.CanvasTexture(aBoardCanvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = maxAniso;
   aBoardTexRef = tex;
   return tex;
 }
@@ -228,7 +259,7 @@ const courtMat = new THREE.Mesh(
   new THREE.PlaneGeometry(7.4, 15.0),
   new THREE.MeshStandardMaterial({
     map: courtTex.mapTex, roughnessMap: courtTex.roughTex, bumpMap: courtTex.roughTex,
-    bumpScale: 0.005, roughness: 0.48, metalness: 0.04, envMapIntensity: 0.44,
+    bumpScale: 0.006, roughness: 0.78, metalness: 0.01, envMapIntensity: 0.06,
   })
 );
 courtMat.rotation.x = -Math.PI / 2; courtMat.receiveShadow = true;
@@ -1300,12 +1331,136 @@ const shuttleMesh = createShuttle3D();
 // Strict 24-Point Equalized Fair Balance across ALL rackets (pwr + ctrl + spd = 24, symmetric trade-offs!)
 let selectedRacketId = 'starter';
 
+const racketStringTexCache = new Map();
+function getRacketStringTexture(stencilId = 'none') {
+  const key = stencilId || 'none';
+  if (racketStringTexCache.has(key)) return racketStringTexCache.get(key);
+  const sc = document.createElement('canvas'); sc.width = 512; sc.height = 512;
+  const sg = sc.getContext('2d');
+  // 1) Crisp 22x22 pearl-white tournament badminton stringbed (transparent gaps!)
+  sg.lineCap = 'butt';
+  sg.lineWidth = 6.2;
+  for (let i = 18; i < 512; i += 22) {
+    sg.strokeStyle = '#f8fafc';
+    sg.beginPath(); sg.moveTo(i, 0); sg.lineTo(i, 512); sg.stroke();
+    sg.strokeStyle = '#e2e8f0';
+    sg.beginPath(); sg.moveTo(0, i); sg.lineTo(512, i); sg.stroke();
+  }
+  // 2) Authentic stencil ink dyed strictly onto the string lines via source-atop!
+  const item = (SHOP_ITEMS.stencil || []).find((x) => x.id === key);
+  if (item && item.ink) {
+    sg.save();
+    sg.globalCompositeOperation = 'source-atop';
+    sg.fillStyle = item.ink;
+    sg.strokeStyle = item.ink;
+    sg.translate(256, 256);
+    // Compensate for ovalHead (0.85, 1.15) so stencil proportions look natural on the racket face
+    sg.scale(1.14, 0.90);
+    if (key === 'heart') {
+      sg.beginPath();
+      sg.moveTo(0, 125);
+      sg.bezierCurveTo(-155, 35, -165, -110, -78, -118);
+      sg.bezierCurveTo(-30, -122, -4, -84, 0, -64);
+      sg.bezierCurveTo(4, -84, 30, -122, 78, -118);
+      sg.bezierCurveTo(165, -110, 155, 35, 0, 125);
+      sg.closePath();
+      sg.fill();
+    } else if (key === 'spade') {
+      sg.beginPath();
+      sg.moveTo(0, -135);
+      sg.bezierCurveTo(155, -25, 155, 92, 62, 92);
+      sg.bezierCurveTo(28, 92, 10, 72, 6, 56);
+      sg.lineTo(28, 128);
+      sg.lineTo(-28, 128);
+      sg.lineTo(-6, 56);
+      sg.bezierCurveTo(-10, 72, -28, 92, -62, 92);
+      sg.bezierCurveTo(-155, 92, -155, -25, 0, -135);
+      sg.closePath();
+      sg.fill();
+    } else if (key === 'clover') {
+      const r = 64;
+      sg.beginPath(); sg.arc(0, -68, r, 0, Math.PI * 2); sg.fill();
+      sg.beginPath(); sg.arc(-68, 26, r, 0, Math.PI * 2); sg.fill();
+      sg.beginPath(); sg.arc(68, 26, r, 0, Math.PI * 2); sg.fill();
+      sg.beginPath();
+      sg.moveTo(-12, 30); sg.lineTo(12, 30); sg.lineTo(30, 134); sg.lineTo(-30, 134);
+      sg.closePath(); sg.fill();
+    } else if (key === 'v_mark') {
+      sg.beginPath();
+      sg.moveTo(-132, -116);
+      sg.lineTo(-66, -116);
+      sg.lineTo(0, 52);
+      sg.lineTo(66, -116);
+      sg.lineTo(132, -116);
+      sg.lineTo(26, 132);
+      sg.lineTo(-26, 132);
+      sg.closePath();
+      sg.fill();
+    } else if (key === 'pro_twin') {
+      // Photo-inspired classic tournament twin triangles + twin circles!
+      sg.beginPath();
+      sg.moveTo(-74, -126); sg.lineTo(-140, 10); sg.lineTo(-10, 10); sg.closePath(); sg.fill();
+      sg.beginPath();
+      sg.moveTo(74, -126); sg.lineTo(10, 10); sg.lineTo(140, 10); sg.closePath(); sg.fill();
+      sg.beginPath(); sg.arc(-68, 86, 52, 0, Math.PI * 2); sg.fill();
+      sg.beginPath(); sg.arc(68, 86, 52, 0, Math.PI * 2); sg.fill();
+    } else if (key === 'shuttle') {
+      // Bold badminton shuttlecock stencil
+      sg.beginPath(); sg.arc(0, 96, 44, 0, Math.PI * 2); sg.fill();
+      sg.beginPath();
+      sg.moveTo(-36, 74); sg.lineTo(-122, -112); sg.lineTo(-62, -124); sg.lineTo(-16, 62); sg.closePath(); sg.fill();
+      sg.beginPath();
+      sg.moveTo(36, 74); sg.lineTo(122, -112); sg.lineTo(62, -124); sg.lineTo(16, 62); sg.closePath(); sg.fill();
+      sg.beginPath();
+      sg.moveTo(-16, 66); sg.lineTo(-36, -132); sg.lineTo(36, -132); sg.lineTo(16, 66); sg.closePath(); sg.fill();
+    } else if (key === 'bolt') {
+      sg.beginPath();
+      sg.moveTo(24, -142);
+      sg.lineTo(-110, 16);
+      sg.lineTo(-16, 16);
+      sg.lineTo(-42, 142);
+      sg.lineTo(110, -24);
+      sg.lineTo(16, -24);
+      sg.closePath();
+      sg.fill();
+    }
+    sg.restore();
+  }
+  const tex = new THREE.CanvasTexture(sc);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  racketStringTexCache.set(key, tex);
+  return tex;
+}
+
+function applyRacketCustomization(p, stencilId, gripId) {
+  const mats = p?.activeRacket?.userData?.mats;
+  if (!mats) return;
+  if (mats.stringMat) {
+    const nextTex = getRacketStringTexture(stencilId || 'none');
+    if (mats.stringMat.map !== nextTex) {
+      mats.stringMat.map = nextTex;
+      mats.stringMat.needsUpdate = true;
+    }
+  }
+  if (mats.gripMat) {
+    const gItem = (SHOP_ITEMS.grip || []).find((x) => x.id === (gripId || 'default'));
+    if (gItem && gItem.gripHex !== null && gItem.gripHex !== undefined) {
+      mats.gripMat.color.setHex(gItem.gripHex);
+    } else if (p.racketSpec) {
+      mats.gripMat.color.setHex(p.racketSpec.gripColor);
+    }
+  }
+}
+
 function createRacket3D(specOrColor) {
   const spec = typeof specOrColor === 'object' ? specOrColor : RACKETS.bs12;
   const g = new THREE.Group();
   const gripMat = new THREE.MeshStandardMaterial({ color: spec.gripColor, roughness: 0.65 });
-  const shaftMat = new THREE.MeshStandardMaterial({ color: spec.shaftColor, metalness: 0.65, roughness: 0.28 });
-  const frameMat = new THREE.MeshStandardMaterial({ color: spec.frameColor, metalness: 0.65, roughness: 0.25 });
+  const shaftMat = new THREE.MeshStandardMaterial({ color: spec.shaftColor, metalness: 0.45, roughness: 0.26 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: spec.frameColor, metalness: 0.42, roughness: 0.24 });
   const accentMat = new THREE.MeshStandardMaterial({ color: spec.accentColor, roughness: 0.30, metalness: 0.35 });
 
   // Spiral-wrapped pro overgrip texture (diagonal Yonex AC102 grip seams!)
@@ -1319,53 +1474,42 @@ function createRacket3D(specOrColor) {
   const gripTex = new THREE.CanvasTexture(gc); gripTex.wrapS = gripTex.wrapT = THREE.RepeatWrapping;
   gripMat.map = gripTex; gripMat.needsUpdate = true;
 
-  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.022, 0.21, 14), gripMat);
+  // Authentic Slim BWF Pro Badminton Racket Proportions (ultra-thin shaft, sleek aerodynamic frame, slim grip!)
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.0135, 0.0155, 0.20, 14), gripMat);
   grip.position.y = 0.075; g.add(grip);
-  // Metallic Chrome Butt-Cap Emblem at bottom of handle!
-  const buttCap = new THREE.Mesh(new THREE.CylinderGeometry(0.0235, 0.024, 0.018, 14), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.22 }));
-  buttCap.position.y = -0.032; g.add(buttCap);
-  // Pro racket tapered front cone + gold collar ring
-  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.019, 0.048, 14), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.32, metalness: 0.3 }));
-  cone.position.y = 0.202; g.add(cone);
-  const coneRing = new THREE.Mesh(new THREE.TorusGeometry(0.0105, 0.0022, 8, 16), accentMat);
-  coneRing.rotation.x = Math.PI / 2; coneRing.position.y = 0.225; g.add(coneRing);
+  // Slim Metallic Butt-Cap Emblem at bottom of handle
+  const buttCap = new THREE.Mesh(new THREE.CylinderGeometry(0.0165, 0.017, 0.014, 14), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.22 }));
+  buttCap.position.y = -0.028; g.add(buttCap);
+  // Slim badminton tapered front cone + accent collar ring
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0135, 0.044, 14), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.32, metalness: 0.3 }));
+  cone.position.y = 0.197; g.add(cone);
+  const coneRing = new THREE.Mesh(new THREE.TorusGeometry(0.0062, 0.0014, 8, 16), accentMat);
+  coneRing.rotation.x = Math.PI / 2; coneRing.position.y = 0.218; g.add(coneRing);
 
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.0095, 0.33, 10), shaftMat);
-  shaft.position.y = 0.375; g.add(shaft);
-  // Built-in T-joint throat reinforcement
-  const tJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.011, 0.036, 10), frameMat);
-  tJoint.position.y = 0.53; g.add(tJoint);
+  // Ultra-slim high-modulus graphite badminton shaft (long & whippy, NOT thick tennis throat!)
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0052, 0.355, 10), shaftMat);
+  shaft.position.y = 0.392; g.add(shaft);
+  // Sleek built-in badminton T-joint
+  const tJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0065, 0.024, 10), frameMat);
+  tJoint.position.y = 0.562; g.add(tJoint);
 
-  const headGroup = new THREE.Group(); headGroup.position.y = 0.68;
-  // Unified ovalHead scaling container so rotated accent arcs hug the oval frame with ZERO sticking-out horns!
-  const ovalHead = new THREE.Group(); ovalHead.scale.set(0.84, 1.12, 1.0); headGroup.add(ovalHead);
-  const frame = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.014, 12, 32), frameMat);
+  const headGroup = new THREE.Group(); headGroup.position.y = 0.705;
+  // Sleek aerodynamic isometric badminton oval (thin 6.8mm tube profile!)
+  const ovalHead = new THREE.Group(); ovalHead.scale.set(0.85, 1.15, 1.0); headGroup.add(ovalHead);
+  const frame = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.0068, 12, 36), frameMat);
   frame.castShadow = true; ovalHead.add(frame);
 
-  const accent = new THREE.Mesh(new THREE.TorusGeometry(0.150, 0.0148, 10, 18, Math.PI * 0.46), accentMat);
-  accent.rotation.z = Math.PI * 0.27; ovalHead.add(accent);
+  const accent = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.0074, 10, 18, Math.PI * 0.44), accentMat);
+  accent.rotation.z = Math.PI * 0.28; ovalHead.add(accent);
 
-  const accent2 = new THREE.Mesh(new THREE.TorusGeometry(0.150, 0.0148, 10, 18, Math.PI * 0.46), accentMat);
-  accent2.rotation.z = Math.PI * 1.27; ovalHead.add(accent2);
+  const accent2 = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.0074, 10, 18, Math.PI * 0.44), accentMat);
+  accent2.rotation.z = Math.PI * 1.28; ovalHead.add(accent2);
 
-  g.userData.mats = { gripMat, shaftMat, frameMat, accentMat };
-
-  const sc = document.createElement('canvas'); sc.width = 256; sc.height = 256;
-  const sg = sc.getContext('2d'); sg.strokeStyle = 'rgba(255,255,255,0.88)'; sg.lineWidth = 2.8;
-  for (let i = 12; i < 256; i += 14) {
-    sg.beginPath(); sg.moveTo(i, 0); sg.lineTo(i, 256); sg.stroke();
-    sg.beginPath(); sg.moveTo(0, i); sg.lineTo(256, i); sg.stroke();
-  }
-  // Crisp Pro Stringbed Stencil Emblem (two-tone V-wing pro mark)
-  sg.strokeStyle = 'rgba(15, 23, 42, 0.78)'; sg.lineWidth = 13; sg.lineCap = 'round'; sg.lineJoin = 'round';
-  sg.beginPath(); sg.moveTo(74, 86); sg.lineTo(128, 178); sg.lineTo(182, 86); sg.stroke();
-  sg.strokeStyle = 'rgba(250, 204, 21, 0.75)'; sg.lineWidth = 5;
-  sg.beginPath(); sg.moveTo(92, 92); sg.lineTo(128, 154); sg.lineTo(164, 92); sg.stroke();
-  const stringbed = new THREE.Mesh(
-    new THREE.CircleGeometry(0.142, 24),
-    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, opacity: 0.72, side: THREE.DoubleSide })
-  );
-  stringbed.scale.set(0.84, 1.12, 1.0); headGroup.add(stringbed);
+  const strTex = getRacketStringTexture('none');
+  const stringMat = new THREE.MeshBasicMaterial({ map: strTex, transparent: true, opacity: 0.94, depthWrite: false, side: THREE.DoubleSide });
+  const stringbed = new THREE.Mesh(new THREE.CircleGeometry(0.128, 28), stringMat);
+  stringbed.scale.set(0.85, 1.15, 1.0); headGroup.add(stringbed);
+  g.userData.mats = { gripMat, shaftMat, frameMat, accentMat, stringMat };
   g.add(headGroup);
   return g;
 }
@@ -2333,7 +2477,7 @@ function createPlayer(id, z) {
   root.add(rig.group);
 
   return {
-    id, isFemale, root, groundRing, groundRingOuter, rig,
+    id, isFemale, charId: isFemale ? 'taehee' : 'taeo', modelKey: isFemale ? 'female' : 'male', root, groundRing, groundRingOuter, rig,
     customModel: null, customMixer: null, customRacket: null,
     x: 0, y: 0, z, vx: 0, vy: 0, vz: 0, prevVx: 0, prevVz: 0,
     leanX: 0, leanZ: 0, landSquash: 0,
@@ -2435,18 +2579,1232 @@ function attachCustomGlbToPlayer(p, file) {
   });
 }
 
-function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
+function applyTripoHandGrip(p) {
+  if (!p || !p.customIsTripo || !p.customFingerBones || !p.customFingerRestQ) return;
+  const isLeft = p.handedness === 'left';
+  const rkPref = isLeft ? 'L_' : 'R_';
+  const frPref = isLeft ? 'R_' : 'L_';
+  const qCurl = new THREE.Quaternion();
+  const axX = new THREE.Vector3(1, 0, 0);
+  const axZ = new THREE.Vector3(0, 0, 1);
+  const qAux = new THREE.Quaternion();
+
+  const curlFinger = (pref, name, radX, radZ = 0) => {
+    const b = p.customFingerBones[pref + name];
+    const rq = p.customFingerRestQ[pref + name];
+    if (!b || !rq) return;
+    // R_ hand curls inward with +X; L_ hand curls inward with -X
+    const sgn = pref === 'R_' ? 1 : -1;
+    qCurl.setFromAxisAngle(axX, radX * sgn);
+    b.quaternion.copy(rq).multiply(qCurl);
+    if (radZ !== 0) {
+      qAux.setFromAxisAngle(axZ, radZ * sgn);
+      b.quaternion.multiply(qAux);
+    }
+  };
+
+  // Racket Hand: Firm authentic badminton forehand grip wrapped cleanly around overgrip!
+  curlFinger(rkPref, 'Thumb1', 0.48, 0.35);
+  curlFinger(rkPref, 'Thumb2', 0.52, 0.0);
+  curlFinger(rkPref, 'Thumb3', 0.35, 0.0);
+  ['Index', 'Mid', 'Ring', 'Pinky'].forEach((f, idx) => {
+    const extra = idx * 0.06; // Pinky & ring curl slightly tighter like a real badminton grip
+    curlFinger(rkPref, f + '1', 0.92 + extra, 0);
+    curlFinger(rkPref, f + '2', 1.15 + extra, 0);
+    curlFinger(rkPref, f + '3', 0.78 + extra, 0);
+  });
+
+  // Free Hand: Natural relaxed athletic semi-curled fingers (never flat mannequin hands!)
+  curlFinger(frPref, 'Thumb1', 0.22, 0.14);
+  curlFinger(frPref, 'Thumb2', 0.24, 0.0);
+  ['Index', 'Mid', 'Ring', 'Pinky'].forEach((f, idx) => {
+    curlFinger(frPref, f + '1', 0.28 + idx * 0.04, 0);
+    curlFinger(frPref, f + '2', 0.36 + idx * 0.05, 0);
+    curlFinger(frPref, f + '3', 0.22 + idx * 0.03, 0);
+  });
+}
+
+
+const _tripoGearTexCache = new Map();
+function getTripoGearFabricTex(c1, c2, style = 'tech') {
+  const key = `tg_${c1}_${c2}_${style}`;
+  if (_tripoGearTexCache.has(key)) return _tripoGearTexCache.get(key);
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 256;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = c1 || '#111827';
+  ctx.fillRect(0, 0, 256, 256);
+  if (style === 'ribbed') {
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    for (let x = 0; x < 256; x += 8) ctx.fillRect(x, 0, 3, 256);
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    for (let x = 4; x < 256; x += 8) ctx.fillRect(x, 0, 2, 256);
+  } else if (style === 'melange') {
+    for (let y = 0; y < 256; y += 4) {
+      ctx.fillStyle = (y % 8 === 0) ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.12)';
+      ctx.fillRect(0, y, 256, 2);
+    }
+  } else {
+    // Micro-knit athletic compression weave + crisp pro chevron accent bands
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    for (let y = 0; y < 256; y += 6) ctx.fillRect(0, y, 256, 2);
+    ctx.fillStyle = c2 || '#38bdf8';
+    ctx.fillRect(0, 20, 256, 14);
+    ctx.fillRect(0, 222, 256, 14);
+    ctx.globalAlpha = 0.85;
+    ctx.strokeStyle = c2 || '#38bdf8';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(0, 128); ctx.lineTo(64, 108); ctx.lineTo(128, 128); ctx.lineTo(192, 108); ctx.lineTo(256, 128);
+    ctx.stroke();
+    ctx.globalAlpha = 1.0;
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  _tripoGearTexCache.set(key, tex);
+  return tex;
+}
+
+function disposeTripoGearGroup(grp) {
+  if (!grp) return;
+  if (grp.parent) grp.parent.remove(grp);
+  grp.traverse((o) => {
+    if (o.isMesh) {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach((mt) => { if (mt && typeof mt.dispose === 'function') mt.dispose(); });
+      }
+    }
+  });
+}
+
+
+function normalizeCharId(charId, isFemale = false) {
+  if (charId === 'sijun') return 'sijun';
+  if (charId === 'siyeon') return 'siyeon';
+  if (charId === 'taehee' || charId === 'seoyeon' || charId === 'jia') return 'taehee';
+  if (charId === 'taeo' || charId === 'minjun') return 'taeo';
+  return isFemale ? 'taehee' : 'taeo';
+}
+function getModelKeyFromCharId(charId, isFemale = false) {
+  const cid = normalizeCharId(charId, isFemale);
+  if (cid === 'sijun') return 'male2';
+  if (cid === 'siyeon') return 'female2';
+  return cid === 'taehee' ? 'female' : 'male';
+}
+
+const _tripoUvMaskCache = { male: null, female: null, male2: null, female2: null };
+const _tripoDynTexCache = new Map();
+
+function hexToRgbArr(hex) {
+  if (typeof hex === 'number') return [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
+  const s = String(hex || '#ffffff').replace('#', '');
+  const n = parseInt(s.length === 3 ? s.split('').map((c) => c + c).join('') : s, 16) || 0xffffff;
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
+  const gKey = typeof modelKeyOrFem === 'string' ? modelKeyOrFem : (modelKeyOrFem ? 'female' : 'male');
+  const isFemale = (gKey === 'female' || gKey === 'female2');
+  const isV2 = (gKey === 'male2' || gKey === 'female2');
+  if (_tripoUvMaskCache[gKey]) return _tripoUvMaskCache[gKey];
+  let mesh = null;
+  sceneRoot.traverse((o) => { if (!mesh && o.isMesh && o.geometry && o.material?.map?.image) mesh = o; });
+  if (!mesh) return null;
+
+  const S = isMobileViewport ? 1024 : 1536;
+  const srcImg = mesh.material.map.image;
+  const baseCv = document.createElement('canvas');
+  baseCv.width = S; baseCv.height = S;
+  const baseCtx = baseCv.getContext('2d', { willReadFrequently: true });
+  baseCtx.drawImage(srcImg, 0, 0, S, S);
+  const baseData = baseCtx.getImageData(0, 0, S, S).data;
+  baseCv.width = 0; baseCv.height = 0;
+
+  // Rasterize 3D vertex (x, y, z) onto UV space using compact Int16Array (x10000) for mobile RAM safety!
+  const geom = mesh.geometry;
+  const posAttr = geom.attributes.position;
+  const uvAttr = geom.attributes.uv;
+  if (!posAttr || !uvAttr) return null;
+  const index = geom.index;
+  const triCount = index ? (index.count / 3) : (posAttr.count / 3);
+
+  const posYMap = new Int16Array(S * S);
+  const posXMap = new Int16Array(S * S);
+  const posZMap = new Int16Array(S * S);
+  const covered = new Uint8Array(S * S);
+
+  for (let t = 0; t < triCount; t++) {
+    const i0 = index ? index.getX(t * 3) : t * 3;
+    const i1 = index ? index.getX(t * 3 + 1) : t * 3 + 1;
+    const i2 = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+    const u0 = uvAttr.getX(i0) * (S - 1), v0 = uvAttr.getY(i0) * (S - 1);
+    const u1 = uvAttr.getX(i1) * (S - 1), v1 = uvAttr.getY(i1) * (S - 1);
+    const u2 = uvAttr.getX(i2) * (S - 1), v2 = uvAttr.getY(i2) * (S - 1);
+
+    const minX = Math.max(0, Math.floor(Math.min(u0, u1, u2)));
+    const maxX = Math.min(S - 1, Math.ceil(Math.max(u0, u1, u2)));
+    const minY = Math.max(0, Math.floor(Math.min(v0, v1, v2)));
+    const maxY = Math.min(S - 1, Math.ceil(Math.max(v0, v1, v2)));
+
+    const denom = (v1 - v2) * (u0 - u2) + (u2 - u1) * (v0 - v2);
+    if (Math.abs(denom) < 1e-6) continue;
+    const invD = 1 / denom;
+
+    const x0 = posAttr.getX(i0), y0 = posAttr.getY(i0), z0 = posAttr.getZ(i0);
+    const x1 = posAttr.getX(i1), y1 = posAttr.getY(i1), z1 = posAttr.getZ(i1);
+    const x2 = posAttr.getX(i2), y2 = posAttr.getY(i2), z2 = posAttr.getZ(i2);
+
+    for (let py = minY; py <= maxY; py++) {
+      for (let px = minX; px <= maxX; px++) {
+        const w0 = ((v1 - v2) * (px - u2) + (u2 - u1) * (py - v2)) * invD;
+        const w1 = ((v2 - v0) * (px - u2) + (u0 - u2) * (py - v2)) * invD;
+        const w2 = 1 - w0 - w1;
+        if (w0 >= -0.02 && w1 >= -0.02 && w2 >= -0.02) {
+          const idxP = py * S + px;
+          covered[idxP] = 1;
+          posXMap[idxP] = Math.round((w0 * x0 + w1 * x1 + w2 * x2) * 10000);
+          posYMap[idxP] = Math.round((w0 * y0 + w1 * y1 + w2 * y2) * 10000);
+          posZMap[idxP] = Math.round((w0 * z0 + w1 * z1 + w2 * z2) * 10000);
+        }
+      }
+    }
+  }
+
+  // Classify each UV pixel: 0=skin/other, 1=SHIRT, 2=SHORTS, 3=SHOES, 4=HAIR
+  const region = new Uint8Array(S * S);
+  const normY = new Uint8Array(S * S);
+  const normX = new Uint8Array(S * S);
+  for (let i = 0; i < S * S; i++) {
+    if (!covered[i]) continue;
+    const r = baseData[i * 4], g = baseData[i * 4 + 1], b = baseData[i * 4 + 2];
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    const sat = mx > 0 ? (mx - mn) / mx : 0;
+    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+    const wy = posYMap[i] * 0.0001, wx = posXMap[i] * 0.0001, wz = posZMap[i] * 0.0001;
+
+    // 4 = HAIR (per-model dedicated hair mask: male/female vivid hair vs male2/female2 dark charcoal hair!)
+    if (gKey === 'male2') {
+      const isEar2 = (wy >= 0.740 && wy <= 0.815 && wz > -0.025 && wz < 0.025 && Math.abs(wx) > 0.068);
+      const inFace2 = (wy >= 0.720 && wy <= 0.848 && wz > 0.028 && Math.abs(wx) < 0.068);
+      const isHairDark2 = !isEar2 && !inFace2 && wy > 0.760 && luma < 138 && sat < 0.32;
+      const isHairCrown2 = !isEar2 && wy > 0.862;
+      if (isHairDark2 || isHairCrown2) {
+        region[i] = 4;
+        continue;
+      }
+    } else if (gKey === 'female2') {
+      const isEarF2 = (wy >= 0.742 && wy <= 0.812 && wz > -0.015 && wz < 0.032 && Math.abs(wx) > 0.064 && luma > 115 && sat > 0.22);
+      const inFaceF2 = (wy >= 0.725 && wy <= 0.848 && wz > 0.048 && Math.abs(wx) < 0.062);
+      const isHairDarkF2 = !isEarF2 && !inFaceF2 && wy > 0.600 && luma < 142 && sat < 0.32;
+      const isHairCrownF2 = !isEarF2 && (wy > 0.865 || (wy > 0.610 && wz < -0.035));
+      if (isHairDarkF2 || isHairCrownF2) {
+        region[i] = 4;
+        continue;
+      }
+    } else if (!isFemale) {
+      const isMaleEar = (wy >= 0.740 && wy <= 0.808 && wz > -0.022 && wz < 0.028 && Math.abs(wx) > 0.068);
+      const isMaleHairColor = !isMaleEar && (wy > 0.820 || (wy > 0.762 && wz < 0.014)) && r > 120 && (r - g) > 58 && (r - b) > 92 && sat > 0.45;
+      const isMaleCrownTop = !isMaleEar && (wy > 0.878);
+      const isMaleSideDome = !isMaleEar && (wy > 0.815 && wz < 0.024 && Math.abs(wx) > 0.052);
+      const isMaleBackHeadDome = !isMaleEar && (wy > 0.740 && wy <= 0.985 && wz < 0.008 && Math.abs(wx) < 0.112);
+      if (isMaleHairColor || isMaleBackHeadDome || isMaleCrownTop || isMaleSideDome) {
+        region[i] = 4;
+        continue;
+      }
+    } else {
+      const isFemEar = (wy >= 0.742 && wy <= 0.805 && wz > -0.015 && wz < 0.028 && Math.abs(wx) > 0.068 && (r - g) < 88);
+      const isFemHairPink = (r > 110 && (r - g) > 88 && (b - g) > 8 && sat > 0.42);
+      const isFemHairDome = !isFemEar && (wy > 0.862 || (wy > 0.792 && wz < 0.032) || (wy > 0.804 && Math.abs(wx) > 0.060) || (wy > 0.650 && wz < -0.025));
+      if (!isFemEar && wy > 0.605 && (isFemHairPink || isFemHairDome)) {
+        region[i] = 4;
+        continue;
+      }
+    }
+    // 1 = SHIRT (dedicated per-model torso & short-sleeve bounds so bare arms NEVER get painted!)
+    if (gKey === 'male2') {
+      const inM2ShirtX = Math.abs(wx) < 0.162 && (Math.abs(wx) < 0.112 || wy >= 0.540);
+      if (wy >= 0.425 && wy <= 0.720 && inM2ShirtX && sat < 0.16 && luma > 118) {
+        region[i] = 1;
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.425) / 0.295) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.162) / 0.324) * 255)));
+        continue;
+      }
+    } else if (gKey === 'female2') {
+      const inF2ShirtX = Math.abs(wx) < 0.145 && (Math.abs(wx) < 0.102 || wy >= 0.585);
+      if (wy >= 0.500 && wy <= 0.718 && inF2ShirtX && sat < 0.16 && luma > 115) {
+        region[i] = 1;
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.500) / 0.218) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.145) / 0.290) * 255)));
+        continue;
+      }
+    } else if (isFemale) {
+      const inFemShirtX = Math.abs(wx) < 0.148 && (Math.abs(wx) < 0.104 || wy >= 0.545);
+      if (wy >= 0.440 && wy <= 0.675 && inFemShirtX && sat < 0.13 && luma > 125) {
+        region[i] = 1;
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.440) / 0.235) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.135) / 0.270) * 255)));
+        continue;
+      }
+    } else if (wy >= 0.435 && wy <= 0.705 && Math.abs(wx) < 0.174 && (Math.abs(wx) < 0.135 || wy >= 0.565) && sat < 0.16 && luma > 118) {
+      region[i] = 1;
+      normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.435) / 0.255) * 255)));
+      normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.16) / 0.32) * 255)));
+      continue;
+    }
+    // 2 = SHORTS / SKORT (dedicated per-model bounds)
+    if (gKey === 'male2') {
+      if (wy >= 0.270 && wy <= 0.442 && Math.abs(wx) < 0.125 && mx < 115 && sat < 0.32) {
+        region[i] = 2;
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.270) / 0.172) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.125) / 0.250) * 255)));
+        continue;
+      }
+    } else if (gKey === 'female2') {
+      if (wy >= 0.335 && wy <= 0.522 && Math.abs(wx) < 0.125 && mx < 135 && sat < 0.28) {
+        region[i] = 2;
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.335) / 0.187) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.125) / 0.250) * 255)));
+        continue;
+      }
+    } else if (isFemale) {
+      if (wy >= 0.325 && wy <= 0.462 && Math.abs(wx) < 0.125 && mx < 138 && sat < 0.26) {
+        region[i] = 2;
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.325) / 0.137) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.125) / 0.250) * 255)));
+        continue;
+      }
+    } else if (wy >= 0.23 && wy <= 0.495 && mx < 98 && sat < 0.36) {
+      region[i] = 2;
+      normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.23) / 0.265) * 255)));
+      normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.14) / 0.28) * 255)));
+      continue;
+    }
+    // 3 = SHOES (white sneakers at foot height)
+    if (wy < 0.112 && (sat < 0.22 || luma > 95)) {
+      region[i] = 3;
+      normY[i] = Math.max(0, Math.min(255, Math.round((wy / 0.112) * 255)));
+      continue;
+    }
+    // 5 = SKIN (face, neck, arms, hands, legs) — exclude eyes/brows/sclera/lips ONLY on the face so shadowed arms/legs stay 100% covered!
+    const faceMinZ = gKey === 'female2' ? 0.040 : (gKey === 'male2' ? 0.020 : 0.025);
+    const inFaceArea = (wy > 0.715 && wy < 0.858 && wz > faceMinZ && Math.abs(wx) < 0.072);
+    const isEyeSclera = inFaceArea && (sat < 0.16 && luma > 160);
+    const isDarkFeature = inFaceArea && (luma < (isV2 ? 94 : 86));
+    const isInnerLip = (wy > 0.70 && wy < 0.775 && wz > (gKey === 'female2' ? 0.055 : 0.046) && Math.abs(wx) < 0.04 && (r - g) > 40 && luma < 130);
+    if (!isEyeSclera && !isDarkFeature && !isInnerLip) {
+      region[i] = 5;
+      continue;
+    }
+  }
+
+  // 2-pass dilation onto UV gutter seams: dilate BOTH region AND posX/posY/posZ/normY/normX so zero seam cracks appear!
+  const regDil = new Uint8Array(region);
+  for (let pass = 0; pass < 2; pass++) {
+    const srcR = pass === 0 ? region : regDil;
+    const dstR = new Uint8Array(srcR);
+    for (let y = 1; y < S - 1; y++) {
+      for (let x = 1; x < S - 1; x++) {
+        const idx = y * S + x;
+        if (covered[idx] || srcR[idx] !== 0) continue;
+        let nb = -1;
+        if (srcR[idx - 1]) nb = idx - 1;
+        else if (srcR[idx + 1]) nb = idx + 1;
+        else if (srcR[idx - S]) nb = idx - S;
+        else if (srcR[idx + S]) nb = idx + S;
+        if (nb !== -1) {
+          dstR[idx] = srcR[nb];
+          normY[idx] = normY[nb];
+          normX[idx] = normX[nb];
+          posXMap[idx] = posXMap[nb];
+          posYMap[idx] = posYMap[nb];
+          posZMap[idx] = posZMap[nb];
+        }
+      }
+    }
+    regDil.set(dstR);
+  }
+
+  const res = { S, baseData, region: regDil, normY, normX, posXMap, posYMap, posZMap };
+  _tripoUvMaskCache[gKey] = res;
+  return res;
+}
+
+const _jerseyStampCache = new Map();
+function getJerseyGraphicStamp(key) {
+  if (_jerseyStampCache.has(key)) return _jerseyStampCache.get(key);
+  const cv = document.createElement('canvas');
+  let W = 128, H = 128;
+  if (key === 'korea_back') { W = 320; H = 160; }
+  else if (key === 'taegeuk' || key === 'chest_logo_w' || key === 'chest_logo_b') { W = 128; H = 80; }
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  g.clearRect(0, 0, W, H);
+
+  if (key === 'korea_back') {
+    g.fillStyle = '#ffffff';
+    g.font = '900 58px "Arial Black", Impact, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('K O R E A', W / 2, 52);
+    g.beginPath(); g.arc(W / 2 - 22, 112, 14, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(W / 2 + 22, 112, 14, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(W / 2 - 44, 88); g.lineTo(W / 2 - 8, 88); g.lineTo(W / 2 - 22, 108); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(W / 2 + 8, 88); g.lineTo(W / 2 + 44, 88); g.lineTo(W / 2 + 22, 108); g.closePath(); g.fill();
+  } else if (key === 'taegeuk') {
+    g.fillStyle = '#ffffff';
+    g.fillRect(12, 8, 104, 64);
+    g.strokeStyle = '#cbd5e1'; g.lineWidth = 3; g.strokeRect(12, 8, 104, 64);
+    g.beginPath(); g.arc(64, 40, 16, Math.PI, 0); g.fillStyle = '#dc2626'; g.fill();
+    g.beginPath(); g.arc(64, 40, 16, 0, Math.PI); g.fillStyle = '#1d4ed8'; g.fill();
+    g.strokeStyle = '#111827'; g.lineWidth = 4;
+    [[28,20,38,28],[90,28,100,20],[28,60,38,52],[90,52,100,60]].forEach(([x1,y1,x2,y2]) => {
+      g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2); g.stroke();
+    });
+  } else if (key === 'chest_logo_w' || key === 'chest_logo_b') {
+    g.fillStyle = key === 'chest_logo_w' ? '#ffffff' : '#111827';
+    g.beginPath(); g.arc(44, 52, 15, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(84, 52, 15, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(24, 24); g.lineTo(60, 24); g.lineTo(44, 44); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(68, 24); g.lineTo(104, 24); g.lineTo(84, 44); g.closePath(); g.fill();
+  }
+
+  const out = { w: W, h: H, data: g.getImageData(0, 0, W, H).data };
+  _jerseyStampCache.set(key, out);
+  return out;
+}
+
+function sampleJerseyStamp(stamp, u, v) {
+  if (!stamp || u < 0 || u > 1 || v < 0 || v > 1) return null;
+  const fx = Math.min(stamp.w - 1.001, Math.max(0, u * (stamp.w - 1)));
+  const fy = Math.min(stamp.h - 1.001, Math.max(0, (1 - v) * (stamp.h - 1)));
+  const x0 = fx | 0, y0 = fy | 0;
+  const x1 = Math.min(stamp.w - 1, x0 + 1), y1 = Math.min(stamp.h - 1, y0 + 1);
+  const tx = fx - x0, ty = fy - y0;
+  const w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
+  const d = stamp.data;
+  const p00 = (y0 * stamp.w + x0) * 4, p10 = (y0 * stamp.w + x1) * 4;
+  const p01 = (y1 * stamp.w + x0) * 4, p11 = (y1 * stamp.w + x1) * 4;
+  const a = (d[p00 + 3] * w00 + d[p10 + 3] * w10 + d[p01 + 3] * w01 + d[p11 + 3] * w11) / 255;
+  if (a < 0.04) return null;
+  const r = d[p00] * w00 + d[p10] * w10 + d[p01] * w01 + d[p11] * w11;
+  const g = d[p00 + 1] * w00 + d[p10 + 1] * w10 + d[p01 + 1] * w01 + d[p11 + 1] * w11;
+  const b = d[p00 + 2] * w00 + d[p10 + 2] * w10 + d[p01 + 2] * w01 + d[p11 + 2] * w11;
+  return [r, g, b, a];
+}
+
+function applyTripoDynamicTexture(p, gear) {
+  if (!p || !p.customModel || !p.customIsTripo) return;
+  const g = gear || p._lastGearSet;
+  if (!g) return;
+  const isFem = Boolean(p.isFemale);
+  const gKey = p.modelKey || getModelKeyFromCharId(g.charId || p.charId, isFem);
+  const isV2 = (gKey === 'male2' || gKey === 'female2');
+  const mask = _tripoUvMaskCache[gKey] || buildTripoUvRegionMask(p.customModel, gKey);
+  if (!mask) return;
+
+  const outId = g.outfit || 'default';
+  const shoeId = g.shoe || 'default';
+  const slvId = g.sleeve || 'none';
+  const legId = g.legsleeve || 'none';
+  const isLeft = p.handedness === 'left';
+  const accId = g.acc || 'no_band';
+  const skinId = g.skinColor || 'orig';
+  const hairColorId = g.hairColor || 'orig';
+  const texKey = `${gKey}|${outId}|${shoeId}|${slvId}|${legId}|${accId}|${isLeft ? 'L' : 'R'}|${skinId}|${hairColorId}`;
+
+  let dynTex = _tripoDynTexCache.get(texKey);
+  if (!dynTex) {
+    const { S, baseData, region, normY, normX, posXMap, posYMap, posZMap } = mask;
+    const out = (SHOP_ITEMS.outfit || []).find((x) => x.id === outId) || SHOP_ITEMS.outfit[0];
+    const shoe = (SHOP_ITEMS.shoe || []).find((x) => x.id === shoeId) || SHOP_ITEMS.shoe[0];
+    const slvItem = (SHOP_ITEMS.sleeve || []).find((x) => x.id === slvId);
+    const legItem = (SHOP_ITEMS.legsleeve || []).find((x) => x.id === legId);
+    const skinPal = SKIN_PALETTES.find((x) => x.id === skinId) || SKIN_PALETTES[0];
+    const tintSkin = Boolean(skinPal && !skinPal.isOriginal && skinPal.warm);
+    const skinRgb = tintSkin ? skinPal.warm : null;
+    const hairPal = HAIR_PALETTES.find((x) => x.id === hairColorId);
+    const dyeHair = Boolean(hairPal && !hairPal.isOriginal && hairPal.c1);
+    const hairC1 = dyeHair ? hexToRgbArr(hairPal.c1) : null;
+    const hairC2 = dyeHair ? hexToRgbArr(hairPal.c2 || hairPal.c1) : null;
+
+    const topC1 = hexToRgbArr(out.c1 || out.top || 0xffffff);
+    const topC2 = hexToRgbArr(out.c2 || out.trim || 0x111827);
+    const topC3 = hexToRgbArr(out.c3 || out.trim || 0x38bdf8);
+    const shCol = hexToRgbArr(out.shorts ?? 0x111827);
+    const shoeC1 = hexToRgbArr(shoe.c1 || shoe.shoe || 0xffffff);
+    const shoeC2 = hexToRgbArr(shoe.c2 || shoe.accent || 0x2563eb);
+    const shoeC3 = hexToRgbArr(shoe.c3 || 0xf8fafc);
+    const shoeStyle = shoe.style || 'plain';
+    const hasArmSlv = Boolean(slvItem && slvItem.id !== 'none');
+    const slvC1 = hasArmSlv ? hexToRgbArr(slvItem.c1 || '#111827') : null;
+    const slvC2 = hasArmSlv ? hexToRgbArr(slvItem.c2 || '#38bdf8') : null;
+    const hasLegSlv = Boolean(legItem && legItem.id !== 'none');
+    const legC1 = hasLegSlv ? hexToRgbArr(legItem.c1 || '#111827') : null;
+    const legC2 = hasLegSlv ? hexToRgbArr(legItem.c2 || '#38bdf8') : null;
+    const accItem = (SHOP_ITEMS.acc || []).find((x) => x.id === accId);
+    const hbStyle = accItem ? (accItem.hbStyle || 'off') : 'off';
+    const hasSkinHeadband = Boolean(accItem && hbStyle !== 'off' && hbStyle !== 'shades' && hbStyle !== 'crown');
+    const hbC1 = hasSkinHeadband ? hexToRgbArr(accItem.c1 || '#2563eb') : null;
+    const hbC2 = hasSkinHeadband ? hexToRgbArr(accItem.c2 || '#f8fafc') : null;
+    const legStyle = hasLegSlv ? (legItem.style || 'calf') : 'none';
+    const wear = out.wear || 'plain';
+    const isLongSleeve = Boolean(out.longSleeve);
+    const isLongPants = Boolean(out.longPants);
+    const pantsStyle = out.pantsStyle || 'plain';
+
+    const cv = document.createElement('canvas');
+    cv.width = S; cv.height = S;
+    const ctx = cv.getContext('2d');
+    const imgData = ctx.createImageData(S, S);
+    const dst = imgData.data;
+
+    for (let i = 0; i < S * S; i++) {
+      const p4 = i * 4;
+      const br = baseData[p4], bg = baseData[p4 + 1], bb = baseData[p4 + 2];
+      const reg = region[i];
+      const wx = posXMap[i] * 0.0001, wy = posYMap[i] * 0.0001, wz = posZMap[i] * 0.0001;
+
+      if (reg === 1 && outId !== 'default') {
+        // AUTHENTIC 2026 BADMINTON COLLECTION RENDERER (9 real Yonex-inspired designs + Rider/Victor/Casual!)
+        const shade = Math.max(0.42, Math.min(1.12, (0.299 * br + 0.587 * bg + 0.114 * bb) / 212));
+        const torsoYMin = gKey === 'female2' ? 0.506 : (gKey === 'male2' ? 0.428 : (isFem ? 0.446 : 0.435));
+        const torsoYMax = gKey === 'female2' ? 0.714 : (gKey === 'male2' ? 0.718 : (isFem ? 0.675 : 0.695));
+        const torsoZMid = gKey === 'female2' ? 0.019 : (gKey === 'male2' ? -0.016 : (isFem ? 0.040 : -0.008));
+        const torsoHalfW = gKey === 'female2' ? 0.102 : (gKey === 'male2' ? 0.112 : 0.128);
+        const ny = Math.max(0, Math.min(1, (wy - torsoYMin) / (torsoYMax - torsoYMin))); // 0=hem, 1=collar
+        const ax = Math.min(1, Math.abs(wx) / torsoHalfW); // 0=center, 1=side flank
+        const sx = wx / torsoHalfW; // signed: +X is character's LEFT, -X is character's RIGHT!
+        const isSleeve = Math.abs(wx) > (gKey === 'female2' ? 0.100 : (gKey === 'male2' ? 0.112 : (isFem ? 0.102 : 0.128)));
+        const isFront = wz >= torsoZMid;
+
+        let r = topC1[0], gg = topC1[1], b = topC1[2];
+        const blendCol = (c, a) => { r = r * (1 - a) + c[0] * a; gg = gg * (1 - a) + c[1] * a; b = b * (1 - a) + c[2] * a; };
+        const stampAt = (key, xMin, xMax, yMin, yMax, flipX = false) => {
+          if (isSleeve || sx < xMin || sx > xMax || ny < yMin || ny > yMax) return;
+          let u = (sx - xMin) / (xMax - xMin);
+          if (flipX) u = 1 - u;
+          const v = (ny - yMin) / (yMax - yMin);
+          const sp = sampleJerseyStamp(getJerseyGraphicStamp(key), u, v);
+          if (sp) blendCol(sp, sp[3]);
+        };
+
+        // ---- 9 REAL YONEX 2026 COLLECTION DESIGNS ----
+        if (wear === 'ynx_korea_269') {
+          // 8428.jpg: 코리아컬렉션 화이트 (앞: 화이트 + 우소매 퍼플 / 좌소매 골드 + 레드 카라 + 태극기 / 뒤: 딥블랙 + KOREA!)
+          if (!isFront && !isSleeve) {
+            r = 22; gg = 24; b = 30; // Deep black back panel!
+            stampAt('korea_back', -0.62, 0.62, 0.44, 0.78, true);
+          } else if (isSleeve) {
+            r = 248; gg = 250; b = 252;
+            if (wx < 0) { // Character's right sleeve: deep purple upper block + dark navy cuff
+              if (ny > 0.48) { r = 74; gg = 58; b = 152; }
+              if (Math.abs(wx) > (isFem ? 0.128 : 0.178)) { r = 24; gg = 28; b = 46; }
+            } else { // Character's left sleeve: gold-amber lower stripe + dark trim
+              if (ny < 0.56 && Math.abs(wx) > 0.145) { r = 242; gg = 178; b = 52; }
+              if (Math.abs(wx) > (isFem ? 0.130 : 0.182)) { r = 24; gg = 28; b = 46; }
+            }
+          } else {
+            // Front crisp white body + subtle black waist-side contour lines
+            r = 248; gg = 250; b = 252;
+            if (ax > 0.88 && ny < 0.78) { r = 24; gg = 26; b = 32; }
+            // Coral-red collar accents left & right of neckline!
+            if (ny > 0.89 && ax > 0.20 && ax < 0.52) { r = 232; gg = 72; b = 78; }
+            // Chest emblems: left chest Taegeukgi (+X), right chest black brand logo (-X)
+            stampAt('taegeuk', 0.24, 0.62, 0.66, 0.82, false);
+            stampAt('chest_logo_b', -0.62, -0.26, 0.67, 0.80, false);
+          }
+          // Back collar coral-red piping
+          if (!isFront && !isSleeve && ny > 0.90 && ax < 0.52) { r = 232; gg = 72; b = 78; }
+        } else if (wear === 'ynx_all_black') {
+          // 8430.jpg: TS-57 올블랙 프로 (매트 올블랙 + 레이어드 V넥 + 좌측 화이트 로고 + 우하단 화이트 슬릿)
+          r = 22; gg = 24; b = 28;
+          if (!isSleeve && isFront) {
+            const vD = (1 - ny) + ax * 0.52;
+            if (vD < 0.18 && ax < 0.42) { r = 36; gg = 38; b = 44; } // subtle matte V-collar sheen
+            stampAt('chest_logo_w', 0.25, 0.60, 0.66, 0.79, false);
+            if (ny < 0.14 && sx > 0.84) { r = 235; gg = 238; b = 242; } // subtle white side hem slit
+          }
+        } else if (wear === 'ynx_teal_lime') {
+          // 8432.jpg: TS-20 딥틸→화이트 그라데이션 + 네온 라임 소매/사이드 파이핑 + 넥 화이트 2선!
+          const gT = Math.max(0, Math.min(1, (0.46 - ny) / 0.42)); // bottom 46% fades smoothly to crisp white!
+          r = 24 * (1 - gT) + 244 * gT;
+          gg = 56 * (1 - gT) + 248 * gT;
+          b = 64 * (1 - gT) + 248 * gT;
+          if (isSleeve) {
+            r = 24; gg = 56; b = 64;
+            if (Math.abs(wx) > (isFem ? 0.128 : 0.176)) { r = 163; gg = 230; b = 53; } // Neon lime sleeve hem!
+          } else {
+            // Neon lime -> sky-mint vertical side-flank stripes!
+            if (ax > 0.82 && ny > 0.04 && ny < 0.78) {
+              const sT = Math.max(0, Math.min(1, (ny - 0.12) / 0.62));
+              r = 45 * (1 - sT) + 163 * sT;
+              gg = 212 * (1 - sT) + 230 * sT;
+              b = 191 * (1 - sT) + 53 * sT;
+            }
+            // Crisp thin white collar piping
+            if (ny > 0.90 && ax < 0.48) { r = 245; gg = 248; b = 250; }
+            if (isFront) stampAt('chest_logo_w', 0.24, 0.60, 0.66, 0.79, false);
+          }
+        } else if (wear === 'ynx_pink_stripe') {
+          // 8434.jpg: TS-16 화이트 상단 + 에메랄드틸·핫핑크·코랄 세로 스트라이프 + 딥네이비 V넥 & 사이드!
+          r = 248; gg = 250; b = 252;
+          if (!isSleeve) {
+            // Vertical multi-stripe color gradient on lower 65% of torso!
+            if (ny < 0.66 && ax < 0.82) {
+              const fade = Math.max(0, Math.min(1, (0.66 - ny) / 0.34));
+              let sr = 244, sg = 92, sb = 152; // Hot rose pink center
+              if (sx < -0.34) { sr = 18; sg = 148; sb = 136; } // Emerald-teal left stripe
+              else if (sx < -0.18) { sr = 94; sg = 185; sb = 175; } // Soft mint-teal transition
+              else if (sx > 0.42) { sr = 251; sg = 113; sb = 133; } // Coral-salmon stripe
+              else if (sx > 0.22) { sr = 249; sg = 168; sb = 195; } // Soft blush highlight stripe
+              blendCol([sr, sg, sb], fade * 0.94);
+            }
+            // Deep navy side-flank cut
+            if (ax > 0.84 && ny > 0.04 && ny < 0.84) { r = 26; gg = 38; b = 74; }
+            // Deep navy V-neck collar
+            if (isFront) {
+              const vD = (1 - ny) + ax * 0.50;
+              if (vD < 0.16 && ax < 0.44) { r = 26; gg = 38; b = 74; }
+              stampAt('chest_logo_b', 0.24, 0.60, 0.70, 0.82, false);
+            } else if (ny > 0.91 && ax < 0.46) { r = 26; gg = 38; b = 74; }
+          } else {
+            // White sleeve with navy underarm accent
+            if (ny < 0.56 && Math.abs(wx) < 0.16) { r = 26; gg = 38; b = 74; }
+          }
+        } else if (wear === 'ynx_blk_cyan') {
+          // 8436.jpg: TS-11 블랙 + 하단 좌측 로즈글로우 & 우측 아이스민트 글로우 + 화이트 V넥!
+          r = 20; gg = 22; b = 26;
+          if (!isSleeve) {
+            // Bottom-right (+X) ice-cyan glow & bottom-left (-X) rose-pink glow!
+            const dCyan = Math.hypot((sx - 0.78) * 0.9, (ny - 0.10) * 1.1);
+            const dRose = Math.hypot((sx + 0.72) * 0.9, (ny - 0.06) * 1.2);
+            if (dCyan < 0.78) blendCol([94, 234, 212], Math.pow(1 - dCyan / 0.78, 1.55) * 0.88);
+            if (dRose < 0.62) blendCol([232, 121, 150], Math.pow(1 - dRose / 0.62, 1.65) * 0.72);
+            if (isFront) {
+              const vD = (1 - ny) + ax * 0.50;
+              if (vD < 0.15 && ax < 0.44) { r = 248; gg = 250; b = 252; } // Crisp white V-neck!
+              stampAt('chest_logo_w', 0.24, 0.60, 0.66, 0.79, false);
+            } else if (ny > 0.91 && ax < 0.46) { r = 248; gg = 250; b = 252; }
+          } else {
+            // Black sleeve with crisp white cuff + cyan/rose highlight
+            if (Math.abs(wx) > (isFem ? 0.126 : 0.172)) { r = 245; gg = 248; b = 250; }
+            else if (Math.abs(wx) > 0.142 && ny > 0.50) { r = 72; gg = 210; b = 205; }
+          }
+        } else if (wear === 'ynx_sleeveless') {
+          // 8438.jpg: TR-02 미드나잇 블랙 민소매 (소매 영역을 피부톤으로 처리해 진짜 민소매 나시 구현!)
+          if (isSleeve) {
+            // Paint sleeve area with character's skin tone so it becomes a true sleeveless tank top!
+            if (tintSkin && skinRgb) {
+              const l01 = (0.299 * br + 0.587 * bg + 0.114 * bb) / 255;
+              const tn = Math.pow(Math.max(0.32, Math.min(1.04, l01 * 0.96 + 0.08)), 0.88);
+              r = skinRgb[0] * tn; gg = skinRgb[1] * tn; b = skinRgb[2] * tn;
+            } else {
+              r = 232; gg = 186; b = 152;
+            }
+          } else {
+            // Midnight navy-black body with fine vertical athletic pinstripe sheen
+            const stripe = (Math.floor((sx + 1) * 28) % 2 === 0) ? 7 : 0;
+            r = 22 + stripe; gg = 30 + stripe; b = 46 + stripe;
+            // Curved white side-mesh flank panels!
+            if (ax > 0.78 && ny > 0.28 && ny < 0.76) { r = 238; gg = 242; b = 248; }
+            // Crisp silver-white neck trim
+            if (ny > 0.90 && ax < 0.46) { r = 226; gg = 232; b = 240; }
+            if (isFront) stampAt('chest_logo_w', 0.24, 0.60, 0.68, 0.81, false);
+          }
+        } else if (wear === 'ynx_hangul_char') {
+          // 8450 & 8452.jpg: 264 한글에디션 다크차콜 래글런 + 두툼한 화이트 소매 커프스 + 핑크 밑단 슬릿 + 뒷목 태극기!
+          r = 48; gg = 50; b = 58;
+          if (isSleeve) {
+            // Bold crisp white sleeve cuff band (signature look of 8450/8452!)
+            if (Math.abs(wx) > (isFem ? 0.126 : 0.170)) { r = 244; gg = 246; b = 248; }
+          } else {
+            // Subtle raglan shoulder diagonal seam
+            const rag = Math.abs((ny - 0.56) - (1 - ax) * 0.58);
+            if (rag < 0.022 && ny > 0.55) { r = 36; gg = 38; b = 44; }
+            // Hot-pink triangular hem side slit!
+            if (ny < 0.16 && ax > 0.84 && (ax - 0.84) * 1.1 > ny) { r = 236; gg = 72; b = 128; }
+            if (isFront) {
+              stampAt('chest_logo_w', 0.24, 0.58, 0.64, 0.77, false);
+            } else {
+              // Mini Taegeukgi patch centered at upper back neck!
+              stampAt('taegeuk', -0.18, 0.18, 0.82, 0.95, true);
+            }
+          }
+        } else if (wear === 'ynx_kor_lavender') {
+          // 8461.jpg: 요넥스 20950YX 국가대표 라벤더 민소매 (소매 피부톤 + 톤온톤 웨이브 자카드 + 퍼리윙클 넥/암홀 트림 + 네이비 가슴 아크 + 태극기/로고!)
+          if (isSleeve) {
+            if (tintSkin && skinRgb) {
+              const l01 = (0.299 * br + 0.587 * bg + 0.114 * bb) / 255;
+              const tn = Math.pow(Math.max(0.32, Math.min(1.04, l01 * 0.96 + 0.08)), 0.88);
+              r = skinRgb[0] * tn; gg = skinRgb[1] * tn; b = skinRgb[2] * tn;
+            } else {
+              r = 232; gg = 186; b = 152;
+            }
+          } else {
+            // Soft pale lavender base with subtle tone-on-tone wave jacquard pattern
+            const wv = Math.sin(sx * 16 + Math.sin(ny * 14) * 1.4) * Math.cos(ny * 22 + sx * 6);
+            const jq = wv > 0.25 ? -9 : (wv < -0.35 ? 6 : 0);
+            r = 232 + jq; gg = 226 + jq; b = 242 + jq;
+            // Periwinkle-violet (#6d72c3) neckline & sleeveless armhole binding trim
+            const isNeckTrim = (ny > 0.88 && ax < 0.48);
+            const isArmholeTrim = (ax > 0.78 && ny > 0.44 && ny < 0.94);
+            if (isNeckTrim || isArmholeTrim) { r = 109; gg = 114; b = 195; }
+            if (isFront) {
+              // Signature curved deep navy chest arc (#1e2a54)
+              const arcY = 0.58 - (sx * sx) * 0.10;
+              if (ax < 0.58 && Math.abs(ny - arcY) < 0.024) { r = 30; gg = 42; b = 84; }
+              // Left chest mini Taegeukgi + right chest deep navy twin-wing logo
+              stampAt('taegeuk', -0.58, -0.22, 0.72, 0.85, false);
+              stampAt('chest_logo_b', 0.24, 0.56, 0.72, 0.84, false);
+            }
+          }
+        } else if (wear === 'ynx_kor_orange') {
+          // 8463.jpg: 요넥스 20939YX 국가대표 코랄 오렌지 반팔 (코랄 오렌지 + 실버화이트 가슴·소매 가로라인 + 태극기 + 등판 화이트 KOREA!)
+          r = 246; gg = 99; b = 67;
+          if (isSleeve) {
+            // Continuation of silver-white gradient stripe across upper sleeve
+            const slvDist = Math.abs(ny - 0.66);
+            if (slvDist < 0.032) {
+              const k = 1 - slvDist / 0.032;
+              blendCol([236, 240, 246], k * 0.82);
+            }
+          } else {
+            if (isFront) {
+              // Crisp silver-white horizontal gradient stripe across upper chest
+              const chDist = Math.abs(ny - 0.68);
+              if (chDist < 0.030) {
+                const k = 1 - chDist / 0.030;
+                blendCol([238, 242, 248], k * 0.88);
+              }
+              // Left chest mini Taegeukgi + right chest white twin-wing emblem
+              stampAt('taegeuk', -0.58, -0.22, 0.73, 0.86, false);
+              stampAt('chest_logo_w', 0.24, 0.56, 0.73, 0.85, false);
+            } else {
+              // Back crisp white curved neckline collar trim + bold white KOREA print
+              if (ny > 0.88 && ax < 0.44) { r = 248; gg = 250; b = 252; }
+              stampAt('korea_back', -0.56, 0.56, 0.50, 0.80, true);
+            }
+          }
+        } else if (wear === 'pro_kor') {
+          // 8420 & 8418.jpg: 국가대표 스페셜 (네이비 + 버건디 곡선 절개 + 화이트 파이핑 + V넥 + 밑단 밴드!)
+          const flankCurve = 0.56 + 0.16 * Math.sin(ny * Math.PI * 0.92);
+          if (!isSleeve && ax > flankCurve && ny > 0.07 && ny < 0.84) { r = topC2[0]; gg = topC2[1]; b = topC2[2]; }
+          if (!isSleeve && Math.abs(ax - flankCurve) < 0.045 && ny > 0.06 && ny < 0.80) blendCol(topC3, 0.95);
+          if (!isFront && !isSleeve && ny > 0.48 && ny < 0.86) {
+            if (Math.abs((ny - 0.50) - ax * 0.52) < 0.028 && ax > 0.14 && ax < 0.62) blendCol(topC2, 0.85);
+          }
+          if (isSleeve && Math.abs(wx) > 0.175) blendCol(topC2, 0.72);
+          if (!isSleeve && ny < 0.072) blendCol(topC3, 0.92);
+          if (!isSleeve && isFront) {
+            const vD = (1 - ny) + ax * 0.46;
+            if (vD < 0.16 && ax < 0.42) blendCol(topC3, 0.95);
+            else if (vD < 0.21 && ax < 0.46) blendCol(topC2, 0.90);
+          } else if (!isSleeve && !isFront && ny > 0.91 && ax < 0.44) blendCol(topC3, 0.92);
+        } else if (wear === 'grad_red') {
+          // STRIDER ST-10 Red-Black Diagonal Pro Cut
+          const k = Math.max(0, Math.min(1, (ny * 1.05 + sx * 0.24 - 0.28) / 0.56));
+          r = topC2[0] * (1 - k) + topC1[0] * k;
+          gg = topC2[1] * (1 - k) + topC1[1] * k;
+          b = topC2[2] * (1 - k) + topC1[2] * k;
+          if (isFront && !isSleeve && Math.abs((ny - 0.52) - sx * 0.42) < 0.036) blendCol(topC3, 0.92);
+          if (!isSleeve && ny < 0.068) blendCol(topC3, 0.88);
+        } else if (wear === 'black_flare' || wear === 'game') {
+          // Olympic Gold / Dragonfire Pro Tournament Flare
+          const flankCurve = 0.62 + 0.14 * Math.sin(ny * Math.PI);
+          if (!isSleeve && ax > flankCurve && ny > 0.07 && ny < 0.84) blendCol(topC2, 0.78);
+          if (!isSleeve && Math.abs(ax - flankCurve) < 0.036 && ny > 0.06 && ny < 0.82) blendCol(topC3, 0.92);
+          if (!isSleeve && Math.abs((ny - 0.56) - sx * 0.55) < 0.048) blendCol(topC3, 0.95);
+          else if (!isSleeve && Math.abs((ny - 0.42) + sx * 0.55) < 0.036) blendCol(topC2, 0.92);
+          if (!isSleeve && ny < 0.068) blendCol(topC3, 0.88);
+        } else if (wear === 'track') {
+          if ((isSleeve && Math.abs(wz - torsoZMid) < 0.022) || (!isSleeve && (Math.abs(ax - 0.76) < 0.045 || Math.abs(ax - 0.88) < 0.045))) {
+            r = topC2[0]; gg = topC2[1]; b = topC2[2];
+          } else if (isFront && !isSleeve && ax < 0.045) {
+            r = topC3[0]; gg = topC3[1]; b = topC3[2];
+          }
+        } else if (wear === 'hoodie' || wear === 'sweatshirt') {
+          const grain = (((i * 2654435761) >>> 24) & 15) - 7;
+          r = Math.max(0, Math.min(255, topC1[0] + grain * 0.6));
+          gg = Math.max(0, Math.min(255, topC1[1] + grain * 0.6));
+          b = Math.max(0, Math.min(255, topC1[2] + grain * 0.6));
+          if (ny < 0.09) { r *= 0.86; gg *= 0.86; b *= 0.86; }
+          if (wear === 'hoodie' && isFront && !isSleeve && ny > 0.54 && ny < 0.90 && Math.abs(ax - 0.14) < 0.035) blendCol(topC3, 0.95);
+          else if (wear === 'hoodie' && isFront && !isSleeve && ny > 0.12 && ny < 0.36 && ax < 0.52) { r *= 0.90; gg *= 0.90; b *= 0.90; }
+        }
+
+        dst[p4]     = Math.min(255, Math.round(r * shade));
+        dst[p4 + 1] = Math.min(255, Math.round(gg * shade));
+        dst[p4 + 2] = Math.min(255, Math.round(b * shade));
+        dst[p4 + 3] = 255;
+      } else if (reg === 2 && outId !== 'default') {
+        // SHORTS / SKORT: faithful matching bottom colors (e.g. 8452 Hangul Edition: khaki male / crisp white female skort!)
+        const lumaS = 0.299 * br + 0.587 * bg + 0.114 * bb;
+        const shadeS = Math.max(0.52, Math.min(1.22, (lumaS + 28) / 68));
+        let col = shCol;
+        const nyS = normY[i] / 255;
+        if (wear === 'ynx_hangul_char' && isFem) col = [246, 248, 250]; // 8452.jpg female crisp white skort!
+        else if (wear === 'ynx_kor_lavender') {
+          // 8461.jpg: pale lavender skort/shorts with signature deep navy bottom hem!
+          col = (nyS < 0.20) ? [30, 42, 84] : [232, 226, 242];
+        }
+        const axS = Math.min(1, Math.abs(wx) / 0.112);
+        const isSideTrim = (pantsStyle === 'track') && (axS > 0.82 && Math.abs(wz - (isFem ? 0.040 : -0.008)) < 0.026);
+        if (isSideTrim) col = topC3;
+        dst[p4]     = Math.min(255, Math.round(col[0] * shadeS));
+        dst[p4 + 1] = Math.min(255, Math.round(col[1] * shadeS));
+        dst[p4 + 2] = Math.min(255, Math.round(col[2] * shadeS));
+        dst[p4 + 3] = 255;
+      } else if (reg === 3 && shoeId !== 'default') {
+        // SHOES: High-detail multi-zone Yonex badminton court shoe renderer!
+        const shadeSh = Math.max(0.38, Math.min(1.16, (0.299 * br + 0.587 * bg + 0.114 * bb) / 205));
+        const ny = normY[i] / 255;
+        const fz = wz - (gKey === 'female2' ? 0.010 : (gKey === 'male2' ? -0.020 : (isFem ? 0.032 : -0.005))); // + = toe/forefoot, - = heel
+        const sideX = Math.abs(Math.abs(wx) - 0.068);
+        let sr = shoeC1[0], sg = shoeC1[1], sb = shoeC1[2];
+
+        if (shoeStyle === 'aerus_navy') {
+          // 8448.jpg: 에어러스 Z 네이비블루 (코발트 네이비 어퍼 + 딥네이비 칼라/텅 + 화이트 아웃솔 림 + 토 화이트 엠블럼)
+          const diag = Math.sin((fz * 180 + ny * 38)) > 0.35 ? 14 : 0;
+          sr = 22 + diag; sg = 68 + diag; sb = 156 + diag;
+          if (ny < 0.20) { sr = 246; sg = 248; sb = 252; } // Crisp white outsole rim
+          else if (ny > 0.72) { sr = 14; sg = 36; sb = 92; } // Deep navy padded collar & tongue
+          else if (fz > 0.038 && ny > 0.34 && ny < 0.56 && sideX < 0.022) { sr = 248; sg = 250; sb = 252; } // White toe emblem
+        } else if (shoeStyle === 'dial88_wy') {
+          // 8446.jpg: 88 다이얼 D3 화이트·옐로우 (화이트 어퍼 + 옐로우 아웃솔/힐칼라 + 그레이 힐 크래들 + 다크 BOA 다이얼)
+          sr = 248; sg = 250; sb = 252;
+          if (ny < 0.21) { sr = 250; sg = 204; sb = 21; } // Bright yellow rubber outsole!
+          else if (ny < 0.38 && fz < 0.015) { sr = 100; sg = 116; sb = 139; } // Sculpted cool-gray heel midsole cradle
+          else if (ny > 0.70 && fz < 0.012) { sr = 250; sg = 204; sb = 21; } // Yellow padded inner collar lining
+          else if (ny > 0.58 && ny < 0.78 && Math.abs(fz - 0.010) < 0.020 && sideX < 0.026) { sr = 42; sg = 46; sb = 54; } // BOA dial knob
+        } else if (shoeStyle === 'ray2_blk') {
+          // 8444.jpg: 스트라이더 레이2 블랙·레드 (카본블랙 어퍼 + 화이트 미드솔 + 크림슨 레드 텅/힐 풀탭 + 화이트 사이드 로고)
+          const mesh = ((Math.floor(ny * 40) + Math.floor(fz * 140)) & 1) ? 8 : 0;
+          sr = 28 + mesh; sg = 30 + mesh; sb = 34 + mesh;
+          if (ny < 0.14) { sr = 20; sg = 22; sb = 26; } // Black rubber tread
+          else if (ny < 0.33 && fz < 0.038) { sr = 246; sg = 248; sb = 252; } // Crisp white sculpted midsole
+          else if (ny > 0.73 && (fz < -0.018 || (fz > 0.008 && fz < 0.038))) { sr = 239; sg = 68; sb = 68; } // Vivid crimson heel & tongue pull-tabs!
+          else if (ny > 0.42 && ny < 0.62 && Math.abs(fz + 0.002) < 0.022 && sideX > 0.016) { sr = 244; sg = 246; sb = 250; } // White side emblem
+        } else if (shoeStyle === 'elz3_cyan' || shoeStyle === 'elz3_coral') {
+          // 8442.jpg: 이클립션 Z3 2027 (제트블랙 + 시안/퍼플 또는 코랄/로즈 페인트 스플래터 + 화이트 사이드 로고)
+          sr = 24; sg = 25; sb = 30;
+          const spHash = Math.sin(fz * 210 + ny * 54) * Math.cos(wx * 260 - ny * 42);
+          const inSplatter = (ny > 0.22 && ny < 0.74 && spHash > 0.36);
+          const inMidShell = (ny >= 0.18 && ny <= 0.40 && Math.abs(fz - 0.004) < 0.028);
+          if (inMidShell) {
+            sr = shoeC3[0]; sg = shoeC3[1]; sb = shoeC3[2];
+          } else if (inSplatter) {
+            const usePrimary = (fz > 0.005);
+            const sc = usePrimary ? shoeC2 : shoeC3;
+            sr = sc[0]; sg = sc[1]; sb = sc[2];
+          }
+          if (ny > 0.48 && ny < 0.66 && Math.abs(fz) < 0.018 && sideX > 0.018) { sr = 248; sg = 250; sb = 252; } // Crisp white side emblem
+        } else {
+          if (ny < 0.24) { sr = br; sg = bg; sb = bb; }
+          else { const sc = ny > 0.68 ? shoeC2 : shoeC1; sr = sc[0]; sg = sc[1]; sb = sc[2]; }
+        }
+        dst[p4]     = Math.min(255, Math.round(sr * shadeSh));
+        dst[p4 + 1] = Math.min(255, Math.round(sg * shadeSh));
+        dst[p4 + 2] = Math.min(255, Math.round(sb * shadeSh));
+        dst[p4 + 3] = 255;
+      } else if (reg === 4) {
+        if (dyeHair && hairC1) {
+          // HAIR DYE: recolor hair preserving 3D strand highlights (normalized for dark charcoal male2/female2 hair too!)
+          const lumaDiv = isV2 ? 76 : 160;
+          const lumaH = (0.299 * br + 0.587 * bg + 0.114 * bb) / lumaDiv;
+          const hi = Math.max(0, Math.min(1, (lumaH - (isV2 ? 0.88 : 0.70)) * 2.0));
+          const shadeH = Math.max(isV2 ? 0.44 : 0.34, Math.min(1.22, lumaH));
+          const hr = (hairC1[0] * (1 - hi) + hairC2[0] * hi) * shadeH;
+          const hg = (hairC1[1] * (1 - hi) + hairC2[1] * hi) * shadeH;
+          const hb = (hairC1[2] * (1 - hi) + hairC2[2] * hi) * shadeH;
+          dst[p4]     = Math.min(255, Math.round(hr));
+          dst[p4 + 1] = Math.min(255, Math.round(hg));
+          dst[p4 + 2] = Math.min(255, Math.round(hb));
+          dst[p4 + 3] = 255;
+        } else if (gKey === 'male' && ((br - bg) < 75 || (br - bb) < 105 || br > 195)) {
+          // Male1 (Taeo) original orange hair on back-of-head dome (never applied to Sijun/male2!)
+          const lumaH = Math.max(0.38, Math.min(1.12, (0.299 * br + 0.587 * bg + 0.114 * bb) / 168));
+          dst[p4]     = Math.min(255, Math.round(218 * lumaH));
+          dst[p4 + 1] = Math.min(255, Math.round(108 * lumaH));
+          dst[p4 + 2] = Math.min(255, Math.round(44 * lumaH));
+          dst[p4 + 3] = 255;
+        } else {
+          dst[p4] = br; dst[p4 + 1] = bg; dst[p4 + 2] = bb; dst[p4 + 3] = 255;
+        }
+      } else if (reg === 5 || (hasArmSlv && reg === 1 && Math.abs(wx) > (isV2 ? 0.126 : (isFem ? 0.145 : 0.168)))) {
+        // SKIN REGION: First check skin-tight spandex Sleeves / Long-Sleeves / Long-Pants!
+        const luma01 = (0.299 * br + 0.587 * bg + 0.114 * bb) / 255;
+        const absX = Math.abs(wx);
+
+        // Exact bone-axis projection for BOTH arms (measured from all 4 Tripo GLB rest poses!)
+        // Guarantees razor-sharp perpendicular wrist & bicep cuffs — ZERO paint on hands or fingers!
+        const shX = gKey === 'male2' ? 0.0958 : (gKey === 'female2' ? 0.0843 : (isFem ? 0.0766 : 0.1035));
+        const shY = gKey === 'male2' ? 0.6607 : (gKey === 'female2' ? 0.6649 : (isFem ? 0.6306 : 0.6384));
+        const shZ = gKey === 'male2' ? -0.0287 : (gKey === 'female2' ? 0.0019 : (isFem ? 0.0096 : -0.0211));
+        const hdX = gKey === 'male2' ? 0.1546 : (gKey === 'female2' ? 0.1516 : (isFem ? 0.2237 : 0.2504));
+        const hdY = gKey === 'male2' ? 0.4320 : (gKey === 'female2' ? 0.4448 : (isFem ? 0.4737 : 0.5002));
+        const hdZ = gKey === 'male2' ? -0.0184 : (gKey === 'female2' ? 0.0095 : (isFem ? 0.0193 : -0.0117));
+        const aDx = hdX - shX, aDy = hdY - shY, aDz = hdZ - shZ;
+        const aLen2 = aDx * aDx + aDy * aDy + aDz * aDz;
+        const pDx = absX - shX, pDy = wy - shY, pDz = wz - shZ;
+        const tArm = (pDx * aDx + pDy * aDy + pDz * aDz) / aLen2; // 0.0=shoulder, 0.50=elbow, 1.0=exact wrist joint!
+        // Perpendicular distance from arm centerline (ensures torso/head skin is never touched)
+        const armPerp2 = (pDx - tArm * aDx) ** 2 + (pDy - tArm * aDy) ** 2 + (pDz - tArm * aDz) ** 2;
+        const minArmX = gKey === 'male2' ? 0.102 : (gKey === 'female2' ? 0.095 : (isFem ? 0.095 : 0.118));
+        const maxPerp2 = isV2 ? 0.0056 : 0.0110;
+        const isArmSkin = absX > minArmX && wy > 0.34 && wy < 0.68 && armPerp2 < maxPerp2;
+
+        // A) LONG-SLEEVE TOP (hoodie / sweatshirt / tracksuit sleeves stopping cleanly at wrist!)
+        const inLongSleeveZone = isLongSleeve && outId !== 'default' && isArmSkin && tArm >= 0.18 && tArm <= 0.95;
+        // B) PRO ATHLETIC COMPRESSION ARM SLEEVE (racket arm: upper bicep -> cleanly ends BEFORE wrist at tArm=0.92!)
+        const onRacketSide = isLeft ? (wx > 0) : (wx < 0);
+        const inArmSleeveZone = hasArmSlv && !inLongSleeveZone && isArmSkin && onRacketSide && tArm >= 0.24 && tArm <= 0.92;
+        // C) LONG PANTS (denim / jogger / tracksuit covering both legs down to ankle!)
+        const inLongPantsZone = isLongPants && outId !== 'default' && wy >= 0.092 && wy <= 0.32 && absX < 0.135;
+        // D) PRO ATHLETIC LEG SLEEVE / KNEE BRACE / FULL TIGHTS (calibrated to exact GLB knee & ankle joints!)
+        const kneeY = gKey === 'female2' ? 0.255 : (gKey === 'male2' ? 0.243 : (isFem ? 0.243 : 0.247));
+        const ankleTopY = gKey === 'female2' ? 0.108 : (gKey === 'male2' ? 0.105 : (isFem ? 0.108 : 0.102));
+        const legZCenter = gKey === 'female2' ? 0.013 : (gKey === 'male2' ? -0.017 : (isFem ? 0.022 : -0.010));
+        let inLegSleeveZone = false;
+        if (hasLegSlv && !inLongPantsZone && absX < 0.135) {
+          if (legStyle === 'calf') inLegSleeveZone = (wy >= ankleTopY && wy <= kneeY - 0.028);
+          else if (legStyle === 'knee') inLegSleeveZone = (wy >= kneeY - 0.046 && wy <= kneeY + 0.046);
+          else if (legStyle === 'full') inLegSleeveZone = (wy >= ankleTopY && wy <= 0.312);
+        }
+
+        if (inLongSleeveZone) {
+          const sh = Math.max(0.45, Math.min(1.12, luma01 * 1.18 + 0.08));
+          const isCuff = tArm > 0.87;
+          let col = isCuff ? topC3 : topC1;
+          dst[p4]     = Math.min(255, Math.round(col[0] * sh));
+          dst[p4 + 1] = Math.min(255, Math.round(col[1] * sh));
+          dst[p4 + 2] = Math.min(255, Math.round(col[2] * sh));
+          dst[p4 + 3] = 255;
+        } else if (inArmSleeveZone) {
+          // Authentic Pro Badminton Compression Arm Sleeve (matte technical knit, crisp wrist/bicep cuffs, subtle elbow knit, ZERO tattoo waves!)
+          const fabricSh = Math.max(0.56, Math.min(1.06, 0.58 + luma01 * 0.48));
+          const isWristCuff = (tArm >= 0.875 && tArm <= 0.92);
+          const isBicepCuff = (tArm >= 0.24 && tArm <= 0.285);
+          const isCuffTrim = (tArm >= 0.862 && tArm < 0.875) || (tArm > 0.285 && tArm <= 0.298);
+          const isElbowKnit = (tArm >= 0.46 && tArm <= 0.54);
+          // Clean subtle outer-forearm vertical athletic piping (aligned along arm centerline)
+          const isOuterSeam = Math.abs(pDz - tArm * aDz) < 0.0055 && (pDy - tArm * aDy) > 0.008 && tArm > 0.34 && tArm < 0.82;
+          const isEnercore = slvItem && slvItem.brand === 'ENERCORE';
+          let col = slvC1;
+          let shMul = 1.0;
+          if (isCuffTrim) { col = slvC2; }
+          else if (isWristCuff || isBicepCuff) { col = slvC1; shMul = 0.84; } // Ribbed elastic cuff darker weave
+          else if (isOuterSeam && isEnercore) { col = slvC2; }
+          else if (isElbowKnit) { shMul = 0.91; } // Subtle ergonomic elbow flex knit panel
+          dst[p4]     = Math.min(255, Math.round(col[0] * fabricSh * shMul));
+          dst[p4 + 1] = Math.min(255, Math.round(col[1] * fabricSh * shMul));
+          dst[p4 + 2] = Math.min(255, Math.round(col[2] * fabricSh * shMul));
+          dst[p4 + 3] = 255;
+        } else if (inLongPantsZone) {
+          const sh = Math.max(0.42, Math.min(1.15, luma01 * 1.12 + 0.08));
+          const isSideStripe = (pantsStyle === 'track') && (Math.abs(wz) < 0.022) && (absX > 0.072);
+          const col = isSideStripe ? topC3 : shCol;
+          const grain = (pantsStyle === 'denim') ? ((((i * 1103515245) >>> 24) & 15) - 7) : 0;
+          dst[p4]     = Math.max(0, Math.min(255, Math.round(col[0] * sh + grain)));
+          dst[p4 + 1] = Math.max(0, Math.min(255, Math.round(col[1] * sh + grain)));
+          dst[p4 + 2] = Math.max(0, Math.min(255, Math.round(col[2] * sh + grain)));
+          dst[p4 + 3] = 255;
+        } else if (inLegSleeveZone) {
+          // Authentic Pro Badminton Calf Sleeve / Knee Brace / Compression Tights (matte technical knit + clean elastic cuffs!)
+          const fabricSh = Math.max(0.56, Math.min(1.06, 0.58 + luma01 * 0.48));
+          const legCenterX = wx >= 0 ? (isFem ? 0.060 : 0.067) : (isFem ? -0.056 : -0.063);
+          const isOuterSide = Math.abs(wx) > Math.abs(legCenterX) + 0.022;
+          const isFrontLeg = (wz - legZCenter) > 0.014;
+          const isBackLeg  = (wz - legZCenter) < -0.014;
+          const topY = legStyle === 'calf' ? (kneeY - 0.028) : (legStyle === 'knee' ? (kneeY + 0.046) : 0.312);
+          const botY = legStyle === 'knee' ? (kneeY - 0.046) : ankleTopY;
+          const isElasticCuff = (wy < botY + 0.011 || wy > topY - 0.011);
+          const isCuffTrim    = (wy >= botY + 0.011 && wy < botY + 0.016) || (wy <= topY - 0.011 && wy > topY - 0.016);
+          // Clean oval patella gel-pad ring on front of knee (for Knee Brace & Full Leg)
+          const distKnee = Math.hypot((wx - legCenterX) * 1.15, wy - kneeY);
+          const isPatellaRing = (legStyle === 'knee') && isFrontLeg && distKnee > 0.014 && distKnee < 0.021;
+          const isKneeKnit    = (legStyle === 'full') && Math.abs(wy - kneeY) < 0.018;
+          // Subtle outer vertical seam stripe (full tights) or back calf support rib (calf sleeve)
+          const isSideSeam = (legStyle === 'full') && isOuterSide && Math.abs(wz - legZCenter) < 0.007 && wy > botY + 0.02 && wy < topY - 0.02;
+          const isAchillesRib = (legStyle === 'calf') && isBackLeg && Math.abs(wx - legCenterX) < 0.008 && wy > botY + 0.018 && wy < topY - 0.018;
+          let col = legC1;
+          let shMul = 1.0;
+          if (isCuffTrim || isPatellaRing || isSideSeam) { col = legC2; }
+          else if (isElasticCuff) { col = legC1; shMul = 0.84; }
+          else if (isKneeKnit || isAchillesRib) { shMul = 0.90; }
+          dst[p4]     = Math.min(255, Math.round(col[0] * fabricSh * shMul));
+          dst[p4 + 1] = Math.min(255, Math.round(col[1] * fabricSh * shMul));
+          dst[p4 + 2] = Math.min(255, Math.round(col[2] * fabricSh * shMul));
+          dst[p4 + 3] = 255;
+        } else if (tintSkin && skinRgb) {
+          // User-selected Skin Color Palette (warm, vibrant, zero muddy gray!)
+          const tone = Math.pow(Math.max(0.26, Math.min(1.06, luma01 * 1.12 + 0.05)), 0.86);
+          const warmSub = (1 - Math.min(1, tone)) * 0.12;
+          const sr = skinRgb[0] * Math.min(1.08, tone + warmSub);
+          const sg = skinRgb[1] * Math.min(1.05, tone + warmSub * 0.42);
+          const sb = skinRgb[2] * Math.min(1.02, tone * 0.96);
+          dst[p4]     = Math.min(255, Math.round(sr * 0.85 + br * 0.15));
+          dst[p4 + 1] = Math.min(255, Math.round(sg * 0.85 + bg * 0.15));
+          dst[p4 + 2] = Math.min(255, Math.round(sb * 0.85 + bb * 0.15));
+          dst[p4 + 3] = 255;
+        } else {
+          // ORIGINAL SKIN ('orig'): preserve authentic character face/skin with subtle warm anti-gray glow!
+          dst[p4]     = Math.min(255, Math.round(br * 1.05 + 6));
+          dst[p4 + 1] = Math.min(255, Math.round(bg * 1.02 + 2));
+          dst[p4 + 2] = Math.min(255, Math.round(bb * 0.98));
+          dst[p4 + 3] = 255;
+        }
+      } else {
+        dst[p4] = br; dst[p4 + 1] = bg; dst[p4 + 2] = bb; dst[p4 + 3] = 255;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+    dynTex = new THREE.CanvasTexture(cv);
+    dynTex.colorSpace = THREE.SRGBColorSpace;
+    dynTex.flipY = false;
+    dynTex.anisotropy = maxAniso;
+    dynTex.minFilter = THREE.LinearMipmapLinearFilter;
+    dynTex.magFilter = THREE.LinearFilter;
+    dynTex.generateMipmaps = true;
+    dynTex.needsUpdate = true;
+    // Strict VRAM cache cap on mobile (5) vs desktop (12)
+    const maxDynCache = isMobileViewport ? 5 : 12;
+    while (_tripoDynTexCache.size >= maxDynCache) {
+      const oldestKey = _tripoDynTexCache.keys().next().value;
+      _tripoDynTexCache.get(oldestKey)?.dispose();
+      _tripoDynTexCache.delete(oldestKey);
+    }
+    _tripoDynTexCache.set(texKey, dynTex);
+  }
+
+  // CRITICAL: Only apply dynTex to the character's SkinnedMesh body — NEVER overwrite racket strings or accessories!
+  p.customModel.traverse((o) => {
+    if (o.isSkinnedMesh && o.material && o.material.map !== dynTex) {
+      o.material.map = dynTex;
+      o.material.needsUpdate = true;
+    }
+  });
+}
+
+function syncTripoGearAttachments(p, gear) {
+  if (!p || !p.customModel || !p.customIsTripo || !p.customBones) return;
+  const g = gear || p._lastGearSet || (p.id === 1 && typeof getLocalGearSet === 'function' ? getLocalGearSet() : null);
+  if (g) p._lastGearSet = { ...g };
+  if (!g) return;
+  applyTripoDynamicTexture(p, g);
+
+  // Clean up previous attached 3D gear meshes cleanly (zero WebGL memory leak!)
+  if (p._tripoGearGroups && p._tripoGearGroups.length) {
+    p._tripoGearGroups.forEach(disposeTripoGearGroup);
+  }
+  p._tripoGearGroups = [];
+
+  const cb = p.customBones;
+  const isFem = Boolean(p.isFemale);
+  const gKey = p.modelKey || getModelKeyFromCharId(g.charId || p.charId, isFem);
+  const isLeft = p.handedness === 'left';
+  const rkFore = isLeft ? cb.lFore : cb.rFore;
+  const rkArm  = isLeft ? cb.lArm  : cb.rArm;
+
+  // Measured bone-space limb radii (model height ~0.98)
+  const rArmRad = isFem ? 0.0285 : 0.0365;
+  const rUpRad  = isFem ? 0.0325 : 0.0410;
+  const rKneeRad = isFem ? 0.0425 : 0.0465;
+  const rCalfRad = isFem ? 0.0385 : 0.0425;
+
+  const reg = (parentBone, grp) => {
+    if (!parentBone || !grp) return;
+    parentBone.add(grp);
+    p._tripoGearGroups.push(grp);
+  };
+
+  // 1. WRISTBAND (손목 아대) — plush ribbed terry cuff right above the racket hand!
+  const wbItem = (SHOP_ITEMS.wrist || []).find((x) => x.id === (g.wrist || 'none'));
+  if (wbItem && wbItem.id !== 'none' && rkFore) {
+    const wg = new THREE.Group();
+    const wbTex = getTripoGearFabricTex(wbItem.c1 || '#111827', wbItem.c2 || '#f8fafc', 'ribbed');
+    const wbMat = new THREE.MeshStandardMaterial({ map: wbTex, roughness: 0.78, metalness: 0.05 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: wbItem.c2 || '#f8fafc', roughness: 0.45, metalness: 0.25 });
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(rArmRad * 0.96, rArmRad * 1.05, 0.038, 20), wbMat);
+    const wbY = gKey === 'male2' ? 0.096 : 0.088;
+    cuff.position.y = wbY;
+    wg.add(cuff);
+    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(rArmRad * 1.01, 0.0022, 8, 22), trimMat);
+    ring1.rotation.x = Math.PI * 0.5; ring1.position.y = wbY;
+    wg.add(ring1);
+    reg(rkFore, wg);
+  }
+
+  // 2 & 3. ARM SLEEVE & LEG SLEEVE / KNEE BRACE:
+  // Rendered 100% skin-tight (spandex compression fit, 360° front & back) directly onto the SkinnedMesh UV texture in applyTripoDynamicTexture!
+
+  // 4. HEAD GEAR (헤어밴드 · 스포츠 고글 · 챔피언 황금 왕관) — level-aligned to character space!
+  const accItem = (SHOP_ITEMS.acc || []).find((x) => x.id === (g.acc || 'no_band'));
+  if (accItem && accItem.hbStyle && accItem.hbStyle !== 'off' && cb.head && p.customParentRestQ?.head && p.customRestQuat?.head) {
+    // Build a level character-space anchor inside Head bone (cancels Head's tilted rest rotation!)
+    const headWorldRestQ = p.customParentRestQ.head.clone().multiply(p.customRestQuat.head).normalize();
+    const hg = new THREE.Group();
+    hg.quaternion.copy(headWorldRestQ).invert();
+
+    const style = accItem.hbStyle;
+    if (style === 'shades') {
+      // 8487.jpg: Sleek Curved Wrap-Around Pro Polarized Sports Sunglasses (VN7501CS aerodynamic shield + nose cutout + matte-black frame & temple arms!)
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.34, metalness: 0.32 });
+      const lensMat  = new THREE.MeshStandardMaterial({
+        color: 0x475569, emissive: 0x0f172a, emissiveIntensity: 0.14,
+        roughness: 0.08, metalness: 0.92, transparent: true, opacity: 0.92, side: THREE.DoubleSide
+      });
+
+      const eyeY = gKey === 'male2' ? 0.078 : (gKey === 'female2' ? 0.074 : (isFem ? 0.062 : 0.066));
+      const frontZ = gKey === 'male2' ? 0.124 : (gKey === 'female2' ? 0.136 : (isFem ? 0.138 : 0.106));
+      const bendR = (gKey === 'male2' || gKey === 'female2') ? 0.088 : (isFem ? 0.092 : 0.084);
+      const halfW = (gKey === 'male2' || gKey === 'female2') ? 0.072 : (isFem ? 0.072 : 0.066);
+      const lensH = isFem ? 0.032 : 0.030;
+
+      const buildCurvedShield = (zOff, scaleX, scaleY, mat) => {
+        const segX = 28, segY = 6;
+        const positions = [];
+        const indices = [];
+        for (let iy = 0; iy <= segY; iy++) {
+          const ty = iy / segY;
+          for (let ix = 0; ix <= segX; ix++) {
+            const tx = (ix / segX) * 2 - 1;
+            const ax = Math.abs(tx);
+            const topY = lensH * (0.48 - 0.08 * ax * ax) * scaleY;
+            let botY = -lensH * (0.50 - 0.18 * Math.pow(ax, 1.6)) * scaleY;
+            if (ax < 0.24) {
+              const nk = 1 - ax / 0.24;
+              botY = botY + lensH * 0.56 * nk * nk * scaleY;
+            }
+            const y = botY + (topY - botY) * ty;
+            const ang = tx * (halfW * scaleX) / bendR;
+            const x = Math.sin(ang) * (bendR + zOff);
+            const z = (frontZ - bendR) + Math.cos(ang) * (bendR + zOff);
+            positions.push(x, eyeY + y, z);
+          }
+        }
+        for (let iy = 0; iy < segY; iy++) {
+          for (let ix = 0; ix < segX; ix++) {
+            const a = iy * (segX + 1) + ix;
+            const b = a + 1;
+            const c = a + (segX + 1);
+            const d = c + 1;
+            indices.push(a, b, d, a, d, c);
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        return new THREE.Mesh(geo, mat);
+      };
+
+      hg.add(buildCurvedShield(0.002, 1.0, 1.0, lensMat));
+
+      const browPts = [];
+      for (let i = 0; i <= 24; i++) {
+        const tx = (i / 24) * 2 - 1;
+        const ax = Math.abs(tx);
+        const ang = tx * (halfW * 1.03) / bendR;
+        const bx = Math.sin(ang) * (bendR + 0.003);
+        const bz = (frontZ - bendR) + Math.cos(ang) * (bendR + 0.003);
+        const by = eyeY + lensH * (0.49 - 0.08 * ax * ax);
+        browPts.push(new THREE.Vector3(bx, by, bz));
+      }
+      hg.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(browPts), 28, 0.0034, 8, false), frameMat));
+
+      const botPts = [];
+      for (let i = 0; i <= 24; i++) {
+        const tx = (i / 24) * 2 - 1;
+        const ax = Math.abs(tx);
+        const ang = tx * (halfW * 1.01) / bendR;
+        const bx = Math.sin(ang) * (bendR + 0.0026);
+        const bz = (frontZ - bendR) + Math.cos(ang) * (bendR + 0.0026);
+        let by = -lensH * (0.50 - 0.18 * Math.pow(ax, 1.6));
+        if (ax < 0.24) { const nk = 1 - ax / 0.24; by += lensH * 0.56 * nk * nk; }
+        botPts.push(new THREE.Vector3(bx, eyeY + by, bz));
+      }
+      hg.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(botPts), 28, 0.0022, 6, false), frameMat));
+
+      [-1, 1].forEach((sx) => {
+        const endAng = sx * (halfW * 1.03) / bendR;
+        const x0 = Math.sin(endAng) * (bendR + 0.003);
+        const z0 = (frontZ - bendR) + Math.cos(endAng) * (bendR + 0.003);
+        const y0 = eyeY + lensH * 0.38;
+        const armCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(x0, y0, z0),
+          new THREE.Vector3(sx * (isFem ? 0.080 : 0.072), y0 - 0.002, z0 - 0.042),
+          new THREE.Vector3(sx * (isFem ? 0.078 : 0.070), y0 - 0.014, z0 - 0.088),
+        ]);
+        hg.add(new THREE.Mesh(new THREE.TubeGeometry(armCurve, 12, 0.0030, 6, false), frameMat));
+      });
+    } else if (style === 'crown') {
+      // Champion 24K Metallic Golden Crown with Jewel Accents
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.22, roughness: 0.22, metalness: 0.92 });
+      const gemMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, emissive: 0xbe123c, emissiveIntensity: 0.4, roughness: 0.15, metalness: 0.5 });
+      const crownBaseY = (gKey === 'male2' || gKey === 'female2') ? 0.230 : (isFem ? 0.238 : 0.230);
+      const baseRing = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.052, 0.024, 24, 1, true), goldMat);
+      baseRing.material.side = THREE.DoubleSide;
+      baseRing.position.set(0, crownBaseY, 0.008);
+      hg.add(baseRing);
+      for (let i = 0; i < 5; i++) {
+        const ang = (i / 5) * Math.PI * 2;
+        const px = Math.sin(ang) * 0.055, pz = Math.cos(ang) * 0.055 + 0.008;
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.044, 6), goldMat);
+        spike.position.set(px, crownBaseY + 0.028, pz);
+        hg.add(spike);
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.0075, 0), gemMat);
+        gem.position.set(px * 1.05, crownBaseY + 0.002, pz + (i === 0 ? 0.004 : 0));
+        hg.add(gem);
+      }
+    } else {
+      // 3D Sculpted Plush Contoured Athletic Headband (rounded puffy bevel cross-section hugging forehead & back of head like 614f0160 / a2e1a8c8!)
+      const hbTex = getTripoGearFabricTex(accItem.c1 || '#2563eb', accItem.c2 || '#f8fafc', style === 'ribbed' ? 'ribbed' : (style === 'melange' ? 'melange' : (style === 'solid' ? 'solid' : 'tech')));
+      const hbMat = new THREE.MeshStandardMaterial({ map: hbTex, roughness: 0.78, metalness: 0.04, side: THREE.DoubleSide });
+      const bh = 0.0155;
+      const hbProf = [
+        new THREE.Vector2(0.955, -bh),
+        new THREE.Vector2(1.010, -bh * 0.82),
+        new THREE.Vector2(1.032, -bh * 0.36),
+        new THREE.Vector2(1.036,  0.0),
+        new THREE.Vector2(1.032,  bh * 0.36),
+        new THREE.Vector2(1.010,  bh * 0.82),
+        new THREE.Vector2(0.955,  bh),
+      ];
+      const hbGeo = new THREE.LatheGeometry(hbProf, 48);
+      const band = new THREE.Mesh(hbGeo, hbMat);
+      const hbRx = gKey === 'male2' ? 0.108 : (gKey === 'female2' ? 0.096 : (isFem ? 0.104 : 0.095));
+      const hbRz = gKey === 'male2' ? 0.110 : (gKey === 'female2' ? 0.140 : (isFem ? 0.114 : 0.103));
+      const hbY  = gKey === 'male2' ? 0.110 : (gKey === 'female2' ? 0.108 : (isFem ? 0.106 : 0.104));
+      const hbZ  = gKey === 'male2' ? 0.022 : (gKey === 'female2' ? -0.010 : (isFem ? 0.018 : 0.002));
+      const hbRxRot = gKey === 'male2' ? -0.12 : (gKey === 'female2' ? -0.16 : (isFem ? -0.17 : -0.13));
+      band.scale.set(hbRx, 1.0, hbRz);
+      band.position.set(0, hbY, hbZ);
+      band.rotation.x = hbRxRot;
+      hg.add(band);
+    }
+    reg(cb.head, hg);
+  }
+}
+
+function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null, modelKey = null) {
   if (p.customModel) p.root.remove(p.customModel);
   p.rig.group.visible = false;
   const m = clonedScene;
   const rawBones = {};
   m.traverse((o) => {
     if (o.isMesh) {
-      o.castShadow = true; o.receiveShadow = true;
+      // On mobile GPUs, skip real-time shadow-map pass for 12k-tri SkinnedMesh (cuts skinning GPU cost ~50%!)
+      o.castShadow = !isMobileViewport;
+      o.receiveShadow = !isMobileViewport;
       if (o.material) {
         const cloneMat = (mt) => {
           const cm = mt.clone();
-          if (cm.roughness !== undefined) cm.roughness = Math.max(0.55, cm.roughness);
+          if (cm.roughness !== undefined) cm.roughness = Math.max(0.64, cm.roughness);
+          if (cm.envMapIntensity !== undefined) cm.envMapIntensity = 0.55;
           if (tintHex && cm.color) cm.color.lerp(new THREE.Color(tintHex), 0.34);
           return cm;
         };
@@ -2457,22 +3815,28 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
   });
 
   const cb = {
-    hips:     findHumanoidBone(rawBones, ['hips$', 'j_bip_c_hips', 'pelvis']),
-    spine:    findHumanoidBone(rawBones, ['spine1$', 'j_bip_c_chest', 'spine2$', 'spine$']),
-    head:     findHumanoidBone(rawBones, ['head$', 'j_bip_c_head']),
-    rArm:     findHumanoidBone(rawBones, ['rightarm$', 'j_bip_r_upperarm', 'upperarm[_.]?r', 'arm[_.]?r']),
-    rFore:    findHumanoidBone(rawBones, ['rightforearm$', 'j_bip_r_lowerarm', 'lowerarm[_.]?r', 'forearm[_.]?r']),
-    rHand:    findHumanoidBone(rawBones, ['righthand$', 'j_bip_r_hand', 'hand[_.]?r']),
-    lArm:     findHumanoidBone(rawBones, ['leftarm$', 'j_bip_l_upperarm', 'upperarm[_.]?l', 'arm[_.]?l']),
-    lFore:    findHumanoidBone(rawBones, ['leftforearm$', 'j_bip_l_lowerarm', 'lowerarm[_.]?l', 'forearm[_.]?l']),
-    lHand:    findHumanoidBone(rawBones, ['lefthand$', 'j_bip_l_hand', 'hand[_.]?l']),
-    rUpLeg:   findHumanoidBone(rawBones, ['rightupleg$', 'j_bip_r_upperleg', 'thigh[_.]?r']),
-    rLeg:     findHumanoidBone(rawBones, ['rightleg$', 'j_bip_r_lowerleg', 'shin[_.]?r', 'calf[_.]?r']),
-    rFoot:    findHumanoidBone(rawBones, ['rightfoot$', 'j_bip_r_foot', 'foot[_.]?r']),
-    lUpLeg:   findHumanoidBone(rawBones, ['leftupleg$', 'j_bip_l_upperleg', 'thigh[_.]?l']),
-    lLeg:     findHumanoidBone(rawBones, ['leftleg$', 'j_bip_l_lowerleg', 'shin[_.]?l', 'calf[_.]?l']),
-    lFoot:    findHumanoidBone(rawBones, ['leftfoot$', 'j_bip_l_foot', 'foot[_.]?l']),
+    hips:     findHumanoidBone(rawBones, ['^hip$', 'hips$', 'j_bip_c_hips', '^pelvis$', 'pelvis']),
+    waist:    findHumanoidBone(rawBones, ['^waist$', 'waist$']),
+    spine:    findHumanoidBone(rawBones, ['^spine01$', '^spine1$', 'spine1$', 'j_bip_c_chest', 'spine$']),
+    spine2:   findHumanoidBone(rawBones, ['^spine02$', 'spine2$', 'chest$']),
+    neck:     findHumanoidBone(rawBones, ['^necktwist01$', '^neck$', 'neck$']),
+    head:     findHumanoidBone(rawBones, ['^head$', 'head$', 'j_bip_c_head']),
+    rClav:    findHumanoidBone(rawBones, ['^r_clavicle$', 'rightshoulder$', 'clavicle[_.]?r']),
+    lClav:    findHumanoidBone(rawBones, ['^l_clavicle$', 'leftshoulder$', 'clavicle[_.]?l']),
+    rArm:     findHumanoidBone(rawBones, ['^r_upperarm$', 'rightarm$', 'j_bip_r_upperarm', 'upperarm[_.]?r', 'arm[_.]?r']),
+    rFore:    findHumanoidBone(rawBones, ['^r_forearm$', 'rightforearm$', 'j_bip_r_lowerarm', 'lowerarm[_.]?r', 'forearm[_.]?r']),
+    rHand:    findHumanoidBone(rawBones, ['^r_hand$', 'righthand$', 'j_bip_r_hand', 'hand[_.]?r']),
+    lArm:     findHumanoidBone(rawBones, ['^l_upperarm$', 'leftarm$', 'j_bip_l_upperarm', 'upperarm[_.]?l', 'arm[_.]?l']),
+    lFore:    findHumanoidBone(rawBones, ['^l_forearm$', 'leftforearm$', 'j_bip_l_lowerarm', 'lowerarm[_.]?l', 'forearm[_.]?l']),
+    lHand:    findHumanoidBone(rawBones, ['^l_hand$', 'lefthand$', 'j_bip_l_hand', 'hand[_.]?l']),
+    rUpLeg:   findHumanoidBone(rawBones, ['^r_thigh$', 'rightupleg$', 'j_bip_r_upperleg', 'thigh[_.]?r']),
+    rLeg:     findHumanoidBone(rawBones, ['^r_calf$', 'rightleg$', 'j_bip_r_lowerleg', 'shin[_.]?r', 'calf[_.]?r']),
+    rFoot:    findHumanoidBone(rawBones, ['^r_foot$', 'rightfoot$', 'j_bip_r_foot', 'foot[_.]?r']),
+    lUpLeg:   findHumanoidBone(rawBones, ['^l_thigh$', 'leftupleg$', 'j_bip_l_upperleg', 'thigh[_.]?l']),
+    lLeg:     findHumanoidBone(rawBones, ['^l_calf$', 'leftleg$', 'j_bip_l_lowerleg', 'shin[_.]?l', 'calf[_.]?l']),
+    lFoot:    findHumanoidBone(rawBones, ['^l_foot$', 'leftfoot$', 'j_bip_l_foot', 'foot[_.]?l']),
   };
+  const isTripoRig = Boolean(rawBones['BoneRoot'] || rawBones['R_Upperarm'] || rawBones['L_Upperarm']);
 
   // Guaranteed Exact Geometry-Space Box3 Height Normalization (immune to uninitialized SkinnedMesh boneMatrices!)
   m.position.set(0, 0, 0);
@@ -2506,13 +3870,74 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
   m.scale.setScalar(scale);
   m.position.y = Number.isFinite(-minY * scale) ? Math.max(-5, Math.min(5, -minY * scale)) : 0;
   p.root.add(m);
+  const resolvedModelKey = modelKey || p.modelKey || (p.isFemale ? 'female' : 'male');
+  p.modelKey = resolvedModelKey;
   p.customModel = m;
   p.customBones = cb;
+  p.customIsTripo = isTripoRig;
   p.customRest = {};
-  Object.entries(cb).forEach(([k, bone]) => { if (bone) p.customRest[k] = bone.rotation.clone(); });
+  p.customRestQuat = {};
+  p.customParentRestQ = {};
+  p.customParentRestInv = {};
+  // Compute rest-pose parent orientations in model-local space (immune to arbitrary bone axis conventions!)
+  const rootWorldQ = new THREE.Quaternion();
+  p.root.updateMatrixWorld(true);
+  p.root.getWorldQuaternion(rootWorldQ);
+  const rootWorldInv = rootWorldQ.clone().invert();
+  // Normalize new characters' narrower rest-pose arms (Sijun ~14.5°, Siyeon ~17°) to match Taeo/Taehee (~45° A-pose)
+  // so every badminton idle, ready stance, smash, drive, lunge & racket angle aligns identically!
+  if (isTripoRig && (resolvedModelKey === 'male2' || resolvedModelKey === 'female2')) {
+    const abductRad = resolvedModelKey === 'male2' ? -0.5585 : -0.4538;
+    const zAxis = new THREE.Vector3(0, 0, 1);
+    const applyPreAbduct = (bone, rad) => {
+      if (!bone || !bone.parent) return;
+      const pq = new THREE.Quaternion();
+      bone.parent.getWorldQuaternion(pq);
+      const localPQ = rootWorldInv.clone().multiply(pq).normalize();
+      const localPInv = localPQ.clone().invert();
+      const qPre = new THREE.Quaternion().setFromAxisAngle(zAxis, rad);
+      bone.quaternion.copy(localPInv).multiply(qPre).multiply(localPQ).multiply(bone.quaternion).normalize();
+    };
+    applyPreAbduct(cb.rArm, abductRad);
+    applyPreAbduct(cb.lArm, -abductRad);
+    p.root.updateMatrixWorld(true);
+  }
+  const tmpPQ = new THREE.Quaternion();
+  Object.entries(cb).forEach(([k, bone]) => {
+    if (!bone) return;
+    p.customRest[k] = bone.rotation.clone();
+    p.customRestQuat[k] = bone.quaternion.clone();
+    if (bone.parent) {
+      bone.parent.getWorldQuaternion(tmpPQ);
+      const localParentQ = rootWorldInv.clone().multiply(tmpPQ).normalize();
+      p.customParentRestQ[k] = localParentQ;
+      p.customParentRestInv[k] = localParentQ.clone().invert();
+    } else {
+      p.customParentRestQ[k] = new THREE.Quaternion();
+      p.customParentRestInv[k] = new THREE.Quaternion();
+    }
+  });
   p.customHipsBaseY = cb.hips ? cb.hips.position.y : 0;
+  p.customBaseModelY = m.position.y;
 
-  // Mount Pro Racket cleanly into detected hand bone (respecting Left/Right handedness!)
+  // Cache Tripo finger bones & rest quaternions so racket hand curls firmly around the grip
+  // and free hand relaxes naturally (zero stiff mannequin open-palm fingers!)
+  if (isTripoRig) {
+    p.customFingerBones = {};
+    p.customFingerRestQ = {};
+    ['R_', 'L_'].forEach((pref) => {
+      ['Thumb1', 'Thumb2', 'Thumb3', 'Index1', 'Index2', 'Index3', 'Mid1', 'Mid2', 'Mid3', 'Ring1', 'Ring2', 'Ring3', 'Pinky1', 'Pinky2', 'Pinky3'].forEach((fn) => {
+        const b = rawBones[pref + fn];
+        if (b) {
+          p.customFingerBones[pref + fn] = b;
+          p.customFingerRestQ[pref + fn] = b.quaternion.clone();
+        }
+      });
+    });
+    applyTripoHandGrip(p);
+  }
+
+  // Mount Pro Racket cleanly into detected hand bone (respecting Left/Right handedness & Tripo palm crease!)
   const mountHand = p.handedness === 'left' ? (cb.lHand || cb.rHand) : (cb.rHand || cb.lHand);
   if (mountHand && p.activeRacket) {
     m.updateMatrixWorld(true);
@@ -2522,11 +3947,18 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
     const invS = Math.max(0.1, Math.min(200, 1 / Math.max(0.005, safeWs)));
     const isLeftMount = (mountHand === cb.lHand);
     p.activeRacket.scale.setScalar(invS);
-    p.activeRacket.position.set((isLeftMount ? -0.01 : 0.01) * invS, 0.065 * invS, 0.025 * invS);
-    p.activeRacket.rotation.set(0.18, 0, isLeftMount ? Math.PI * 0.42 : -Math.PI * 0.42);
+    if (isTripoRig) {
+      // Verified FK: R_Hand/L_Hand +X points UP, +Y points FORWARD -> rz=-1.18 aligns shaft UP-FORWARD in true shake-hands grip!
+      p.activeRacket.position.set(-0.045 * invS, 0.068 * invS, (isLeftMount ? -0.020 : 0.020) * invS);
+      p.activeRacket.rotation.set(0.22, 0, -1.18);
+    } else {
+      p.activeRacket.position.set((isLeftMount ? -0.01 : 0.01) * invS, 0.065 * invS, 0.025 * invS);
+      p.activeRacket.rotation.set(0.18, 0, isLeftMount ? Math.PI * 0.42 : -Math.PI * 0.42);
+    }
     mountHand.add(p.activeRacket);
   }
 
+  if (isTripoRig) syncTripoGearAttachments(p, p._lastGearSet || null);
   const badge = document.getElementById('modelBadge');
   if (badge && labelText) badge.textContent = labelText;
 }
@@ -2534,9 +3966,15 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
 // Production .GLB 3D Humanoid Avatar Loader:
 // Priority 1: Local GitHub Pages files (./player_male.glb, ./player_female.glb)
 // Priority 2: Official Three.js CDN rigged 3D humanoid models (Xbot.glb / Michelle.glb)
-const GLB_AVATAR_SOURCES = { male: [], female: [] };
-const _glbTemplateCache = { male: null, female: null };
-const _glbLoadingState = { male: false, female: false };
+const GLB_AVATAR_SOURCES = {
+  male:    ['./player_male.glb?v=20261209g'],
+  female:  ['./player_female.glb?v=20261209g'],
+  male2:   ['./player_male2.glb?v=20261211a'],
+  female2: ['./player_female2.glb?v=20261211a'],
+};
+const _glbTemplateCache = { male: null, female: null, male2: null, female2: null };
+const _glbLoadingState = { male: false, female: false, male2: false, female2: false };
+const _glbPendingPlayers = { male: new Set(), female: new Set(), male2: new Set(), female2: new Set() };
 
 function detachCustomGlbFromPlayer(p) {
   if (!p) return;
@@ -2563,8 +4001,68 @@ function detachCustomGlbFromPlayer(p) {
   }
 }
 
-function loadGlbAvatarForPlayer() {}
-function loadDefaultHumanAvatars() {}
+function preloadGlbTemplate(gKey) {
+  const urls = GLB_AVATAR_SOURCES[gKey];
+  if (!urls || !urls.length || _glbTemplateCache[gKey] || _glbLoadingState[gKey]) return;
+  _glbLoadingState[gKey] = true;
+  gltfLoader.load(
+    urls[0],
+    (gltf) => {
+      _glbLoadingState[gKey] = false;
+      if (!gltf || !gltf.scene) return;
+      _glbTemplateCache[gKey] = gltf.scene;
+      try { buildTripoUvRegionMask(gltf.scene, gKey); } catch (_) {}
+      _glbPendingPlayers[gKey].forEach((pl) => {
+        if (!pl || pl._isUserLocalFileGlb) return;
+        const wantKey = pl.modelKey || getModelKeyFromCharId(pl.charId, pl.isFemale);
+        if (wantKey !== gKey) return;
+        const cloned = SkeletonUtils.clone(_glbTemplateCache[gKey]);
+        const cName = (CHAR_PRESETS[pl.charId] && CHAR_PRESETS[pl.charId].name) || (pl.isFemale ? '여자' : '남자');
+        bindHumanGltfScene(pl, cloned, `✨ ${pl.id}P 3D ${cName} 캐릭터 적용 완료!`, null, gKey);
+        pl._glbGenderKey = gKey;
+      });
+      _glbPendingPlayers[gKey].clear();
+    },
+    undefined,
+    () => {
+      _glbLoadingState[gKey] = false;
+      // Fallback to procedural rig ONLY if GLB download actually fails
+      _glbPendingPlayers[gKey].forEach((pl) => {
+        if (pl && !pl.customModel && pl.rig && pl.rig.group) pl.rig.group.visible = true;
+      });
+      _glbPendingPlayers[gKey].clear();
+    }
+  );
+}
+function loadGlbAvatarForPlayer(p) {
+  if (!p || p._isUserLocalFileGlb) return;
+  const gKey = p.modelKey || getModelKeyFromCharId(p.charId, p.isFemale);
+  const urls = GLB_AVATAR_SOURCES[gKey];
+  if (!urls || !urls.length) return;
+  if (_glbTemplateCache[gKey]) {
+    if (p._glbGenderKey === gKey && p.customModel) return;
+    const cloned = SkeletonUtils.clone(_glbTemplateCache[gKey]);
+    const cName = (CHAR_PRESETS[p.charId] && CHAR_PRESETS[p.charId].name) || (p.isFemale ? '여자' : '남자');
+    bindHumanGltfScene(p, cloned, `✨ ${p.id}P 3D ${cName} 캐릭터 적용 완료!`, null, gKey);
+    p._glbGenderKey = gKey;
+    return;
+  }
+  // Hide old procedural rig immediately while GLB loads so old character NEVER flashes!
+  if (p.rig && p.rig.group) p.rig.group.visible = false;
+  _glbPendingPlayers[gKey].add(p);
+  preloadGlbTemplate(gKey);
+}
+function loadDefaultHumanAvatars() {
+  if (p1) loadGlbAvatarForPlayer(p1);
+  if (p2) loadGlbAvatarForPlayer(p2);
+}
+// Lazy-preload ONLY the player's saved character model on boot (prevents mobile OOM/freeze!)
+try {
+  const _savedBoot = JSON.parse(window.localStorage?.getItem(PROFILE_KEY) || '{}');
+  preloadGlbTemplate(getModelKeyFromCharId(_savedBoot.charId, Boolean(_savedBoot.isFemale)));
+} catch (_) {
+  preloadGlbTemplate('male');
+}
 
 document.getElementById('glbFileInput1')?.addEventListener('change', (e) => {
   if (e.target.files?.[0]) attachCustomGlbToPlayer(p1, e.target.files[0]);
@@ -2946,6 +4444,484 @@ function updatePlayerRigAnimation(p, dt) {
 
       const spnSpd = p.swingTimer > 0 ? 18 : 11;
       const armSpd = p.swingTimer > 0 ? 28 : 14;
+      if (p.customIsTripo && p.customRestQuat && p.customParentRestQ && p.customParentRestInv) {
+        // ============================================================
+        // BWF PRO BADMINTON BIOMECHANICS ENGINE (Tripo 78-Bone A-Pose)
+        // Character space: +X = left, +Y = up, +Z = forward
+        // Verified FK joint trajectories + dynamic hip-drop ground planting
+        // ============================================================
+        const _eT = p._tripoTmpEuler || (p._tripoTmpEuler = new THREE.Euler(0, 0, 0, 'YXZ'));
+        const _qD = p._tripoTmpQD || (p._tripoTmpQD = new THREE.Quaternion());
+        const _qT = p._tripoTmpQT || (p._tripoTmpQT = new THREE.Quaternion());
+        const applyTripo = (key, rx, ry, rz, spd) => {
+          const bone = cb[key], rq = p.customRestQuat[key], pq = p.customParentRestQ[key], pinv = p.customParentRestInv[key];
+          if (!bone || !rq || !pq || !pinv) return;
+          _eT.set(rx, ry, rz, 'YXZ');
+          _qD.setFromEuler(_eT);
+          _qT.copy(pinv).multiply(_qD).multiply(pq).multiply(rq).normalize();
+          bone.quaternion.slerp(_qT, 1 - Math.exp(-spd * dt));
+        };
+        const rkClavK = h === 1 ? 'rClav' : 'lClav', frClavK = h === 1 ? 'lClav' : 'rClav';
+        const rkArmK  = h === 1 ? 'rArm'  : 'lArm',  rkForeK = h === 1 ? 'rFore' : 'lFore', rkHandK = h === 1 ? 'rHand' : 'lHand';
+        const frArmK  = h === 1 ? 'lArm'  : 'rArm',  frForeK = h === 1 ? 'lFore' : 'rFore';
+        const rkUpK   = h === 1 ? 'rUpLeg' : 'lUpLeg', rkKnK = h === 1 ? 'rLeg' : 'lLeg', rkFtK = h === 1 ? 'rFoot' : 'lFoot';
+        const frUpK   = h === 1 ? 'lUpLeg' : 'rUpLeg', frKnK = h === 1 ? 'lLeg' : 'rLeg', frFtK = h === 1 ? 'lFoot' : 'rFoot';
+
+        // Helper: mirror canonical right-handed (h=+1) angles cleanly for left-handed (h=-1) players!
+        const M = h;
+        const tNow = performance.now() * 0.001;
+        const idlePulse = Math.sin(tNow * 3.1 + p.id * 1.7);
+        const readyBounce = Math.abs(Math.sin(tNow * 4.4 + p.id * 1.1)) * 0.025;
+
+        // Canonical Right-Handed Pose Channels (rx, ry, rz) — Full Pelvis-to-Wrist Humanoid Kinetic Chain!
+        let hipDropW = 0.075 + squashK * 0.14 + readyBounce;
+        let hipX = 0.06, hipY = -0.08, hipZ = 0.0;
+        let torsoX = 0.28, torsoY = -0.16, torsoZ = p.leanX * 0.48 * M;
+        let headX = -0.20, headY = 0.18;
+        // Racket side: clavicle, upperarm, forearm, wrist
+        let rClY = 0, rClZ = 0;
+        let rAx = -0.52, rAy = 0.36, rAz = 0.34;
+        let rFx = -0.92, rFy = 0.32, rFz = -0.24;
+        let rWx = -0.10 + Math.sin(tNow * 3.8 + p.id) * 0.11, rWy = Math.sin(tNow * 2.5 + p.id) * 0.07, rWz = Math.cos(tNow * 2.9 + p.id) * 0.08;
+        // Free (balance) arm
+        let lClY = 0, lClZ = 0;
+        let lAx = -0.38, lAy = -0.28, lAz = -0.30;
+        let lFx = -0.78, lFy = -0.28, lFz = 0.22;
+        // Legs: thigh (rx<0 = forward), calf (rx>0 = knee bend back), foot
+        let rUx = -0.44 - readyBounce * 2.0, rUy = -0.08, rUz = -0.09, rKx = 0.86 + readyBounce * 4.0, rFxA = -0.28;
+        let lUx = -0.38 - readyBounce * 2.0, lUy =  0.08, lUz =  0.09, lKx = 0.76 + readyBounce * 4.0, lFxA = -0.24;
+
+        let poseSpd = 13, armMoveSpd = 15, legMoveSpd = 16, torsoLagY = 0, racketPitchExtra = 0, racketRollExtra = 0;
+
+        if (inShowroomIdle) {
+          // Natural relaxed athlete poise in Lobby / Showroom (subtle weight shift & breathing)
+          hipDropW = 0.02 + Math.abs(idlePulse) * 0.008;
+          torsoX = 0.06 + idlePulse * 0.025;
+          torsoY = -0.14 + Math.sin(tNow * 1.1) * 0.06;
+          torsoZ = Math.sin(tNow * 1.4) * 0.03;
+          headX = -0.04 + idlePulse * 0.02;
+          headY = 0.12 - Math.sin(tNow * 1.1) * 0.08;
+          rAx = -0.32 + idlePulse * 0.03; rAy = 0.35; rAz = 0.38;
+          rFx = -0.85; rFy = 0.35; rFz = -0.35;
+          lAx = -0.14 - idlePulse * 0.03; lAy = -0.16; lAz = -0.34;
+          lFx = -0.42; lFy = -0.20; lFz = 0.18;
+          rUx = -0.10; rUy = -0.06; rUz = -0.06; rKx = 0.18; rFxA = -0.06;
+          lUx = -0.04; lUy =  0.06; lUz =  0.06; lKx = 0.10; lFxA = -0.04;
+          poseSpd = 7; armMoveSpd = 8; legMoveSpd = 8;
+        } else {
+          // 1. Base Stance / Footwork Layer
+          if (inServePose) {
+            hipDropW = 0.075;
+            torsoX = 0.28; torsoY = -0.32; torsoZ = 0;
+            rAx = -0.18; rAy = 0.22; rAz = 0.32;
+            rFx = -0.78; rFy = 0.35; rFz = -0.28;
+            rWx = 0.25;
+            lAx = -0.78; lAy = -0.38; lAz = -0.15;
+            lFx = -0.75; lFy = -0.35; lFz = 0.22;
+            rUx = -0.22; rKx = 0.56; lUx = -0.46; lKx = 0.68;
+          } else if (inReceiveServePose) {
+            // Deep loaded BWF Split-Step Receive Stance
+            hipDropW = 0.125 + readyBounce;
+            torsoX = 0.44; torsoY = -0.16;
+            rAx = -0.76; rAy = 0.58; rAz = 0.15;
+            rFx = -1.18; rFy = 0.48; rFz = -0.46;
+            lAx = -0.60; lAy = -0.48; lAz = -0.12;
+            lFx = -0.95; lFy = -0.45; lFz = 0.34;
+            rUx = -0.56; rUz = -0.14; rKx = 1.06; rFxA = -0.36;
+            lUx = -0.52; lUz =  0.14; lKx = 0.98; lFxA = -0.34;
+          } else if (!p.onGround) {
+            // Mid-Air BWF Jump Smash Bow / Scissor-Kick Load!
+            hipDropW = 0.0;
+            torsoX = -0.28; torsoY = -0.68; torsoZ = -0.14;
+            rClY = -0.16; rClZ = -0.28;
+            rAx = 0.22; rAy = -0.22; rAz = -1.72;
+            rFx = 0.35; rFy = -0.32; rFz = -0.92;
+            lAx = -0.92; lAy = -0.12; lAz = 1.38;
+            lFx = -0.28; lFy = 0; lFz = 0.15;
+            rUx = 0.28; rUz = -0.10; rKx = 1.35; rFxA = 0.35;
+            lUx = -0.46; lUz = 0.10; lKx = 1.18; lFxA = 0.28;
+            poseSpd = 16; armMoveSpd = 18; legMoveSpd = 18;
+          } else if (speedAbs > 0.26) {
+            if (isSide) {
+              // Fast BWF Lateral Chasse Step with Pelvis Banking & Open Counterbalance Arm!
+              const spr = Math.abs(s) * 0.46 * amp;
+              const sideDir = relLatVel < -0.3 ? 1 : -1;
+              hipDropW = 0.11 + 0.05 * amp - Math.abs(c) * 0.028 * amp;
+              hipX = 0.10; hipY = sideDir * 0.26 * amp; hipZ = -sideDir * 0.14 * amp;
+              torsoX = 0.32; torsoY = sideDir * 0.22; torsoZ = -sideDir * 0.18 * amp;
+              rClZ = -0.08 * amp; lClZ = 0.08 * amp;
+              rUx = -0.48 - spr * 0.2; rUz = -0.14 - spr; rKx = 0.96 + spr * 0.3; rFxA = -0.32;
+              lUx = -0.46 - spr * 0.2; lUz =  0.14 + spr; lKx = 0.92 + spr * 0.3; lFxA = -0.30;
+              rAx = -0.68 + s * 0.10 * amp; rAy = 0.52 + sideDir * 0.14; rAz = 0.16;
+              rFx = -1.08; rFy = 0.45; rFz = -0.42;
+              lAx = -0.50; lAy = -0.46 - sideDir * 0.32; lAz = -0.22 - Math.abs(s) * 0.18 * amp;
+              lFx = -0.84; lFy = -0.36; lFz = 0.32;
+            } else {
+              // Authentic BWF Sprint/Recovery Footwork: Counter-Rotating Pelvis vs Chest + Natural Arm Pump!
+              hipDropW = 0.08 + 0.048 * amp - Math.abs(s) * 0.032 * amp;
+              hipX = 0.12 * amp; hipY = s * 0.24 * amp; hipZ = -s * 0.11 * amp;
+              torsoX = 0.28 + (fwdVel > 0.4 ? 0.18 * amp : (fwdVel < -0.4 ? -0.14 * amp : 0));
+              torsoY = -0.14 - s * 0.30 * amp;
+              torsoZ = p.leanX * 0.58 * M + s * 0.07 * amp;
+              rClY = -s * 0.10 * amp; lClY = s * 0.14 * amp;
+              rUx = -s * 0.92 * amp - 0.24; rUy = -0.06; rUz = -0.08;
+              rKx = Math.max(0.26, -c * 1.02 * amp + 0.64); rFxA = -0.24 + Math.max(0, s) * 0.25 * amp;
+              lUx =  s * 0.92 * amp - 0.24; lUy =  0.06; lUz =  0.08;
+              lKx = Math.max(0.26,  c * 1.02 * amp + 0.64); lFxA = -0.24 + Math.max(0, -s) * 0.25 * amp;
+              // Racket arm stays agile with wrist spring; free arm pumps naturally!
+              rAx = -0.60 + s * 0.20 * amp; rAy = 0.48 + s * 0.12 * amp; rAz = 0.18;
+              rFx = -1.04 + c * 0.12 * amp; rFy = 0.42; rFz = -0.40;
+              rWx = -0.08 + c * 0.18 * amp;
+              lAx = -0.42 - s * 0.78 * amp; lAy = -0.36; lAz = -0.16;
+              lFx = -0.82 - Math.max(0, -s) * 0.42 * amp; lFy = -0.32; lFz = 0.28;
+            }
+          } else if (p.splitStepTimer > 0) {
+            // Authentic BWF Split-Step Hop-and-Load when opponent strikes!
+            const ss = Math.sin(Math.min(1, p.splitStepTimer / 0.20) * Math.PI);
+            hipDropW += 0.075 * ss;
+            hipX = 0.14 * ss;
+            torsoX += 0.12 * ss;
+            rUx = -0.62; rUz = -0.22 * ss - 0.09; rKx = 1.12; rFxA = -0.36;
+            lUx = -0.58; lUz =  0.22 * ss + 0.09; lKx = 1.06; lFxA = -0.34;
+            rAx = -0.78; rFx = -1.16; lAx = -0.62; lFx = -0.96;
+            poseSpd = 22; legMoveSpd = 24;
+          }
+
+          // 2. Readable BWF Pre-Load (Racket Face, Wrist Cock, Elbow Lead & Torso Coil BEFORE Impact!)
+          racketPitchExtra = Math.sin(tNow * 4.8 + p.id) * 0.06; // subtle living wrist readiness
+          racketRollExtra  = Math.cos(tNow * 3.6 + p.id) * 0.05;
+          if (incoming && p.swingTimer <= 0 && distToShuttle < 6.0 && p.onGround) {
+            const prep = Math.max(0, Math.min(1, (6.0 - distToShuttle) / 3.6));
+            const isHigh = shuttle.y > 1.72;
+            const isBhSide = relShuttleSide < -0.22;
+            const reachLat = Math.max(-1, Math.min(1, relShuttleSide / 1.45)); // real-time lateral body lean toward shuttle!
+            const reachHt  = Math.max(-1, Math.min(1, (shuttle.y - 1.55) / 1.15)); // real-time height tracking!
+            poseSpd = 19; armMoveSpd = 26;
+            hipY = hipY * (1 - prep) + (isBhSide ? 0.36 : -0.40) * prep;
+            hipZ = hipZ * (1 - prep) + (-reachLat * 0.16) * prep;
+            hipX = hipX * (1 - prep) + (isHigh ? -0.10 : 0.20) * prep;
+            if (isHigh) {
+              // Overhead Trophy Pre-Load: chest opens side-on, elbow cocks back, wrist cocks 70° so opponent reads overhead threat!
+              torsoY = torsoY * (1 - prep) + (isBhSide ? 0.72 : -0.84) * prep;
+              torsoX = torsoX * (1 - prep) + (-0.26) * prep;
+              torsoZ = torsoZ * (1 - prep) + (isBhSide ? 0.14 : -0.18) * prep;
+              torsoLagY = (isBhSide ? -0.18 : 0.20) * prep;
+              rClY = (isBhSide ? 0.22 : -0.24) * prep;
+              rClZ = -0.34 * prep;
+              rAx = rAx * (1 - prep) + (isBhSide ? -0.88 : 0.30) * prep;
+              rAy = rAy * (1 - prep) + (isBhSide ? 1.18 : -0.34) * prep;
+              rAz = rAz * (1 - prep) + (-1.74) * prep;
+              rFx = rFx * (1 - prep) + (isBhSide ? -1.10 : 0.52) * prep;
+              rFy = rFy * (1 - prep) + (isBhSide ? 0.65 : -0.58) * prep;
+              rFz = rFz * (1 - prep) + (-0.94) * prep;
+              rWx = rWx * (1 - prep) + 0.72 * prep;
+              rWy = rWy * (1 - prep) + (isBhSide ? -0.35 : 0.42) * prep;
+              rWz = rWz * (1 - prep) + (isBhSide ? 0.45 : -0.48) * prep;
+              lAx = lAx * (1 - prep) + (-0.94) * prep;
+              lAz = lAz * (1 - prep) + 1.42 * prep;
+              lFx = lFx * (1 - prep) + (-0.22) * prep;
+              racketPitchExtra = -0.38 * prep; // racket head visibly laid back behind head!
+              racketRollExtra  = (isBhSide ? 0.35 : -0.28) * prep;
+            } else {
+              // Low / Net / Smash Defense Pre-Load: low wide stance, elbow out, open upward racket face!
+              hipDropW += 0.085 * prep;
+              torsoX = torsoX * (1 - prep) + 0.48 * prep;
+              torsoY = torsoY * (1 - prep) + (isBhSide ? 0.46 : -0.44) * prep;
+              rClY = (isBhSide ? 0.18 : -0.16) * prep;
+              rAx = rAx * (1 - prep) + (-0.84) * prep;
+              rAy = rAy * (1 - prep) + (isBhSide ? 1.02 : 0.36) * prep;
+              rAz = rAz * (1 - prep) + 0.24 * prep;
+              rFx = rFx * (1 - prep) + (-0.42) * prep;
+              rFy = rFy * (1 - prep) + (isBhSide ? 0.55 : -0.38) * prep;
+              rWx = rWx * (1 - prep) + 0.62 * prep;
+              rWy = rWy * (1 - prep) + (isBhSide ? -0.32 : 0.30) * prep;
+              rWz = rWz * (1 - prep) + (isBhSide ? 0.40 : -0.38) * prep;
+              racketPitchExtra = (0.36 - reachHt * 0.18) * prep; // open racket face angled to scoop/defend!
+              racketRollExtra  = (isBhSide ? -0.32 : 0.24) * prep;
+            }
+            torsoZ += (-reachLat * 0.22) * prep;
+            rAx += (-reachHt * 0.16) * prep;
+          }
+
+          // 3. Real-Time Head Tracking of the Shuttlecock
+          if (state.phase === 'rally') {
+            const dxH = (shuttle.x - p.x) * (-p.attackDir) * M;
+            const dzH = Math.max(0.5, (shuttle.z - p.z) * p.attackDir);
+            const dyH = shuttle.y - (p.y + 1.48);
+            headY = Math.max(-0.68, Math.min(0.68, Math.atan2(dxH, dzH) - torsoY * 0.65));
+            headX = Math.max(-0.58, Math.min(0.42, -Math.atan2(dyH, Math.hypot(dxH, dzH)) * 0.72 - torsoX * 0.45));
+          }
+
+          // 4. Full 3-Phase BWF Shot Kinetic Chain (Pelvis/Torso -> Shoulder/Clavicle -> Elbow Lead -> Forearm Pronation & Wrist Whip!)
+          torsoLagY = 0; // Authentic spinal twist lag (waist leads chest!)
+          if (p.swingTimer > 0) {
+            const prog = 1 - p.swingTimer / Math.max(0.01, p.swingDuration);
+            const sm = (t) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
+            const m = p.swingMotion;
+            const reachLatSw = Math.max(-1, Math.min(1, relShuttleSide / 1.50));
+            poseSpd = 25; armMoveSpd = 36; legMoveSpd = 24;
+
+            if (m === 'fhSmash' || m === 'fhJumpSmash' || m === 'fhOverhead' || m === 'fhDrop') {
+              const isDrop = m === 'fhDrop';
+              const isJump = m === 'fhJumpSmash' || !p.onGround;
+              const pwr = isDrop ? 0.76 : (m === 'fhJumpSmash' ? 1.15 : 1.02);
+              // Impact-Synced Sequential Kinetic Chain (already coiled in pre-load -> instant explosive whip at contact!)
+              const kBack = sm(prog / 0.11);
+              const kHip  = sm((prog - 0.06) / 0.30);
+              const kSh   = sm((prog - 0.10) / 0.30);
+              const kWhip = sm((prog - 0.14) / 0.28); // Explosive 120° pronation & wrist snap RIGHT at contact!
+              const kFT   = sm((prog - 0.46) / 0.54);
+              racketPitchExtra = prog < 0.11 ? -0.45 : (-0.45 + 1.15 * kWhip - 0.55 * kFT);
+              racketRollExtra  = -0.32 + 0.92 * kWhip - 0.45 * kFT;
+
+              hipY = -0.48 + 0.94 * kHip * pwr - 0.18 * kFT;
+              hipX = -0.14 + 0.32 * kHip * pwr;
+              hipZ = (-0.14 + 0.26 * kHip - reachLatSw * 0.14) * (1 - 0.4 * kFT);
+              if (prog < 0.11) {
+                // Phase 1: Deep Side-On Trophy Coil (chest open to sky, elbow drops & loads, wrist fully cocked back!)
+                torsoX = -0.28 * kBack; torsoY = -0.92 * kBack; torsoZ = -0.22 * kBack;
+                torsoLagY = 0.18 * kBack;
+                rClY = -0.26 * kBack; rClZ = -0.34 * kBack;
+                rAx = 0.32 * kBack; rAy = -0.36 * kBack; rAz = -1.78 * kBack;
+                rFx = 0.54 * kBack; rFy = -0.58 * kBack; rFz = -0.96 * kBack;
+                rWx = 0.68 * kBack; rWy = 0.42 * kBack; rWz = -0.45 * kBack;
+                lAx = -0.95 * kBack; lAy = -0.14 * kBack; lAz = 1.44 * kBack;
+                lFx = -0.22 * kBack; lFy = 0; lFz = 0.16 * kBack;
+                if (isJump) {
+                  hipDropW = 0.0;
+                  rUx = 0.34 * kBack; rKx = 1.48 * kBack; lUx = -0.48 * kBack; lKx = 1.22 * kBack;
+                } else {
+                  hipDropW = 0.095 * kBack;
+                  rUx = 0.24 * kBack; rKx = 0.72 * kBack; lUx = -0.52 * kBack; lKx = 0.78 * kBack;
+                }
+              } else if (prog < 0.46) {
+                // Phase 2: Sequential Kinetic-Chain Whip (Hips -> Clavicle -> Elbow Extension -> Forearm Pronation + 105° Wrist Snap!)
+                torsoX = -0.28 + 0.64 * kHip * pwr;
+                torsoY = -0.92 + 1.48 * kHip * pwr;
+                torsoZ = -0.22 + 0.46 * kHip * pwr;
+                torsoLagY = 0.18 - 0.38 * kHip;
+                rClY = -0.26 + 0.48 * kSh; rClZ = -0.34 - 0.12 * kSh;
+                rAx = 0.32 - 0.88 * kSh;
+                rAy = -0.36 + 0.68 * kSh;
+                rAz = -1.78 - 0.40 * kSh; // Reaches full high extension overhead!
+                rFx = 0.54 - 0.64 * kWhip; // Elbow snaps straight at contact!
+                rFy = -0.58 + 1.42 * kWhip * pwr; // Explosive forearm pronation!
+                rFz = -0.96 + 0.88 * kWhip;
+                rWx = 0.68 - 1.78 * kWhip * pwr; // Visible 105° crisp downward wrist snap!
+                rWy = 0.42 - 1.24 * kWhip * pwr;
+                rWz = -0.45 + 1.08 * kWhip * pwr;
+                // Non-racket arm pulls sharply into ribs to drive upper-body torque!
+                lClY = 0.18 * kHip; lClZ = 0.16 * kHip;
+                lAx = -0.95 + 0.72 * kHip; lAy = -0.14 + 0.58 * kHip; lAz = 1.44 - 1.88 * kHip;
+                lFx = -0.22 - 0.98 * kHip; lFy = -0.58 * kHip; lFz = 0.32 * kHip;
+                if (isJump) {
+                  hipDropW = 0.0;
+                  rUx = 0.34 - 1.04 * kHip; rKx = 1.48 - 0.92 * kHip;
+                  lUx = -0.48 + 0.96 * kHip; lKx = 1.22 - 0.42 * kHip;
+                } else {
+                  hipDropW = 0.06;
+                  rUx = 0.24 - 0.76 * kHip; rKx = 0.72 - 0.20 * kHip;
+                  lUx = -0.52 + 0.84 * kHip; lKx = 0.78;
+                }
+              } else {
+                // Phase 3: Relaxed Cross-Body Deceleration Follow-Through (racket sweeps across left hip!)
+                torsoX = 0.36 + 0.18 * kFT * pwr;
+                torsoY = 0.56 + 0.34 * kFT * pwr;
+                torsoZ = 0.24 * (1 - 0.35 * kFT);
+                torsoLagY = -0.20 * (1 - kFT);
+                rClY = 0.22 - 0.08 * kFT; rClZ = -0.46 + 0.52 * kFT;
+                rAx = -0.56 - 0.12 * kFT;
+                rAy = 0.32 + 1.18 * kFT * pwr;
+                rAz = -2.18 + 2.86 * kFT * pwr;
+                rFx = -0.10 - 0.64 * kFT;
+                rFy = 0.84 - 0.28 * kFT;
+                rFz = -0.08 - 0.22 * kFT;
+                rWx = -1.10 * (1 - kFT * 0.65);
+                rWy = -0.82 * (1 - kFT * 0.65);
+                rWz =  0.63 * (1 - kFT * 0.70);
+                lAx = -0.23 + 0.68 * kFT; lAy = 0.44 - 0.72 * kFT; lAz = -0.44;
+                lFx = -1.20 + 0.54 * kFT; lFy = -0.22; lFz = 0.24;
+                hipDropW = isJump ? (0.05 * kFT) : (0.10 + 0.03 * kFT);
+                rUx = -0.52 - 0.16 * kFT; rKx = 0.52 + 0.38 * kFT;
+                lUx = 0.32 + 0.10 * kFT; lKx = 0.78;
+              }
+            } else if (m === 'fhFeint' || m === 'bhFeint') {
+              // Authentic Pro Feint (속임수 홀드 드롭): Big smash wind-up fake -> split-second check -> delicate wrist-only slice!
+              const isBh = m === 'bhFeint';
+              if (prog < 0.42) {
+                const k = sm(prog / 0.38);
+                torsoX = -0.24 * k; torsoY = (isBh ? 0.68 : -0.84) * k; torsoZ = (isBh ? 0.14 : -0.18) * k;
+                rClY = (isBh ? 0.22 : -0.24) * k; rClZ = -0.32 * k;
+                rAx = (isBh ? -0.78 : 0.26) * k; rAy = (isBh ? 1.08 : -0.30) * k; rAz = -1.72 * k;
+                rFx = (isBh ? -0.95 : 0.48) * k; rFy = (isBh ? 0.52 : -0.52) * k; rFz = -0.92 * k;
+                rWx = 0.64 * k; rWy = 0.35 * k; rWz = (isBh ? 0.42 : -0.42) * k;
+                lAx = -0.88 * k; lAz = 1.32 * k; lFx = -0.24 * k;
+                hipDropW = 0.08 * k;
+              } else {
+                // Abrupt shoulder check + pure wrist cut/slice flick!
+                const kCut = sm((prog - 0.42) / 0.34);
+                const kRec = sm((prog - 0.76) / 0.24);
+                torsoX = -0.24 + 0.38 * kCut; torsoY = (isBh ? (0.68 + 0.24 * kCut) : (-0.84 + 0.72 * kCut));
+                rClY = isBh ? 0.22 : -0.06; rClZ = -0.32 + 0.22 * kCut;
+                rAx = (isBh ? -0.78 : 0.26) - 0.42 * kCut;
+                rAy = isBh ? (1.08 - 0.85 * kCut) : (-0.30 + 0.52 * kCut);
+                rAz = -1.72 + 0.65 * kCut;
+                rFx = (isBh ? -0.95 : 0.48) - 0.45 * kCut;
+                rFy = isBh ? (0.52 - 1.15 * kCut) : (-0.52 + 1.18 * kCut);
+                rFz = -0.92 + 0.55 * kCut;
+                rWx = (0.64 - 1.45 * kCut) * (1 - 0.4 * kRec);
+                rWy = (0.35 - 1.10 * kCut) * (1 - 0.4 * kRec);
+                rWz = (isBh ? (0.42 - 1.25 * kCut) : (-0.42 + 1.28 * kCut)) * (1 - 0.4 * kRec);
+                lAx = -0.88 + 0.65 * kCut; lAz = 1.32 - 1.45 * kCut; lFx = -0.72;
+                hipDropW = 0.11;
+              }
+            } else if (m === 'bhOverhead' || m === 'bhDrive') {
+              // Authentic 3-Phase BWF Backhand: Shoulder turns to net -> High Elbow Lead -> Explosive Forearm Supination + Thumb-Push Wrist Snap!
+              const isHighBh = m === 'bhOverhead';
+              const kLoad = sm(prog / 0.26);
+              const kSnap = sm((prog - 0.24) / 0.32);
+              const kFT   = sm((prog - 0.58) / 0.42);
+              hipDropW = isHighBh ? 0.075 : 0.12;
+              hipY = 0.44 * kLoad + 0.22 * kSnap - 0.28 * kFT; hipX = 0.08; hipZ = 0.14 * kSnap;
+              torsoX = (isHighBh ? 0.18 : 0.36) - 0.12 * kSnap;
+              torsoY = 0.62 * kLoad + 0.48 * kSnap - 0.22 * kFT;
+              torsoZ = 0.16 * kSnap;
+              torsoLagY = -0.22 * kLoad + 0.26 * kSnap;
+              rClY = 0.26 * kLoad - 0.14 * kSnap; rClZ = isHighBh ? (-0.28 * kLoad) : -0.06;
+              rAx = (isHighBh ? -0.96 : -0.62) + 0.34 * kSnap;
+              rAy = 1.28 - 1.82 * kSnap;
+              rAz = (isHighBh ? -1.56 : -0.52) - 0.28 * kSnap + 0.48 * kFT;
+              rFx = -1.24 + 1.16 * kSnap - 0.32 * kFT; // High elbow snaps open!
+              rFy = 0.72 - 1.56 * kSnap + 0.35 * kFT;  // Forearm supination!
+              rFz = -0.52 + 0.46 * kSnap;
+              rWx = 0.62 - 1.58 * kSnap + 0.42 * kFT;  // Explosive thumb-push wrist snap!
+              rWy = -0.35 + 0.92 * kSnap - 0.28 * kFT;
+              rWz = 0.48 - 1.12 * kSnap + 0.35 * kFT;
+              lAx = 0.28 + 0.22 * kSnap; lAy = -0.38; lAz = -0.32;
+              lFx = -0.58; lFy = -0.20; lFz = 0.20;
+              rUx = -0.56; rKx = 0.88; lUx = 0.32; lKx = 0.68;
+            } else if (m === 'fhDrive') {
+              // 3-Phase Horizontal Forehand Drive Whip (Coil -> Pronation Snap -> Crisp Recovery)
+              const kLoad = sm(prog / 0.24);
+              const kSnap = sm((prog - 0.22) / 0.34);
+              const kFT   = sm((prog - 0.58) / 0.42);
+              hipDropW = 0.12;
+              torsoX = 0.34; torsoY = -0.78 * kLoad + 1.42 * kSnap - 0.24 * kFT; torsoZ = -0.12 * kLoad + 0.24 * kSnap;
+              torsoLagY = 0.18 * kLoad - 0.26 * kSnap;
+              rClY = -0.22 * kLoad + 0.44 * kSnap; rClZ = -0.10;
+              rAx = -0.54; rAy = -0.76 * kLoad + 1.98 * kSnap; rAz = -0.68 + 0.92 * kSnap;
+              rFx = -1.08 + 0.86 * kSnap - 0.35 * kFT;
+              rFy = -0.45 + 1.28 * kSnap - 0.30 * kFT;
+              rFz = -0.38 + 0.25 * kSnap;
+              rWx = 0.58 - 1.52 * kSnap + 0.42 * kFT;
+              rWy = 0.32 - 0.96 * kSnap + 0.28 * kFT;
+              rWz = -0.44 + 1.04 * kSnap - 0.32 * kFT;
+              lAx = -0.32 + 0.58 * kSnap; lAy = -0.44; lAz = -0.26;
+              lFx = -0.78; lFy = -0.25; lFz = 0.24;
+              rUx = -0.58; rKx = 0.98; lUx = 0.24; lKx = 0.74;
+            } else if (m === 'fhHairpin' || m === 'bhHairpin' || m === 'fhUnder' || m === 'bhUnder') {
+              // 3-Phase BWF Deep Lunge + Cocked Low Prep -> Explosive Upward Forearm/Wrist Lift!
+              const isUnder = m === 'fhUnder' || m === 'bhUnder';
+              const isBh = m === 'bhHairpin' || m === 'bhUnder';
+              const kLoad = sm(prog / 0.25);
+              const kLift = sm((prog - 0.22) / 0.38);
+              const kRec  = sm((prog - 0.64) / 0.36);
+              hipDropW = (isUnder ? 0.175 : 0.155) * (1 - 0.24 * kRec);
+              hipY = (isBh ? 0.36 : -0.36) * kLoad + (isBh ? 0.16 : 0.42) * kLift; hipX = 0.24 - 0.10 * kLift; hipZ = (isBh ? 0.14 : -0.14) - reachLatSw * 0.12;
+              torsoX = 0.62 - (isUnder ? 0.26 * kLift : 0.08 * kLift);
+              torsoY = isBh ? (0.42 * kLoad + 0.34 * kLift) : (-0.46 * kLoad + 0.62 * kLift);
+              torsoZ = isBh ? 0.12 : -0.10;
+              torsoLagY = isBh ? (-0.16 * kLoad + 0.20 * kLift) : (0.16 * kLoad - 0.20 * kLift);
+              rClY = isBh ? (0.20 * kLift) : (-0.18 + 0.32 * kLift);
+              rClZ = -0.18 * kLift;
+              rAx = -0.74 - (isUnder ? 0.78 * kLift : 0.34 * kLift) + 0.24 * kRec;
+              rAy = isBh ? (0.98 - 1.08 * kLift) : (0.28 + 0.56 * kLift);
+              rAz = (isUnder ? 0.28 : 0.22) - (isUnder ? 0.62 * kLift : 0.24 * kLift);
+              rFx = -0.32 - (isUnder ? 0.54 * kLift : 0.24 * kLift) + 0.18 * kRec;
+              rFy = isBh ? (0.55 - 1.15 * kLift) : (-0.38 + 0.96 * kLift);
+              rFz = -0.22 + 0.14 * kLift;
+              // Crisp upward wrist flick for high defensive lift or delicate net tumble!
+              rWx = 0.66 - (isUnder ? 1.62 * kLift : 0.96 * kLift) + 0.36 * kRec;
+              rWy = (isBh ? -0.38 : 0.32) * (1 - 2.1 * kLift);
+              rWz = (isBh ? 0.42 : -0.40) + (isBh ? -0.96 : 0.94) * kLift;
+              // Free arm stretches far behind for authentic badminton lunge counterbalance!
+              lAx = 0.74; lAy = -0.34; lAz = 0.42;
+              lFx = -0.26; lFy = -0.10; lFz = 0.12;
+              // Deep racket-leg lunge forward, trailing leg extended back!
+              rUx = -0.96; rUy = -0.06; rUz = -0.08; rKx = 1.20; rFxA = -0.24;
+              lUx =  0.62; lUy =  0.06; lUz =  0.10; lKx = 0.66; lFxA = 0.34;
+            } else if (m === 'serve') {
+              const kLoad = sm(prog / 0.28);
+              const kPush = sm((prog - 0.26) / 0.42);
+              hipDropW = 0.08;
+              torsoX = 0.30; torsoY = -0.38 * kLoad + 0.58 * kPush;
+              rAx = -0.16 - 0.72 * kPush; rAy = 0.18 + 0.56 * kPush; rAz = 0.34 - 0.18 * kPush;
+              rFx = -0.82 + 0.42 * kPush; rFy = -0.25 + 0.68 * kPush; rFz = -0.25;
+              rWx = 0.48 - 1.12 * kPush; rWz = -0.28 + 0.62 * kPush;
+              lAx = -0.78 + 0.42 * kPush; lAy = -0.38; lAz = -0.15;
+              lFx = -0.75 + 0.25 * kPush; lFy = -0.30; lFz = 0.20;
+              rUx = -0.22 - 0.20 * kPush; rKx = 0.58; lUx = -0.46 + 0.16 * kPush; lKx = 0.66;
+            }
+          } else if (p.emote === 'win') {
+            // Energetic Double Fist-Pump Victory Bounce!
+            const pump = Math.sin(p.emotePhase * 2.2) * 0.24;
+            hipDropW = 0.03;
+            torsoX = -0.12; torsoY = Math.sin(p.emotePhase) * 0.16;
+            headX = -0.20;
+            rAx = -0.55; rAy = 0.20; rAz = -1.78 + pump;
+            rFx = -0.95; rFy = 0.35; rFz = -0.35;
+            lAx = -0.55; lAy = -0.20; lAz = 1.78 - pump;
+            lFx = -0.95; lFy = -0.35; lFz = 0.35;
+            rUx = -0.18; rKx = 0.36; lUx = -0.18; lKx = 0.36;
+          } else if (p.emote === 'lose') {
+            // Defeat Exhausted Slump
+            hipDropW = 0.08;
+            torsoX = 0.46; torsoY = 0; headX = 0.42;
+            rAx = -0.24; rAy = 0.15; rAz = 0.45; rFx = -0.35; rFy = 0.15; rFz = -0.15;
+            lAx = -0.24; lAy = -0.15; lAz = -0.45; lFx = -0.35; lFy = -0.15; lFz = 0.15;
+            rUx = -0.36; rKx = 0.72; lUx = -0.36; lKx = 0.72;
+          }
+        }
+
+        // Dynamic Hip-Drop Ground Planting (keeps shoes solidly on the court during crouches & lunges!)
+        if (typeof p.customBaseModelY === 'number') {
+          p.customModel.position.y = damp(p.customModel.position.y, p.customBaseModelY - hipDropW, 16, dt);
+        }
+
+        // Full Pelvis -> Waist -> Spine01 -> Spine02 Kinetic Chain (eliminates stiff mannequin/plank torso!)
+        applyTripo('hips',   hipX, hipY * M, hipZ * M, poseSpd + 3);
+        applyTripo('waist',  torsoX * 0.28, (torsoY * 0.34 - torsoLagY * 0.55) * M, torsoZ * 0.28 * M, poseSpd + 2);
+        applyTripo('spine',  torsoX * 0.38, (torsoY * 0.36 + torsoLagY * 0.15) * M, torsoZ * 0.38 * M, poseSpd);
+        applyTripo('spine2', torsoX * 0.34, (torsoY * 0.30 + torsoLagY * 0.40) * M, torsoZ * 0.34 * M, poseSpd - 1);
+        applyTripo('neck',   headX * 0.38,  headY * 0.38 * M,  0, 14);
+        applyTripo('head',   headX * 0.62,  headY * 0.62 * M,  0, 14);
+
+        // Shoulders, Arms, Elbows, Wrist (crisp high-speed wrist snap & forearm pronation!)
+        applyTripo(rkClavK, 0, rClY * M, rClZ * M, armMoveSpd);
+        applyTripo(rkArmK,  rAx, rAy * M, rAz * M, armMoveSpd);
+        applyTripo(rkForeK, rFx, rFy * M, rFz * M, armMoveSpd + 8);
+        applyTripo(rkHandK, rWx, rWy * M, rWz * M, armMoveSpd + 14);
+
+        applyTripo(frClavK, 0, lClY * M, lClZ * M, poseSpd + 2);
+        applyTripo(frArmK,  lAx, lAy * M, lAz * M, poseSpd + 2);
+        applyTripo(frForeK, lFx, lFy * M, lFz * M, poseSpd + 4);
+
+        // Legs, Knees, Ankles
+        applyTripo(rkUpK, rUx, rUy * M, rUz * M, legMoveSpd);
+        applyTripo(rkKnK, rKx, 0, 0, legMoveSpd + 2);
+        applyTripo(rkFtK, rFxA, 0, 0, legMoveSpd);
+        applyTripo(frUpK, lUx, lUy * M, lUz * M, legMoveSpd);
+        applyTripo(frKnK, lKx, 0, 0, legMoveSpd + 2);
+        applyTripo(frFtK, lFxA, 0, 0, legMoveSpd);
+        if (p.activeRacket && p.activeRacket.parent && !inShowroomIdle) {
+          const baseRx = 0.22, baseRz = -1.18;
+          p.activeRacket.rotation.x = damp(p.activeRacket.rotation.x, baseRx + racketPitchExtra, 32, dt);
+          p.activeRacket.rotation.y = damp(p.activeRacket.rotation.y, racketRollExtra * M, 32, dt);
+          p.activeRacket.rotation.z = damp(p.activeRacket.rotation.z, baseRz + racketPitchExtra * 0.35 * M, 32, dt);
+        }
+        return;
+      }
+
       if (cb.hips && typeof p.customHipsBaseY === 'number') {
         const hipScale = p.customHipsBaseY > 10 ? 100 : 1; // cm-space vs m-space Mixamo hips
         cb.hips.position.y = damp(cb.hips.position.y, p.customHipsBaseY - hipDrop * hipScale, 14, dt);
@@ -3872,7 +5848,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
     const incomingPre = state.phase === 'rally' && aiAimX === null && shuttle.lastHitter !== p.id
       && ((p.id === 1 && (shuttle.vz > -0.25 || shuttle.z > -1.4)) || (p.id === 2 && (shuttle.vz < 0.25 || shuttle.z < 1.4)));
     if (incomingPre) {
-      p.swingBufferTimer = p.onGround ? 0.30 : 0.46;
+      p.swingBufferTimer = p.onGround ? 0.40 : 0.54;
       p.swingBufferAct = buttonType;
     }
     return false;
@@ -3994,7 +5970,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
     const incomingToP = shuttle.lastHitter !== p.id && ((p.id === 1 && (shuttle.vz > -0.25 || shuttle.z > -1.2)) || (p.id === 2 && (shuttle.vz < 0.25 || shuttle.z < 1.2)));
     // 0.15s Pro Input Buffer + Auto-Lunge Assist: pressing slightly early buffers the shot instead of punishing with a whiff!
     if (aiAimX === null && incomingToP && dist < (p.onGround ? 4.2 : 4.8)) {
-      p.swingBufferTimer = p.onGround ? 0.30 : 0.46;
+      p.swingBufferTimer = p.onGround ? 0.40 : 0.54;
       p.swingBufferAct = buttonType;
       // Gentle micro-lunge nudge toward shuttle if just half a step short!
       const dxS = shuttle.x - p.x, dzS = shuttle.z - p.z, dH = Math.hypot(dxS, dzS);
@@ -4025,10 +6001,10 @@ function attemptHit(p, buttonType, aiAimX = null) {
               : (adjDist <= 1.48 ? 'weak' : 'bad')));
   // Timing quality scalar q in [0.0 .. 1.0]: 1.0 = PERFECT!!, 0.78 = GREAT!, 0.56 = GOOD, 0.28 = WEAK, 0.0 = BAD
   const timingQ = { perfect: 1.0, great: 0.78, good: 0.56, weak: 0.28, bad: 0.0 }[grade];
-  // Subtle natural lunge-step assist for human players only (AI must physically reach the corner!)
+  // Smooth velocity lunge impulse (ZERO instant position teleporting!)
   if (p.onGround && dist > 0.85 && !(state.mode === 'ai' && p.id === 2)) {
-    p.x += (shuttle.x - p.x) * 0.18;
-    p.z += (shuttle.z - p.z) * 0.15;
+    p.vx += Math.max(-2.4, Math.min(2.4, (shuttle.x - p.x) * 1.6));
+    p.vz += Math.max(-2.4, Math.min(2.4, (shuttle.z - p.z) * 1.4));
   }
   const isPerfect = grade === 'perfect', isGreat = grade === 'great', isWeak = grade === 'weak', isBad = grade === 'bad';
   const distToNet = Math.abs(p.z);
@@ -4070,6 +6046,15 @@ function attemptHit(p, buttonType, aiAimX = null) {
       defDragMode = 'drive';
       defExactNetY = NET_H + 0.18;
       shuttle.isSmash = false;
+    } else if (buttonType === 'feint') {
+      shotType = 'feint'; swingMotion = isBackhand ? 'bhFeint' : 'fhFeint';
+      label = `🎭 ${handLabel}카운터 페인트!`; fxColor = '#c084fc';
+      targetZ = p.attackDir * (isPerfect ? 1.35 : (isBad ? 2.45 : 1.78));
+      flightT = isPerfect ? 0.92 : (isBad ? 1.12 : 1.02);
+      defExactNetY = NET_H + (isBad ? 0.50 : 0.28);
+      shuttle.isSmash = false;
+      const oppDef = p.id === 1 ? p2 : p1;
+      oppDef.feintStunTimer = isPerfect ? 0.30 : (isGreat ? 0.22 : 0.14);
     } else if (isShortBtn) {
       shotType = 'hairpin'; swingMotion = isBackhand ? 'bhHairpin' : 'fhHairpin';
       label = `${handLabel}수비 블록`; fxColor = '#34d399';
@@ -4078,19 +6063,46 @@ function attemptHit(p, buttonType, aiAimX = null) {
       defExactNetY = NET_H + (isBad ? 0.56 : 0.34);
       shuttle.isSmash = false;
     } else {
+      // Authentic BWF High Defensive Clear/Lift: soars high & deep to the back baseline on good timing!
       shotType = 'under'; swingMotion = isBackhand ? 'bhUnder' : 'fhUnder';
-      label = failedCounter ? `${handLabel}불안한 리시브` : `${handLabel}수비 리시브`;
-      fxColor = failedCounter ? '#fdba74' : '#60a5fa';
-      targetZ = p.attackDir * (failedCounter ? 3.85 : (isPerfect ? 5.55 : (isBad ? 3.85 : 4.75)));
-      flightT = failedCounter ? 1.38 : (isPerfect ? 1.44 : (isBad ? 1.32 : 1.50));
-      vy = failedCounter ? 8.6 : (isPerfect ? 9.8 : (isBad ? 7.8 : 9.2));
+      label = failedCounter ? `${handLabel}불안한 리시브` : (timingQ >= 0.78 ? `${handLabel}하이 수비 클리어!` : `${handLabel}수비 리시브`);
+      fxColor = failedCounter ? '#fdba74' : '#38bdf8';
+      const liftDepth = failedCounter ? 4.25 : (4.35 + timingQ * 2.12); // BAD 4.35m -> GOOD 5.54m -> GREAT 6.00m -> PERFECT 6.47m!
+      targetZ = p.attackDir * liftDepth;
+      flightT = failedCounter ? 1.36 : (1.42 + timingQ * 0.18);
+      vy = failedCounter ? 9.0 : (9.6 + timingQ * 2.5); // True high soaring arc (9.6..12.1 m/s)!
       shuttle.isSmash = false;
     }
 
     const velDef = aimVelocityToTarget(shuttle.x, shuttle.z, defTargetX, targetZ, flightT, defDragMode);
     shuttle.vx = velDef.vx; shuttle.vz = velDef.vz;
-    shuttle.vy = defExactNetY !== null ? solveVyForNetHeight(shuttle.y, shuttle.z, velDef.vz, defExactNetY, isCounterDrive) : (vy * 0.86);
+    shuttle.vy = defExactNetY !== null ? solveVyForNetHeight(shuttle.y, shuttle.z, velDef.vz, defExactNetY, isCounterDrive) : vy;
+    // Exact 4-pass quadratic-drag landing solver for High Defensive Lift so well-timed clears ALWAYS reach backcourt!
+    if (shotType === 'under') {
+      const wantZ = targetZ;
+      const safeMaxDefZ = isPerfect ? 6.48 : 6.26;
+      for (let pass = 0; pass < 4; pass++) {
+        let sx = shuttle.x, sy = shuttle.y, sz = shuttle.z;
+        let svx = shuttle.vx, svy = shuttle.vy, svz = shuttle.vz;
+        const simDt = 1 / 60;
+        for (let k = 0; k < 260 && sy > 0.05; k++) {
+          const sp = Math.hypot(svx, svy, svz);
+          const qd = 0.18 + Math.min(0.72, sp * 0.036);
+          const dh = Math.exp(-qd * simDt), dv = Math.exp(-qd * 0.42 * simDt);
+          svx *= dh; svz *= dh; svy = Math.max(-7.6, (svy - GRAVITY * simDt) * dv);
+          sx += svx * simDt; sy += svy * simDt; sz += svz * simDt;
+        }
+        const wantClampedZ = Math.sign(wantZ) * Math.min(Math.abs(wantZ), safeMaxDefZ);
+        const distActual = Math.abs(sz - shuttle.z);
+        const distWant = Math.abs(wantClampedZ - shuttle.z);
+        if (Math.abs(sz - wantClampedZ) < 0.16) break;
+        const zMul = Math.max(0.62, Math.min(1.42, distWant / Math.max(0.35, distActual)));
+        shuttle.vz *= zMul;
+        shuttle.vx *= Math.min(1.18, Math.max(0.75, zMul));
+      }
+    }
     shuttle.lastHitter = p.id; shuttle.hitLockTimer = 0.06; shuttle.isChanceBall = false; shuttle.chanceNotified = false;
+  state._p2pFloorGrace = 0; state._p2pFloorGraceDone = false;
     shuttle.shotStyle = shotType; shuttle.hitGrade = grade;
   if (p.id === 1) {
     state.lastP1ShotType = shotType; state.lastP1WasJump = !p.onGround; state.lastP1WasDrivenClear = Boolean(shuttle.isDrivenClear);
@@ -4102,7 +6114,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
     state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
     p.hitTargetPos = { x: shuttle.x, y: shuttle.y, z: shuttle.z }; p.lastShotAimX = aimInputX;
     p.swingMotion = swingMotion; p.swingArc = []; p.swingArcColor = fxColor;
-    p.swingDuration = 0.30; p.swingTimer = 0.30;
+    p.swingDuration = 0.38; p.swingTimer = 0.38;
     (p.id === 1 ? p2 : p1).splitStepTimer = 0.20;
     state.rallyCount++; if (state.rallyCount > state.bestRally) state.bestRally = state.rallyCount;
   if (state.rallyCount >= 4 && state.rallyCount % 2 === 0) audio.playRallyTensionSwell(state.rallyCount);
@@ -4301,7 +6313,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   shuttle.isCounterDrive = false;
   shuttle.isNetPush = false;
   shuttle.isDrivenClear = false;
-  if (buttonType === 'drivenClear' && !isLow) {
+  if (buttonType === 'drivenClear' && shuttle.y >= 0.82) {
     shotType = 'drive';
     swingMotion = isBackhand ? 'bhOverhead' : 'fhOverhead';
     shuttle.isSmash = false;
@@ -4372,6 +6384,41 @@ function attemptHit(p, buttonType, aiAimX = null) {
   } else {
     shuttle.vy = vy > 0 ? vy * 0.86 : vy * 0.72;
   }
+  // Exact Net-Clearance Simulation Guard: guarantee well-timed Hairpin / Drop / Feint shots
+  // clear the 1.55m net tape cleanly under true quadratic drag (eliminates phantom Hairpin net faults!).
+  if (!isBad && (shotType === 'hairpin' || shotType === 'drop' || shotType === 'feint')) {
+    const minNetClearY = NET_H + (shotType === 'hairpin' ? 0.14 : 0.16);
+    for (let npass = 0; npass < 4; npass++) {
+      let sx = shuttle.x, sy = shuttle.y, sz = shuttle.z;
+      let svx = shuttle.vx, svy = shuttle.vy, svz = shuttle.vz;
+      const simDt = 1 / 120;
+      let crossed = false, yAtNet = -1;
+      for (let k = 0; k < 240 && sy > 0.05; k++) {
+        const pZ = sz, pY = sy;
+        const sp = Math.hypot(svx, svy, svz);
+        const qd = 0.18 + Math.min(0.72, sp * 0.036);
+        const dh = Math.exp(-qd * simDt), dv = Math.exp(-qd * 0.42 * simDt);
+        svx *= dh; svz *= dh; svy = Math.max(-7.6, (svy - GRAVITY * simDt) * dv);
+        sx += svx * simDt; sy += svy * simDt; sz += svz * simDt;
+        if ((pZ > 0 && sz <= 0) || (pZ < 0 && sz >= 0)) {
+          const frac = Math.abs(pZ) / Math.max(1e-4, Math.abs(pZ - sz));
+          yAtNet = pY + (sy - pY) * frac;
+          crossed = true;
+          break;
+        }
+      }
+      if (crossed && yAtNet >= minNetClearY) break;
+      if (!crossed) {
+        // Shot fell short before reaching net: gently boost horizontal Z speed toward opponent side + lift
+        shuttle.vz = Math.sign(p.attackDir) * Math.max(Math.abs(shuttle.vz) * 1.16, 2.85);
+        shuttle.vy += 0.65;
+      } else {
+        const deficit = minNetClearY - yAtNet;
+        shuttle.vy += Math.max(0.32, deficit * 2.4);
+      }
+    }
+  }
+
   // Exact Landing Verification Guard: when minNetVy lifts a well-timed smash/drive/push upward,
   // gently pull horizontal velocity inward so GOOD/GREAT/PERFECT hits NEVER sail long-out or side-out!
   if (!isBad && (shuttle.isSmash || shotType === 'drive' || shotType === 'under' || shotType === 'clear')) {
@@ -4432,7 +6479,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
     fxColor = isPerfect ? _curFxCol[1] : _curFxCol[0];
   }
   p.hitTargetPos = { x: shuttle.x, y: shuttle.y, z: shuttle.z }; p.lastShotAimX = aimInputX; p.swingMotion = swingMotion; p.swingArc = []; p.swingArcColor = _curFxCol ? _curFxCol[0] : (isPerfect ? '#facc15' : fxColor);
-  p.swingDuration = (shotType === 'jumpSmash' || shotType === 'smash' || swingMotion === 'bhOverhead') ? 0.38 : 0.33;
+  p.swingDuration = (shotType === 'jumpSmash' || shotType === 'smash' || shotType === 'feint' || swingMotion === 'bhOverhead') ? 0.42 : 0.36;
   p.swingTimer = p.swingDuration;
 
   (p.id === 1 ? p2 : p1).splitStepTimer = 0.22;
@@ -4767,8 +6814,8 @@ function updatePlayerPhysics(p, dt, speedScale = 1.0) {
         // Subtle athletic lunge-step in solo mode (pure manual positioning in Friend 1:1 & Local 2P!)
         const dx = shuttle.x - p.x, dz = shuttle.z - p.z, dd = Math.hypot(dx, dz);
         if (dd > 0.20) {
-          p.x += (dx / dd) * Math.min(0.24, dd * 0.22) * dt * 6.5;
-          p.z += (dz / dd) * Math.min(0.24, dd * 0.22) * dt * 6.5;
+          p.vx += (dx / dd) * 1.4 * dt * 12;
+          p.vz += (dz / dd) * 1.4 * dt * 12;
         }
       }
     }
@@ -4968,7 +7015,7 @@ function checkSinglesServeBox(x, z, serverId) {
 function resetServePosition() {
   const srvScore = state.server === 1 ? state.p1Score : state.p2Score;
   const isEven = (srvScore % 2 === 0);
-  p1.emote = null; p2.emote = null; p1.x = isEven ? 1.05 : -1.05; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vy = 0; p1.vz = 0; p1.onGround = true; p1.swingTimer = 0;
+  p1._netTargetAt = 0; p2._netTargetAt = 0; p1.emote = null; p2.emote = null; p1.x = isEven ? 1.05 : -1.05; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vy = 0; p1.vz = 0; p1.onGround = true; p1.swingTimer = 0;
   p2.x = isEven ? -1.05 : 1.05; p2.y = 0; p2.z = -2.85; p2.vx = 0; p2.vy = 0; p2.vz = 0; p2.onGround = true; p2.swingTimer = 0;
   const srv = state.server === 1 ? p1 : p2;
   shuttle.x = srv.x + (-srv.attackDir) * 0.22; shuttle.y = 1.10; shuttle.z = srv.z + srv.attackDir * 0.42;
@@ -5016,7 +7063,13 @@ function updateShuttlePhysics(dt) {
     }
     return;
   }
-  if (state.phase !== 'rally') { landingRing.visible = false; shuttleFloorShadow.visible = false; serveBoxMesh.visible = false; serveTargetDot.visible = false; return; }
+  if (state.phase !== 'rally') { state._p2pFloorGrace = 0; state._p2pFloorGraceDone = false; landingRing.visible = false; shuttleFloorShadow.visible = false; serveBoxMesh.visible = false; serveTargetDot.visible = false; return; }
+  if ((state._p2pFloorGrace || 0) > 0) {
+    state._p2pFloorGrace -= dt;
+    if (state._p2pFloorGrace > 0) return;
+    state._p2pFloorGrace = 0;
+    state._p2pFloorGraceDone = true;
+  }
   serveBoxMesh.visible = (state.rallyCount === 1); serveTargetDot.visible = false;
 
   const prevZ = shuttle.z;
@@ -5077,9 +7130,10 @@ function updateShuttlePhysics(dt) {
   }
 
   if ((prevZ > 0 && shuttle.z <= 0) || (prevZ < 0 && shuttle.z >= 0)) {
-    if (shuttle.y < NET_H + 0.06) {
+    const _isSoftNetShot = shuttle.shotStyle === 'hairpin' || shuttle.shotStyle === 'drop' || shuttle.shotStyle === 'feint';
+    if (shuttle.y < NET_H + 0.02) {
       state.netRipple = 1.0; state.netFlashTimer = 0.35; state.netFlashColor = 0xf43f5e; audio.playNet();
-      if (shuttle.y > NET_H - 0.16 && Math.abs(shuttle.vz) > 3.2) {
+      if (shuttle.y > NET_H - 0.18 && Math.abs(shuttle.vz) > (_isSoftNetShot ? 1.45 : 2.8)) {
         shuttle.vz *= 0.34; shuttle.vx *= 0.48; shuttle.vy = Math.max(1.75, shuttle.vy * 0.38 + 2.1);
         shuttle.z = prevZ > 0 ? -0.14 : 0.14;
         state.netFlashColor = 0xfacc15; state.netFlashTimer = 0.55;
@@ -5096,6 +7150,16 @@ function updateShuttlePhysics(dt) {
   }
   if (shuttle.y > 8.2) { shuttle.y = 8.2; shuttle.vy = -Math.abs(shuttle.vy) * 0.3; }
   if (shuttle.y <= 0.06) {
+    const _remoteDefending = state.mode === 'p2p' && (
+      (state.p2pRole === 'host' && shuttle.z < 0 && shuttle.lastHitter === 1)
+      || (state.p2pRole === 'spec_host' && ((shuttle.z < 0 && shuttle.lastHitter === 1) || (shuttle.z > 0 && shuttle.lastHitter === 2)))
+    );
+    if (_remoteDefending && !state._p2pFloorGraceDone) {
+      shuttle.y = 0.06; shuttle.vx *= 0.25; shuttle.vz *= 0.25; shuttle.vy = 0;
+      state._p2pFloorGrace = Math.min(0.11, Math.max(0.065, (state.p2pPingMs || 30) * 0.0014));
+      return;
+    }
+    state._p2pFloorGrace = 0; state._p2pFloorGraceDone = false;
     shuttle.y = 0.06; shuttle.vx *= 0.08; shuttle.vz *= 0.08; shuttle.vy = 0; audio.playShuttleFloorBounce();
     let trueIn, edgeDist = 9.9, isCloseCall = false, outLabel = 'OUT! 아웃';
     const maxX = COURT_HALF_X + LINE_TOL;
@@ -5154,6 +7218,7 @@ let _fxWasDirty = true;
 function renderOverlayFX(dt) {
   const hasActive2D = state.speedLineTimer > 0
     || state.phase === 'serve'
+    || state.phase === 'rally'
     || state.fxRings.length > 0
     || state.fxParticles.length > 0
     || state.fxDust.length > 0
@@ -5326,15 +7391,23 @@ function renderOverlayFX(dt) {
   // Positioned cleanly beside the player's body — ZERO obstruction over the shuttlecock!
   let footRingHex = activePlayer.isFemale ? 0xf43f5e : 0x38bdf8;
   let footRingScale = 1.0, footRingOp = 0.52;
-  if (state.phase === 'rally' && canPlayerHitShuttle(activePlayer)) {
+  const shuttleOnMyHalf = (activePlayer.id === 1 && shuttle.z > 0.0) || (activePlayer.id === 2 && shuttle.z < 0.0);
+  const shuttleHeadingToMe = state.phase === 'rally' && shuttle.inPlay && shuttle.lastHitter !== activePlayer.id && (
+    shuttleOnMyHalf ||
+    (activePlayer.id === 1 && shuttle.z > -2.2 && shuttle.vz >= -0.3) ||
+    (activePlayer.id === 2 && shuttle.z < 2.2 && shuttle.vz <= 0.3)
+  );
+  if (shuttleHeadingToMe) {
     const reach = evaluateShuttleReach(activePlayer);
     const dist = reach.dist3D;
-    if (dist <= 2.65 && reach.inHeightBox) {
-      const fill = Math.max(0, Math.min(1, 1 - dist / 2.65)); // 0 (far) -> 1 (sweet spot!)
-      const isPerf  = reach.hittable && dist <= 0.44;
-      const isGreat = reach.hittable && !isPerf && dist <= 0.78;
-      const isGood  = reach.hittable && !isPerf && !isGreat && dist <= 1.18;
-      const isWeak  = reach.hittable && !isPerf && !isGreat && !isGood && dist <= 1.48;
+    const maxMeterDist = 5.6;
+    if (shuttleOnMyHalf || dist <= maxMeterDist) {
+      const fill = Math.pow(Math.max(0.03, Math.min(1, 1 - dist / maxMeterDist)), 1.25); // Zero-flicker continuous climb even on 6.5m high clears!
+      const canHitNow = canPlayerHitShuttle(activePlayer) && reach.hittable;
+      const isPerf  = canHitNow && dist <= 0.44;
+      const isGreat = canHitNow && !isPerf && dist <= 0.78;
+      const isGood  = canHitNow && !isPerf && !isGreat && dist <= 1.18;
+      const isWeak  = canHitNow && !isPerf && !isGreat && !isGood && dist <= 1.48;
       const meterCol = isPerf ? '#facc15' : (isGreat ? '#22d3ee' : (isGood ? '#34d399' : (isWeak ? '#fdba74' : '#94a3b8')));
 
       // Synchronized Foot-Ring Glow at player's feet (peripheral timing cue!)
@@ -5361,7 +7434,7 @@ function renderOverlayFX(dt) {
       fxCtx.stroke();
 
       // Gold PERFECT sweet-spot zone cap at top of arc
-      const perfZoneAng = startAng + (endAng - startAng) * (1 - 0.44 / 2.65);
+      const perfZoneAng = startAng + (endAng - startAng) * Math.pow(1 - 0.44 / maxMeterDist, 1.25);
       fxCtx.beginPath();
       fxCtx.arc(0, 0, arcR, endAng, perfZoneAng, false);
       fxCtx.strokeStyle = isPerf ? '#fef08a' : 'rgba(250, 204, 21, 0.55)';
@@ -5617,7 +7690,7 @@ function buildLocalP2PProfilePayload() {
     n: getDisplayNickname(),
     r: getRankTier(userProfile.wins),
     fem: Boolean(userProfile.isFemale),
-    ch: userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun'),
+    ch: normalizeCharId(userProfile.charId, userProfile.isFemale),
     rk: getActiveP2PRacketId(),
     out: getActiveP2POutfitId(),
     sh: userProfile.equippedShoe || 'default',
@@ -5625,7 +7698,11 @@ function buildLocalP2PProfilePayload() {
     sl: userProfile.equippedSleeve || 'none',
     lg: userProfile.equippedLegSleeve || 'none',
     wr: userProfile.equippedWrist || 'none',
+    st: userProfile.equippedStencil || 'none',
+    gr: userProfile.equippedGrip || 'default',
     hr: userProfile.equippedHair || (userProfile.isFemale ? 'ponytail' : 'twoblock'),
+    sk: userProfile.skinColor || 'orig',
+    hc: userProfile.hairColor || 'orig',
     hd: userProfile.handedness || 'right',
     wp: userProfile.winPoints || state.winPoints || 11,
     fx: userProfile.fxSkin || 'default',
@@ -5660,6 +7737,8 @@ function broadcastSpecList() {
       n: getDisplayNickname(),
       out: getActiveP2POutfitId(),
       hr: userProfile.equippedHair || (userProfile.isFemale ? 'ponytail' : 'twoblock'),
+    sk: userProfile.skinColor || 'orig',
+    hc: userProfile.hairColor || 'orig',
       fem: Boolean(userProfile.isFemale),
     });
   }
@@ -5840,12 +7919,14 @@ function applyHostLobbyLayoutAndSync() {
     if (mP2.id !== 'host' && mP2._conn?.open && p1Prof) safeP2PSend(mP2._conn, p1Prof);
     const applyProfHost = (tp, pf) => {
       if (!pf) return;
-      if (typeof pf.fem === 'boolean' && tp.isFemale !== pf.fem) swapPlayerCharacter(tp, pf.fem);
+      const wantCh = normalizeCharId(pf.ch, typeof pf.fem === 'boolean' ? pf.fem : tp.isFemale);
+      const wantMk = getModelKeyFromCharId(wantCh, typeof pf.fem === 'boolean' ? pf.fem : tp.isFemale);
+      if (tp.modelKey !== wantMk || tp.charId !== wantCh) swapPlayerCharacter(tp, Boolean(CHAR_PRESETS[wantCh]?.isFemale ?? pf.fem), wantCh);
       if (pf.rk && RACKETS[pf.rk]) applyRacketToPlayer(tp, pf.rk);
       applyGearSetToPlayer(tp, {
-        charId: pf.ch || (tp.isFemale ? 'seoyeon' : 'minjun'),
+        charId: wantCh,
         outfit: pf.out || 'default', shoe: pf.sh || 'default', acc: pf.ac || 'no_band',
-        sleeve: pf.sl || 'none', legsleeve: pf.lg || 'none', wrist: pf.wr || 'none',
+        sleeve: pf.sl || 'none', legsleeve: pf.lg || 'none', wrist: pf.wr || 'none', stencil: pf.st || 'none', grip: pf.gr || 'default',
         hair: pf.hr || (tp.isFemale ? 'ponytail' : 'twoblock'), backName: pf.n || 'PLAYER',
       });
       if (pf.hd === 'left' || pf.hd === 'right') applyHandednessToPlayer(tp, pf.hd);
@@ -6140,6 +8221,7 @@ function requestMoveSlot(action, specIdx = 0) {
 
 function launchP2PCountdown() {
   clearP2PCountdown();
+  applyCourtTheme('green');
   state._p2pCountingDown = true;
   document.body.classList.remove('in-menu');
   document.getElementById('menuModal')?.classList.add('hidden');
@@ -6434,7 +8516,7 @@ function sendP2PProfile(conn) {
     n: getDisplayNickname(),
     r: getRankTier(userProfile.wins),
     fem: Boolean(userProfile.isFemale),
-    ch: userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun'),
+    ch: normalizeCharId(userProfile.charId, userProfile.isFemale),
     rk: getActiveP2PRacketId(),
     out: getActiveP2POutfitId(),
     sh: userProfile.equippedShoe || 'default',
@@ -6442,7 +8524,11 @@ function sendP2PProfile(conn) {
     sl: userProfile.equippedSleeve || 'none',
     lg: userProfile.equippedLegSleeve || 'none',
     wr: userProfile.equippedWrist || 'none',
+    st: userProfile.equippedStencil || 'none',
+    gr: userProfile.equippedGrip || 'default',
     hr: userProfile.equippedHair || (userProfile.isFemale ? 'ponytail' : 'twoblock'),
+    sk: userProfile.skinColor || 'orig',
+    hc: userProfile.hairColor || 'orig',
     hd: userProfile.handedness || 'right',
     wp: userProfile.winPoints || state.winPoints || 11,
     fx: userProfile.fxSkin || 'default', tl: userProfile.equippedTitle || 'rookie',
@@ -6499,6 +8585,7 @@ function setupConn(conn) {
         state.mode = 'p2p';
         state.paused = false;
         state.phase = 'readyWait';
+        applyCourtTheme('green');
         document.body.classList.remove('in-menu');
         document.getElementById('menuModal')?.classList.add('hidden');
         document.getElementById('p2pReadyModal')?.classList.remove('hidden');
@@ -6550,6 +8637,7 @@ function setupConn(conn) {
       } else {
         state.p2pRole = 'guest';
       }
+      applyCourtTheme('green');
       document.getElementById('spectatorHudBar')?.classList.add('hidden');
       document.getElementById('touchControls')?.classList.remove('hidden');
       if (msg.wp === 7 || msg.wp === 11 || msg.wp === 21) state.winPoints = msg.wp;
@@ -6577,16 +8665,18 @@ function setupConn(conn) {
       const nm = String(msg.n || (slot === 1 ? '1P' : '2P')).trim().slice(0, 10);
       if (slot === 1) { state.p2pHostProfileCache = { ...msg }; state.specP1Name = nm; state.specP1Title = String(msg.tl || 'rookie'); }
       else { state.p2pGuestProfileCache = { ...msg }; state.specP2Name = nm; state.specP2Title = String(msg.tl || 'rookie'); }
-      if (typeof msg.fem === 'boolean' && targetP.isFemale !== msg.fem) swapPlayerCharacter(targetP, msg.fem);
+      const wantChSpec = normalizeCharId(msg.ch, typeof msg.fem === 'boolean' ? msg.fem : targetP.isFemale);
+      const wantMkSpec = getModelKeyFromCharId(wantChSpec, typeof msg.fem === 'boolean' ? msg.fem : targetP.isFemale);
+      if (targetP.modelKey !== wantMkSpec || targetP.charId !== wantChSpec) swapPlayerCharacter(targetP, Boolean(CHAR_PRESETS[wantChSpec]?.isFemale ?? msg.fem), wantChSpec);
       if (msg.rk && RACKETS[msg.rk]) applyRacketToPlayer(targetP, msg.rk);
       applyGearSetToPlayer(targetP, {
-        charId: msg.ch || (targetP.isFemale ? 'seoyeon' : 'minjun'),
+        charId: wantChSpec,
         outfit: msg.out || 'default',
         shoe: msg.sh || 'default',
         acc: msg.ac || 'no_band',
         sleeve: msg.sl || 'none',
         legsleeve: msg.lg || 'none',
-        wrist: msg.wr || 'none',
+        wrist: msg.wr || 'none', stencil: msg.st || 'none', grip: msg.gr || 'default',
         hair: msg.hr || (targetP.isFemale ? 'ponytail' : 'twoblock'),
         backName: nm,
       });
@@ -6616,22 +8706,28 @@ function setupConn(conn) {
         startMatch('p2p');
       }
       try {
-      if (typeof msg.fem === 'boolean' && remoteP.isFemale !== msg.fem) swapPlayerCharacter(remoteP, msg.fem);
+      const wantRemCh = normalizeCharId(msg.ch, typeof msg.fem === 'boolean' ? msg.fem : remoteP.isFemale);
+      const wantRemMk = getModelKeyFromCharId(wantRemCh, typeof msg.fem === 'boolean' ? msg.fem : remoteP.isFemale);
+      if (remoteP.modelKey !== wantRemMk || remoteP.charId !== wantRemCh) swapPlayerCharacter(remoteP, Boolean(CHAR_PRESETS[wantRemCh]?.isFemale ?? msg.fem), wantRemCh);
       if (msg.rk && RACKETS[msg.rk]) applyRacketToPlayer(remoteP, msg.rk);
       applyGearSetToPlayer(remoteP, {
-        charId: msg.ch || (remoteP.isFemale ? 'seoyeon' : 'minjun'),
+        charId: wantRemCh,
         outfit: msg.out || 'default',
         shoe: msg.sh || 'default',
         acc: msg.ac || 'no_band',
         sleeve: msg.sl || 'none',
         legsleeve: msg.lg || 'none',
-        wrist: msg.wr || 'none',
+        wrist: msg.wr || 'none', stencil: msg.st || 'none', grip: msg.gr || 'default',
         hair: msg.hr || (remoteP.isFemale ? 'ponytail' : 'twoblock'),
+        skinColor: msg.sk || 'orig',
+        hairColor: msg.hc || 'orig',
         backName: state.p2pRemoteName || 'PLAYER',
       });
       if (msg.hd === 'left' || msg.hd === 'right') applyHandednessToPlayer(remoteP, msg.hd);
       // Apply local player's full 7-slot gear + P2P free-pick racket & outfit!
-      if (myP.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(myP, Boolean(userProfile.isFemale));
+      const myCidP2p = normalizeCharId(userProfile.charId, userProfile.isFemale);
+      const myMkP2p = getModelKeyFromCharId(myCidP2p, userProfile.isFemale);
+      if (myP.modelKey !== myMkP2p || myP.charId !== myCidP2p) swapPlayerCharacter(myP, Boolean(userProfile.isFemale), myCidP2p);
       applyRacketToPlayer(myP, getActiveP2PRacketId());
       applyGearSetToPlayer(myP, getLocalGearSet(getActiveP2POutfitId()));
       applyHandednessToPlayer(myP, userProfile.handedness || 'right');
@@ -6659,16 +8755,18 @@ function setupConn(conn) {
         const nm = String(pData.n || fallbackName).trim().slice(0, 10);
         if (targetP.id === 1) { state.specP1Name = nm; state.specP1Title = String(pData.tl || 'rookie'); state.p2pP1FxSkin = String(pData.fx || 'default'); }
         else { state.specP2Name = nm; state.specP2Title = String(pData.tl || 'rookie'); state.p2pP2FxSkin = String(pData.fx || 'default'); }
-        if (typeof pData.fem === 'boolean' && targetP.isFemale !== pData.fem) swapPlayerCharacter(targetP, pData.fem);
+        const spCh = normalizeCharId(pData.ch, typeof pData.fem === 'boolean' ? pData.fem : targetP.isFemale);
+        const spMk = getModelKeyFromCharId(spCh, typeof pData.fem === 'boolean' ? pData.fem : targetP.isFemale);
+        if (targetP.modelKey !== spMk || targetP.charId !== spCh) swapPlayerCharacter(targetP, Boolean(CHAR_PRESETS[spCh]?.isFemale ?? pData.fem), spCh);
         if (pData.rk && RACKETS[pData.rk]) applyRacketToPlayer(targetP, pData.rk);
         applyGearSetToPlayer(targetP, {
-          charId: pData.ch || (targetP.isFemale ? 'seoyeon' : 'minjun'),
+          charId: spCh,
           outfit: pData.out || 'default',
           shoe: pData.sh || 'default',
           acc: pData.ac || 'no_band',
           sleeve: pData.sl || 'none',
           legsleeve: pData.lg || 'none',
-          wrist: pData.wr || 'none',
+          wrist: pData.wr || 'none', stencil: pData.st || 'none', grip: pData.gr || 'default',
           hair: pData.hr || (targetP.isFemale ? 'ponytail' : 'twoblock'),
           backName: nm,
         });
@@ -6805,12 +8903,25 @@ function setupConn(conn) {
         hPl.swingArc = []; hPl.swingArcColor = msg.gr === 'perfect' ? '#facc15' : (msg.col || '#38bdf8');
         hPl.hitTargetPos = { x: shuttle.x, y: shuttle.y, z: shuttle.z };
         oPl.splitStepTimer = 0.22;
-        // Advance shuttle slightly by half-RTT so Host sees Guest's return smoothly on time!
-        const halfRttH = Math.min(0.04, (state.p2pPingMs || 26) * 0.0005);
-        if (halfRttH > 0.004) {
-          shuttle.x += shuttle.vx * halfRttH;
-          shuttle.y = Math.max(0.12, shuttle.y + shuttle.vy * halfRttH - 0.5 * GRAVITY * halfRttH * halfRttH);
-          shuttle.z += shuttle.vz * halfRttH;
+        state._p2pFloorGrace = 0; state._p2pFloorGraceDone = false;
+        // Advance shuttle by half-RTT using exact aerodynamic micro-steps (updating velocity + drag identically
+        // to updateShuttlePhysics, and stopping before z=0 so net clearance is never distorted or skipped!).
+        let remRtt = Math.min(0.025, (state.p2pPingMs || 26) * 0.00045);
+        const startSignZ = Math.sign(shuttle.z);
+        while (remRtt > 0.001) {
+          const sDt = Math.min(1 / 120, remRtt);
+          const spH = Math.hypot(shuttle.vx, shuttle.vy, shuttle.vz);
+          const qdH = 0.18 + Math.min(0.72, spH * 0.036);
+          const hdH = shuttle.isSmash ? qdH * 0.36 : (shuttle.shotStyle === 'drive' ? qdH * 0.56 : qdH);
+          const dhH = Math.exp(-hdH * sDt), dvH = Math.exp(-qdH * 0.42 * sDt);
+          const nextZ = shuttle.z + (shuttle.vz * dhH) * sDt;
+          if (startSignZ !== 0 && Math.sign(nextZ) !== startSignZ) break;
+          shuttle.vx *= dhH; shuttle.vz *= dhH;
+          shuttle.vy = Math.max(shuttle.isSmash ? -12.5 : -7.6, (shuttle.vy - GRAVITY * sDt) * dvH);
+          shuttle.x += shuttle.vx * sDt;
+          shuttle.y = Math.max(0.12, shuttle.y + shuttle.vy * sDt);
+          shuttle.z += shuttle.vz * sDt;
+          remRtt -= sDt;
         }
         audio.playShuttleHit(validSrv ? 'serve' : shuttle.shotStyle, shuttle.hitGrade);
         spawnHitFX(shuttle.x, shuttle.y, shuttle.z, msg.col || '#facc15', shuttle.hitGrade, Boolean(msg.pw));
@@ -6854,11 +8965,9 @@ function setupConn(conn) {
         const cpz = inSlot === 1
           ? Math.max(PLAYER_MIN_Z, Math.min(PLAYER_MAX_Z, msg.pz))
           : Math.max(-PLAYER_MAX_Z, Math.min(-PLAYER_MIN_Z, msg.pz));
-        const dHostP = Math.hypot(inPl.x - cpx, inPl.z - cpz);
-        if (dHostP > 0.08 && dHostP < 2.5) {
-          inPl.x += (cpx - inPl.x) * 0.45;
-          inPl.z += (cpz - inPl.z) * 0.45;
-        }
+        inPl._netTargetX = cpx;
+        inPl._netTargetZ = cpz;
+        inPl._netTargetAt = performance.now();
       }
       if (typeof msg.ge === 'number') inPl._p2pServeGaugeErr = Math.max(0, Math.min(1, msg.ge));
       if (msg.b || msg.j) triggerJump(inPl); if (msg.s) attemptHit(inPl, msg.s, typeof msg.ax === 'number' ? msg.ax : null);
@@ -6876,7 +8985,7 @@ function setupConn(conn) {
         state._guestLocalHitHold = 0;
         shuttle.x = msg.sx; shuttle.y = msg.sy; shuttle.z = msg.sz;
         shuttle.vx = msg.vx; shuttle.vy = msg.vy; shuttle.vz = msg.vz;
-        shuttle.lastHitter = 1; shuttle.hitLockTimer = 0.06; shuttle.inPlay = true;
+        shuttle.lastHitter = msg.id || 1; shuttle.hitLockTimer = 0.06; shuttle.inPlay = true;
         shuttle.isSmash = Boolean(msg.sm);
         state.phase = 'rally';
         state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
@@ -6909,10 +9018,11 @@ function setupConn(conn) {
       return;
     } else if ((state.p2pRole === 'guest' || state.p2pRole === 'client_p1' || state.p2pRole === 'spectator') && msg.t === 'pt') {
       audio.playCrowdCheer(0.95); triggerSpectatorCheer();
-      audio.playScore(msg.w === 2);
+      const _myWinId = state.p2pRole === 'client_p1' ? 1 : 2;
+      audio.playScore(msg.w === _myWinId);
       if (msg.sm) {
         spawnCourtScorch(msg.x || 0, msg.z || 0, true);
-        if (msg.w === 2) state.smashWinners++;
+        if (msg.w === _myWinId) state.smashWinners++;
       }
       const _guestMythicFx = (msg.fx === 'neon' || msg.fx === 'gold')
         ? msg.fx
@@ -6922,7 +9032,7 @@ function setupConn(conn) {
       }
       p1.emote = msg.w === 1 ? 'win' : 'lose'; p1.emotePhase = 0;
       p2.emote = msg.w === 2 ? 'win' : 'lose'; p2.emotePhase = 0;
-      showCallout(String(msg.r || 'POINT!'), msg.w === 2 ? 'bg-sky-950/95 border-sky-400 text-sky-200' : 'bg-rose-950/95 border-rose-400 text-rose-200');
+      showCallout(String(msg.r || 'POINT!'), msg.w === _myWinId ? 'bg-sky-950/95 border-sky-400 text-sky-200' : 'bg-rose-950/95 border-rose-400 text-rose-200');
       return;
     } else if ((state.p2pRole === 'guest' || state.p2pRole === 'client_p1' || state.p2pRole === 'spectator') && msg.t === 'st') {
       if (typeof msg.sq === 'number') {
@@ -6930,6 +9040,7 @@ function setupConn(conn) {
         _p2pRxStSeq = msg.sq;
       }
       state._guestSnap = msg;
+      state._guestSnapAt = performance.now();
       // Snap immediately on phase change (serve reset) to avoid flying across court
       const phaseChanged = state.phase !== msg.ph;
       if ((phaseChanged || !state._p2pCourtRevealed) && (msg.ph === 'serve' || msg.ph === 'rally')) {
@@ -6946,12 +9057,12 @@ function setupConn(conn) {
         if (p2.root) p2.root.visible = true;
         if (shuttleMesh) shuttleMesh.visible = true;
       }
-      if (phaseChanged) {
+      if (phaseChanged && msg.ph === 'serve') {
         p1.x = msg.p1[0]; p1.y = msg.p1[1]; p1.z = msg.p1[2];
         p2.x = msg.p2[0]; p2.y = msg.p2[1]; p2.z = msg.p2[2];
         shuttle.x = msg.sh[0]; shuttle.y = msg.sh[1]; shuttle.z = msg.sh[2];
-        p2.vy = 0;
-        if (msg.ph === 'serve') { p1.emote = null; p2.emote = null; state.shuttleTrail = []; }
+        p1.vy = 0; p2.vy = 0; p1.onGround = true; p2.onGround = true;
+        p1.emote = null; p2.emote = null; state.shuttleTrail = [];
       }
       const isC1Role = state.p2pRole === 'client_p1';
       const isG2Role = state.p2pRole === 'guest';
@@ -7026,19 +9137,19 @@ function sendP2PAction(extra = {}) {
   const isAction = Boolean(extra.s || extra.j || extra.b);
   const isStop = (nx === 0 && ny === 0);
   const nowMs = performance.now();
-  // 0ms Local Client-Side Prediction for Guest Jump (exact match with triggerJump 6.85) & Swing!
-  if (extra.j && state.phase === 'rally' && p2.onGround && p2.stamina >= 8) {
-    p2.vy = 6.85 * (p2.stamina < 25 ? 0.88 : 1.0);
-    p2.onGround = false; p2.jumpStretch = 1.0;
+  // 0ms Local Client-Side Prediction for Guest & Client-P1 Jump & Swing!
+  if (extra.j && state.phase === 'rally' && locPl.onGround && locPl.stamina >= 8) {
+    locPl.vy = 6.85 * (locPl.stamina < 25 ? 0.88 : 1.0);
+    locPl.onGround = false; locPl.jumpStretch = 1.0;
   }
-  if (extra.s && state.phase === 'rally' && p2.swingTimer <= 0.04) {
-    p2.swingMotion = extra.s === 'drop' ? 'fhDrop' : (extra.s === 'smash' ? 'fhSmash' : 'fhOverhead');
-    p2.swingDuration = 0.24; p2.swingTimer = 0.24;
+  if (extra.s && state.phase === 'rally' && locPl.swingTimer <= 0.04) {
+    locPl.swingMotion = extra.s === 'drop' ? 'fhDrop' : (extra.s === 'feint' ? 'fhFeint' : (extra.s === 'smash' ? 'fhSmash' : (extra.s === 'drivenClear' ? 'fhDrive' : 'fhOverhead')));
+    locPl.swingDuration = 0.24; locPl.swingTimer = 0.24;
   }
   // Prevent 120Hz touchmove bufferbloat while GUARANTEEING zero dropped-UDP stuck keys via 100ms movement heartbeat!
   if (!isAction) {
     const dirUnchanged = (Math.abs(nx - _p2pLastInX) < 0.02 && Math.abs(ny - _p2pLastInY) < 0.02);
-    if (dirUnchanged && (isStop || (nowMs - _p2pLastInAt) < 100)) return;
+    if (dirUnchanged && (isStop || (nowMs - _p2pLastInAt) < 60)) return;
     const _hasUdpFast = Boolean(state.fastConn && state.fastConn.open);
     const waitMs = (_hasUdpFast ? 22 : 45) - (nowMs - _p2pLastInAt);
     if (!isStop && waitMs > 0) {
@@ -7203,18 +9314,14 @@ function bindTouchControls() {
       } else if (act === 'clear' || act === 'drop') {
         if (btn._holdTimer) { clearTimeout(btn._holdTimer); btn._holdTimer = null; }
         btn._holdArmed = false;
-        // 0ms Zero-Lag Fire/Buffer: whenever shuttle is coming to you within 4.5m or already on your side, fire/buffer IMMEDIATELY on touchstart!
-        if (state.phase === 'rally' && shuttle.lastHitter !== p.id) {
-          const rNow = evaluateShuttleReach(p);
-          const onMySide = (p.id === 1 && shuttle.z > -0.8) || (p.id === 2 && shuttle.z < 0.8);
-          if (rNow.hittable || onMySide || rNow.dist3D < 4.5) {
-            btn._holdActive = false;
-            triggerHaptic(10);
-            attemptHit(p, act, null);
-            return;
-          }
+        // 0ms Instant Hit ONLY if shuttle is ALREADY inside hit-reach right now!
+        // While shuttle is approaching (even on your side), allow Hold (>=155ms) to arm Driven Clear / Feint!
+        if (state.phase === 'rally' && canPlayerHitShuttle(p) && evaluateShuttleReach(p).hittable) {
+          btn._holdActive = false;
+          triggerHaptic(10);
+          attemptHit(p, act, null);
+          return;
         }
-        // Otherwise: Quick-Tap (<140ms = normal Clear/Drop) vs Hold (>=140ms = Armed Driven Clear / Feint!)
         const isClearBtn = (act === 'clear');
         const specialAct = isClearBtn ? 'drivenClear' : 'feint';
         const armedCls = isClearBtn ? 'armed-driven' : 'armed-feint';
@@ -7232,9 +9339,9 @@ function bindTouchControls() {
           const hitNow = attemptHit(curP, specialAct, null);
           if (!hitNow) {
             curP.swingBufferAct = specialAct;
-            curP.swingBufferTimer = 0.75;
+            curP.swingBufferTimer = 1.25;
           }
-        }, 140);
+        }, 155);
       }
     };
     const onUp = (e, explicitTid = null) => {
@@ -7260,7 +9367,11 @@ function bindTouchControls() {
         btn._holdArmed = false;
         if (wasQuickTap) {
           triggerHaptic(10);
-          attemptHit(getLocalControlledPlayer(), act, null);
+          const curP = getLocalControlledPlayer();
+          if (!attemptHit(curP, act, null)) {
+            curP.swingBufferAct = act;
+            curP.swingBufferTimer = curP.onGround ? 0.45 : 0.56;
+          }
         }
       }
     };
@@ -7307,10 +9418,10 @@ function bindTouchControls() {
       const btns = rightPad.querySelectorAll('button[data-act]');
       for (let ti = 0; ti < e.changedTouches.length; ti++) {
         const t = e.changedTouches[ti];
-        let bestBtn = null, bestDist = 44; // 44px pro-grade magnetic forgiveness margin
+        let bestBtn = null, bestDist = 26; // 26px shot-only magnetic forgiveness (NEVER steals Smash into Jump!)
         for (let bi = 0; bi < btns.length; bi++) {
           const b = btns[bi];
-          if (b.offsetParent === null) continue;
+          if (b.offsetParent === null || b.dataset.act === 'jump') continue;
           const r = b.getBoundingClientRect();
           const cx = r.left + r.width * 0.5, cy = r.top + r.height * 0.5;
           const edgeDist = Math.max(0, Math.hypot(t.clientX - cx, t.clientY - cy) - Math.max(r.width, r.height) * 0.5);
@@ -7370,24 +9481,30 @@ window.addEventListener('keydown', (e) => {
   if (code === 'KeyS' || (state.mode !== 'local' && code === 'ArrowDown'))  { p.keyInput.down = true; moved = true; }
   if (moved && isP2pGuest) sendP2PAction();
 
+  const _bufShot = (pl, act) => {
+    if (!attemptHit(pl, act) && state.phase === 'rally') {
+      pl.swingBufferAct = act;
+      pl.swingBufferTimer = pl.onGround ? 0.42 : 0.54;
+    }
+  };
   if (code === 'Space') { triggerJump(p); if (isP2pGuest) sendP2PAction({ j: 1 }); }
-  if (code === 'KeyF')  attemptHit(p, 'smash');
-  if (code === 'KeyG')  attemptHit(p, 'clear');
-  if (code === 'KeyH')  attemptHit(p, 'drop');
-  if (code === 'KeyE')  attemptHit(p, 'feint');
-  if (code === 'KeyR')  attemptHit(p, 'drivenClear');
+  if (code === 'KeyF')  _bufShot(p, 'smash');
+  if (code === 'KeyG')  _bufShot(p, 'clear');
+  if (code === 'KeyH')  _bufShot(p, 'drop');
+  if (code === 'KeyE')  _bufShot(p, 'feint');
+  if (code === 'KeyR')  _bufShot(p, 'drivenClear');
 
   if (state.mode === 'local') {
     if (code === 'ArrowLeft')  p2.keyInput.left = true;
     if (code === 'ArrowRight') p2.keyInput.right = true;
     if (code === 'ArrowUp')    p2.keyInput.up = true;
     if (code === 'ArrowDown')  p2.keyInput.down = true;
-    if (code === 'KeyJ') attemptHit(p2, 'smash');
-    if (code === 'KeyU') attemptHit(p2, 'clear');
+    if (code === 'KeyJ') _bufShot(p2, 'smash');
+    if (code === 'KeyU') _bufShot(p2, 'clear');
     if (code === 'KeyK') triggerJump(p2);
-    if (code === 'KeyL') attemptHit(p2, 'drop');
-    if (code === 'KeyO') attemptHit(p2, 'feint');
-    if (code === 'KeyI') attemptHit(p2, 'drivenClear');
+    if (code === 'KeyL') _bufShot(p2, 'drop');
+    if (code === 'KeyO') _bufShot(p2, 'feint');
+    if (code === 'KeyI') _bufShot(p2, 'drivenClear');
   }
 });
 
@@ -7424,7 +9541,7 @@ const _clearAllStuckInputs = () => {
     if (b._holdTimer) { clearTimeout(b._holdTimer); b._holdTimer = null; }
     b.classList.remove('pressed', 'armed-feint', 'armed-driven');
   });
-  if (state.mode === 'p2p' && state.p2pRole === 'guest') sendP2PAction();
+  if (state.mode === 'p2p' && (state.p2pRole === 'guest' || state.p2pRole === 'client_p1')) sendP2PAction();
 };
 window.addEventListener('blur', _clearAllStuckInputs);
 document.addEventListener('visibilitychange', () => { if (document.hidden) _clearAllStuckInputs(); });
@@ -7508,8 +9625,9 @@ function updateHud() {
 const PROFILE_KEY = 'highclear_profile_v1';
 const userProfile = {
   nickname: '',
+  charId: 'taeo', ownedChars: ['taeo'],
   isFemale: false, racketId: 'starter', handedness: 'right',
-  aiDiff: 'normal', winPoints: 11, muted: false, camMode: 'hero',
+  aiDiff: 'normal', winPoints: 11, muted: false, bgmEnabled: false, camMode: 'hero',
   gfxQuality: 'high', tutorialDone: false,
   wins: 0, losses: 0, winStreak: 0, bestStreak: 0,
   recordSpeedKmh: 0, totalPerfects: 0, trophies: 0,
@@ -7521,7 +9639,10 @@ const userProfile = {
   ownedSleeves: ['none'], equippedSleeve: 'none',
   ownedLegSleeves: ['none'], equippedLegSleeve: 'none',
   ownedWrists: ['none'], equippedWrist: 'none',
+  ownedStencils: ['none'], equippedStencil: 'none',
+  ownedGrips: ['default'], equippedGrip: 'default',
   ownedHairs: ['twoblock', 'ponytail'], equippedHair: 'twoblock',
+  skinColor: 'orig', hairColor: 'orig',
   boardBannerText: '',
   dailyMissions: null,
   weeklyMissions: null,
@@ -7533,14 +9654,80 @@ const userProfile = {
 };
 
 const STORY_CHAPTERS = [
-  { id: 1, title: 'CHAPTER 1 · 생활체육 정복', sub: '클래식 그린 코트 (1~4단계)', theme: 'green', badgeCls: 'text-emerald-300 border-emerald-500/40 bg-emerald-950/50' },
-  { id: 2, title: 'CHAPTER 2 · 엘리트 & 국제 투어', sub: '국제대회 블루 코트 (5~8단계)', theme: 'blue',  badgeCls: 'text-sky-300 border-sky-500/40 bg-sky-950/50' },
-  { id: 3, title: 'CHAPTER 3 · 월드 레전드', sub: '챔피언십 골드·크림슨 아레나 (9~12단계)', theme: 'gold',  badgeCls: 'text-amber-300 border-amber-500/40 bg-amber-950/50' },
+  { id: 1, code: 'oa',  icon: '🌍', shortName: '아프리카·오세아니아', title: 'CH 1 · 아프리카 & 오세아니아', sub: 'Stage 1~6 · 입문~초중급',     badgeCls: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40', color: '#34d399', mx: 296, my: 144 },
+  { id: 2, code: 'am',  icon: '🌎', shortName: '아메리카',            title: 'CH 2 · 아메리카 팬암 투어',    sub: 'Stage 7~12 · 중급~상급',      badgeCls: 'bg-teal-500/20 text-teal-300 border-teal-400/40',         color: '#2dd4bf', mx: 84,  my: 78  },
+  { id: 3, code: 'eu',  icon: '🇪🇺', shortName: '유럽',                title: 'CH 3 · 유럽 슈퍼시리즈',       sub: 'Stage 13~18 · 전영 오픈',     badgeCls: 'bg-sky-500/20 text-sky-300 border-sky-400/40',            color: '#38bdf8', mx: 182, my: 52  },
+  { id: 4, code: 'sea', icon: '🌏', shortName: '동남아시아',          title: 'CH 4 · 동남아시아 성지 투어',  sub: 'Stage 19~24 · 월드 클래스',   badgeCls: 'bg-indigo-500/20 text-indigo-300 border-indigo-400/40',   color: '#818cf8', mx: 266, my: 108 },
+  { id: 5, code: 'ea',  icon: '🇰🇷', shortName: '동아시아 최강전',     title: 'CH 5 · 동아시아 최강전',       sub: 'Stage 25~30 · 한·중·일 정점', badgeCls: 'bg-rose-500/20 text-rose-300 border-rose-400/40',         color: '#fb7185', mx: 288, my: 68  },
+  { id: 6, code: 'wtf', icon: '🏆', shortName: '월드 파이널',          title: 'CH 6 · 월드 투어 파이널',      sub: 'Stage 31~36 · 세계 최강전',   badgeCls: 'bg-amber-500/20 text-amber-300 border-amber-400/40',      color: '#facc15', mx: 216, my: 88  },
 ];
+let activeStoryRegion = null;
 
 
 
 function makeShopItemSVG(tab, item) {
+  if (tab === 'character') {
+    const isFem = Boolean(item.isFemale);
+    const isV2 = item.modelKey === 'male2' || item.modelKey === 'female2';
+    const hairCol = isV2 ? '#23262f' : (isFem ? '#f43f5e' : '#f97316');
+    const hairHi  = isV2 ? '#475569' : (isFem ? '#fda4af' : '#fdba74');
+    const skinCol = isFem ? '#ffd7be' : '#f5c7a3';
+    const bgA = item.c2 || '#38bdf8';
+    const bgB = item.c3 || '#0f172a';
+    const uid = `ch_${item.id}`;
+    const ponytail = isFem
+      ? `<path d="${isV2 ? 'M54 24 Q66 28 63 45 Q57 42 54 32 Z' : 'M53 26 Q65 30 62 46 Q56 42 53 33 Z'}" fill="${hairCol}" stroke="#0f172a" stroke-width="1.6"/>`
+      : '';
+    const hairTop = isFem
+      ? `<path d="M24 31 Q24 14 40 13 Q56 14 56 31 Q51 23 40 24 Q29 23 24 31 Z" fill="${hairCol}" stroke="#0f172a" stroke-width="1.8"/>`
+      : (isV2
+        ? `<path d="M25 30 Q24 14 40 13 Q56 14 55 30 Q50 22 42 25 Q35 20 25 30 Z" fill="${hairCol}" stroke="#0f172a" stroke-width="1.8"/>`
+        : `<path d="M24 31 Q23 13 40 12 Q57 13 56 31 Q51 22 44 26 Q38 19 32 26 Q28 22 24 31 Z" fill="${hairCol}" stroke="#0f172a" stroke-width="1.8"/>`);
+    return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+      <defs><linearGradient id="${uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bgA}"/><stop offset="100%" stop-color="${bgB}"/></linearGradient></defs>
+      <circle cx="40" cy="36" r="30" fill="url(#${uid})" stroke="#0f172a" stroke-width="2.4"/>
+      <path d="M18 62 Q23 46 40 46 Q57 46 62 62 Z" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+      <path d="M33 46 L40 53 L47 46" fill="none" stroke="${bgA}" stroke-width="2.6" stroke-linecap="round"/>
+      ${ponytail}
+      <circle cx="40" cy="31" r="14.5" fill="${skinCol}" stroke="#0f172a" stroke-width="2"/>
+      ${hairTop}
+      <path d="M31 18 Q40 15 49 18" fill="none" stroke="${hairHi}" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+      <circle cx="34.5" cy="32.5" r="2.1" fill="#0f172a"/><circle cx="45.5" cy="32.5" r="2.1" fill="#0f172a"/>
+      <circle cx="33.8" cy="31.7" r="0.7" fill="#ffffff"/><circle cx="44.8" cy="31.7" r="0.7" fill="#ffffff"/>
+      <path d="M36.5 38 Q40 41 43.5 38" fill="none" stroke="#9a3412" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>`;
+  }
+  if (tab === 'stencil') {
+    const ink = item.ink || '#94a3b8';
+    let mark = '';
+    if (item.id === 'heart') mark = `<path d="M40 47 C29 40 27 29 33 27 C36 26 39 29 40 31 C41 29 44 26 47 27 C53 29 51 40 40 47 Z" fill="${ink}"/>`;
+    else if (item.id === 'spade') mark = `<path d="M40 24 C50 32 51 42 45 43 C42 43 41 41 41 40 L43 47 L37 47 L39 40 C39 41 38 43 35 43 C29 42 30 32 40 24 Z" fill="${ink}"/>`;
+    else if (item.id === 'clover') mark = `<circle cx="40" cy="30" r="5" fill="${ink}"/><circle cx="34.5" cy="37" r="5" fill="${ink}"/><circle cx="45.5" cy="37" r="5" fill="${ink}"/><path d="M38.5 38 L41.5 38 L43 47 L37 47 Z" fill="${ink}"/>`;
+    else if (item.id === 'v_mark') mark = `<path d="M30 26 L35 26 L40 41 L45 26 L50 26 L42.5 47 L37.5 47 Z" fill="${ink}"/>`;
+    else if (item.id === 'pro_twin') mark = `<polygon points="34,25 28,36 39,36" fill="${ink}"/><polygon points="46,25 41,36 52,36" fill="${ink}"/><circle cx="34.5" cy="43" r="4.2" fill="${ink}"/><circle cx="45.5" cy="43" r="4.2" fill="${ink}"/>`;
+    else if (item.id === 'shuttle') mark = `<circle cx="40" cy="43.5" r="3.6" fill="${ink}"/><polygon points="37,41 30,26 35,25 39,40" fill="${ink}"/><polygon points="43,41 50,26 45,25 41,40" fill="${ink}"/><polygon points="38.5,40 37,24 43,24 41.5,40" fill="${ink}"/>`;
+    else if (item.id === 'bolt') mark = `<polygon points="42,24 31,37 39,37 37,48 49,34 41,34" fill="${ink}"/>`;
+    else mark = `<line x1="33" y1="36" x2="47" y2="36" stroke="#94a3b8" stroke-width="2" stroke-dasharray="3,2"/>`;
+    return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+      <rect x="38.5" y="57" width="3" height="12" rx="1.5" fill="#64748b"/>
+      <ellipse cx="40" cy="35" rx="20" ry="24" fill="#0f172a" stroke="#e2e8f0" stroke-width="3.2"/>
+      <g stroke="#e2e8f0" stroke-width="0.9" opacity="0.55">
+        <line x1="26" y1="20" x2="26" y2="50"/><line x1="33" y1="13" x2="33" y2="57"/><line x1="40" y1="11" x2="40" y2="59"/><line x1="47" y1="13" x2="47" y2="57"/><line x1="54" y1="20" x2="54" y2="50"/>
+        <line x1="22" y1="22" x2="58" y2="22"/><line x1="20" y1="29" x2="60" y2="29"/><line x1="20" y1="36" x2="60" y2="36"/><line x1="20" y1="43" x2="60" y2="43"/><line x1="23" y1="50" x2="57" y2="50"/>
+      </g>
+      ${mark}
+    </svg>`;
+  }
+  if (tab === 'grip') {
+    return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+      <rect x="37" y="4" width="6" height="16" rx="2" fill="#334155" stroke="#0f172a" stroke-width="1.5"/>
+      <path d="M33 18 L47 18 L49 62 Q40 66 31 62 Z" fill="${item.c1}" stroke="#0f172a" stroke-width="2.2" stroke-linejoin="round"/>
+      <g stroke="${item.c2}" stroke-width="2.2" opacity="0.65">
+        <line x1="33" y1="24" x2="47" y2="30"/><line x1="32.5" y1="33" x2="47.5" y2="39"/><line x1="32" y1="42" x2="48" y2="48"/><line x1="31.5" y1="51" x2="48.5" y2="57"/>
+      </g>
+      <rect x="30" y="61" width="20" height="5.5" rx="2" fill="#facc15" stroke="#0f172a" stroke-width="1.6"/>
+    </svg>`;
+  }
   if (tab === 'fx') {
     const uid = item.id;
     return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
@@ -7565,24 +9752,85 @@ function makeShopItemSVG(tab, item) {
       </svg>`;
     }
     const uid = item.id;
-    if (item.wear === 'cas_court') {
-      // Yonex AX-25042U White Oversized Tee with Green Badminton Court Back Print!
+    if (item.wear === 'ynx_korea_269') {
       return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
-        <path d="M24 11 L8 23 L17 34 L23 29 L23 63 L57 63 L57 29 L63 34 L72 23 L56 11 Q40 20 24 11 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
-        <polygon points="32,24 48,24 52,52 28,52" fill="${item.c2}" stroke="#064e3b" stroke-width="1.2"/>
-        <line x1="29" y1="34" x2="51" y2="34" stroke="${item.c3}" stroke-width="3"/>
-        <line x1="40" y1="24" x2="40" y2="52" stroke="#ffffff" stroke-width="1"/>
+        <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 Q40 19 24 10 Z" fill="#f8fafc" stroke="#020617" stroke-width="2.6" stroke-linejoin="round"/>
+        <path d="M24 10 L10 22 L18 32 L24 27 Z" fill="#4f46e5"/><path d="M56 20 L70 22 L62 32 L56 27 Z" fill="#f59e0b"/>
+        <path d="M26 11 L32 15 M54 11 L48 15" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="48" cy="24" r="3.5" fill="#dc2626"/><path d="M44.5 24 A3.5 3.5 0 0 0 51.5 24 Z" fill="#1d4ed8"/>
       </svg>`;
     }
-    if (item.wear === 'cas_mascot') {
-      // Technist 25SS Sky-Blue Casual Tee with Cute Back Mascot Illustration!
+    if (item.wear === 'ynx_all_black') {
       return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
-        <path d="M24 11 L8 23 L17 34 L23 29 L23 63 L57 63 L57 29 L63 34 L72 23 L56 11 Q40 20 24 11 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
-        <circle cx="40" cy="34" r="9" fill="#ffffff" stroke="#1e293b" stroke-width="1.8"/>
-        <circle cx="34" cy="26" r="3" fill="#ffffff" stroke="#1e293b" stroke-width="1.4"/>
-        <circle cx="46" cy="26" r="3" fill="#ffffff" stroke="#1e293b" stroke-width="1.4"/>
-        <circle cx="37" cy="33" r="1.3" fill="#0f172a"/><circle cx="43" cy="33" r="1.3" fill="#0f172a"/>
-        <path d="M35 45 L45 45 L43 52 L37 52 Z" fill="${item.c3}" stroke="#1e293b" stroke-width="1.2"/>
+        <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 L46 18 L40 23 L34 18 Z" fill="#18181b" stroke="#020617" stroke-width="2.6" stroke-linejoin="round"/>
+        <circle cx="48" cy="25" r="2.2" fill="#f8fafc"/><circle cx="52" cy="25" r="2.2" fill="#f8fafc"/>
+      </svg>`;
+    }
+    if (item.wear === 'ynx_teal_lime') {
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        <defs><linearGradient id="gt_${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#17363d"/><stop offset="60%" stop-color="#1e4d56"/><stop offset="100%" stop-color="#f8fafc"/></linearGradient></defs>
+        <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 Q40 19 24 10 Z" fill="url(#gt_${uid})" stroke="#020617" stroke-width="2.6" stroke-linejoin="round"/>
+        <line x1="25" y1="28" x2="25" y2="61" stroke="#a3e635" stroke-width="2.8"/><line x1="55" y1="28" x2="55" y2="61" stroke="#a3e635" stroke-width="2.8"/>
+        <line x1="11" y1="23" x2="18" y2="31" stroke="#a3e635" stroke-width="2.4"/><line x1="69" y1="23" x2="62" y2="31" stroke="#a3e635" stroke-width="2.4"/>
+      </svg>`;
+    }
+    if (item.wear === 'ynx_pink_stripe') {
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        <defs><linearGradient id="gp_${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f8fafc"/><stop offset="45%" stop-color="#f8fafc"/><stop offset="100%" stop-color="#f43f8e"/></linearGradient></defs>
+        <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 L46 18 L40 22 L34 18 Z" fill="url(#gp_${uid})" stroke="#1e294b" stroke-width="2.6" stroke-linejoin="round"/>
+        <rect x="26" y="38" width="6" height="23" fill="#0d9488" opacity="0.85"/>
+        <path d="M28 12 L40 22 L52 12" fill="none" stroke="#1e294b" stroke-width="3"/>
+      </svg>`;
+    }
+    if (item.wear === 'ynx_blk_cyan') {
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        <defs>
+          <radialGradient id="gc_${uid}" cx="85%" cy="88%" r="55%"><stop offset="0%" stop-color="#5eead4"/><stop offset="100%" stop-color="#141519" stop-opacity="0"/></radialGradient>
+          <radialGradient id="gr_${uid}" cx="15%" cy="92%" r="45%"><stop offset="0%" stop-color="#f472b6"/><stop offset="100%" stop-color="#141519" stop-opacity="0"/></radialGradient>
+        </defs>
+        <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 L46 18 L40 22 L34 18 Z" fill="#141519" stroke="#020617" stroke-width="2.6" stroke-linejoin="round"/>
+        <rect x="24" y="28" width="32" height="33" fill="url(#gc_${uid})"/><rect x="24" y="28" width="32" height="33" fill="url(#gr_${uid})"/>
+        <path d="M28 12 L40 22 L52 12" fill="none" stroke="#ffffff" stroke-width="2.8"/>
+      </svg>`;
+    }
+    if (item.wear === 'ynx_sleeveless') {
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        <path d="M26 10 L22 24 L24 62 L56 62 L58 24 L54 10 Q40 19 26 10 Z" fill="#161e2e" stroke="#020617" stroke-width="2.6" stroke-linejoin="round"/>
+        <path d="M23 30 L27 36 L24 50 Z" fill="#f8fafc"/><path d="M57 30 L53 36 L56 50 Z" fill="#f8fafc"/>
+        <path d="M28 11 Q40 19 52 11" fill="none" stroke="#e2e8f0" stroke-width="2.2"/>
+      </svg>`;
+    }
+    if (item.wear === 'ynx_hangul_char') {
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 Q40 19 24 10 Z" fill="#2f323a" stroke="#020617" stroke-width="2.6" stroke-linejoin="round"/>
+        <line x1="11" y1="23" x2="18" y2="31" stroke="#f8fafc" stroke-width="4"/><line x1="69" y1="23" x2="62" y2="31" stroke="#f8fafc" stroke-width="4"/>
+        <polygon points="56,55 56,62 51,62" fill="#ec4899"/>
+      </svg>`;
+    }
+    if (item.wear === 'ynx_kor_lavender') {
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        <path d="M27 10 L23 23 L21 62 L59 62 L57 23 L53 10 Q40 18 27 10 Z" fill="#e8e2f2" stroke="#020617" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M28 11 Q40 18 52 11" fill="none" stroke="#6d72c3" stroke-width="2.4"/>
+        <path d="M23 23 L27 10 M57 23 L53 10" stroke="#6d72c3" stroke-width="2.4"/>
+        <path d="M27 32 Q40 28 53 32" fill="none" stroke="#1e2a54" stroke-width="2.6" stroke-linecap="round"/>
+        <rect x="43" y="18" width="7" height="5" rx="0.8" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.6"/><circle cx="46.5" cy="20.5" r="1.5" fill="#dc2626"/>
+        <line x1="21" y1="60" x2="59" y2="60" stroke="#1e2a54" stroke-width="3.2"/>
+      </svg>`;
+    }
+    if (item.wear === 'ynx_kor_orange') {
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 Q40 19 24 10 Z" fill="#f66343" stroke="#020617" stroke-width="2.6" stroke-linejoin="round"/>
+        <line x1="15" y1="27" x2="65" y2="27" stroke="#f1f5f9" stroke-width="2.6" opacity="0.9"/>
+        <rect x="44" y="17" width="7" height="5" rx="0.8" fill="#ffffff"/><circle cx="47.5" cy="19.5" r="1.5" fill="#dc2626"/>
+        <circle cx="31" cy="20" r="1.5" fill="#ffffff"/><circle cx="34.5" cy="20" r="1.5" fill="#ffffff"/>
+      </svg>`;
+    }
+    if (item.wear === 'pro_kor') {
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 L46 18 L40 22 L34 18 Z" fill="#1d2d4e" stroke="#020617" stroke-width="2.6" stroke-linejoin="round"/>
+        <path d="M24 27 Q31 44 25 60 L24 60 Z" fill="#7f1d2e" stroke="#f8fafc" stroke-width="1.6"/>
+        <path d="M56 27 Q49 44 55 60 L56 60 Z" fill="#7f1d2e" stroke="#f8fafc" stroke-width="1.6"/>
+        <line x1="24" y1="60" x2="56" y2="60" stroke="#f8fafc" stroke-width="2.6"/>
       </svg>`;
     }
     if (item.wear === 'grad_red') {
@@ -7591,14 +9839,6 @@ function makeShopItemSVG(tab, item) {
         <defs><linearGradient id="g_${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#111827"/><stop offset="55%" stop-color="#dc2626"/><stop offset="100%" stop-color="#f8fafc"/></linearGradient></defs>
         <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 L48 16 Q40 21 32 16 Z" fill="url(#g_${uid})" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
         <line x1="25" y1="52" x2="55" y2="34" stroke="#ffffff" stroke-width="3.5" opacity="0.75"/>
-      </svg>`;
-    }
-    if (item.wear === 'grad_pink') {
-      // Victor White -> Hot Pink -> Deep Black Gradient with Pink Shoulder Stripes!
-      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
-        <defs><linearGradient id="g_${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f8fafc"/><stop offset="55%" stop-color="#f472b6"/><stop offset="100%" stop-color="#18181b"/></linearGradient></defs>
-        <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 L48 16 Q40 21 32 16 Z" fill="url(#g_${uid})" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
-        <path d="M16 17 L28 13 M18 21 L30 17 M64 17 L52 13 M62 21 L50 17" stroke="#ec4899" stroke-width="2.2" stroke-linecap="round"/>
       </svg>`;
     }
     if (item.wear === 'sidemesh') {
@@ -7643,6 +9883,41 @@ function makeShopItemSVG(tab, item) {
     </svg>`;
   }
   if (tab === 'shoe') {
+    if (item.style === 'aerus_navy') {
+      return `<svg viewBox="0 0 88 64" class="w-16 h-14 drop-shadow-md">
+        <path d="M12 43 L14 22 Q24 26 33 18 L49 30 L74 34 Q82 36 80 46 L12 46 Z" fill="#16449c" stroke="#020617" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M14 22 Q24 26 33 18 L38 25 L14 31 Z" fill="#0e245c"/>
+        <circle cx="62" cy="40" r="2.2" fill="#f8fafc"/><circle cx="67" cy="40" r="2.2" fill="#f8fafc"/>
+        <rect x="10" y="46" width="70" height="5" rx="2.5" fill="#f8fafc" stroke="#020617" stroke-width="2"/>
+      </svg>`;
+    }
+    if (item.style === 'dial88_wy') {
+      return `<svg viewBox="0 0 88 64" class="w-16 h-14 drop-shadow-md">
+        <path d="M12 43 L14 22 Q24 26 33 18 L49 30 L74 34 Q82 36 80 46 L12 46 Z" fill="#f8fafc" stroke="#020617" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M14 22 Q21 25 27 22 L25 29 L14 29 Z" fill="#facc15"/>
+        <circle cx="38" cy="28" r="4.5" fill="#334155" stroke="#94a3b8" stroke-width="1.5"/>
+        <path d="M12 41 L38 41 L44 46 L12 46 Z" fill="#64748b"/>
+        <rect x="10" y="46" width="70" height="5.5" rx="2.5" fill="#facc15" stroke="#020617" stroke-width="2"/>
+      </svg>`;
+    }
+    if (item.style === 'ray2_blk') {
+      return `<svg viewBox="0 0 88 64" class="w-16 h-14 drop-shadow-md">
+        <path d="M12 43 L14 22 Q24 26 33 18 L49 30 L74 34 Q82 36 80 46 L12 46 Z" fill="#1c1e22" stroke="#020617" stroke-width="2.8" stroke-linejoin="round"/>
+        <rect x="14" y="16" width="4.5" height="7" rx="1.5" fill="#ef4444"/><rect x="31" y="14" width="5" height="7" rx="1.5" fill="#ef4444"/>
+        <circle cx="44" cy="36" r="2.2" fill="#f8fafc"/><circle cx="49" cy="36" r="2.2" fill="#f8fafc"/>
+        <rect x="10" y="45" width="70" height="5.5" rx="2.5" fill="#f8fafc" stroke="#020617" stroke-width="2"/>
+        <rect x="11" y="50" width="68" height="3.5" rx="1.5" fill="#111827"/>
+      </svg>`;
+    }
+    if (item.style === 'elz3_cyan' || item.style === 'elz3_coral') {
+      return `<svg viewBox="0 0 88 64" class="w-16 h-14 drop-shadow-md">
+        <path d="M12 43 L14 22 Q24 26 33 18 L49 30 L74 34 Q82 36 80 46 L12 46 Z" fill="#18191d" stroke="#020617" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M52 34 L68 35 L62 43 L48 41 Z" fill="${item.c2}" opacity="0.9"/>
+        <path d="M16 32 L34 36 L44 45 L20 45 Z" fill="${item.c3}" opacity="0.9"/>
+        <circle cx="43" cy="33" r="2.1" fill="#ffffff"/><circle cx="48" cy="33" r="2.1" fill="#ffffff"/>
+        <rect x="10" y="46" width="70" height="5" rx="2.5" fill="#111827" stroke="#020617" stroke-width="2"/>
+      </svg>`;
+    }
     return `<svg viewBox="0 0 88 64" class="w-16 h-14 drop-shadow-md">
       <path d="M12 42 L14 22 Q24 26 32 18 L48 30 L74 34 Q82 36 80 46 L12 46 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
       <path d="M26 37 L54 31 L62 38 L30 41 Z" fill="${item.c2}"/>
@@ -7806,19 +10081,33 @@ let activeShopTab = 'outfit';
 function getLocalGearSet(overrideOutfitId) {
   return {
     backName: userProfile.nickname || '',
-    charId: userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun'),
+    charId: normalizeCharId(userProfile.charId, userProfile.isFemale),
     outfit: overrideOutfitId || userProfile.equippedOutfit || 'default',
     shoe: userProfile.equippedShoe || 'default',
     acc: userProfile.equippedAcc || 'no_band',
     sleeve: userProfile.equippedSleeve || 'none',
     legsleeve: userProfile.equippedLegSleeve || 'none',
     wrist: userProfile.equippedWrist || 'none',
+    stencil: userProfile.equippedStencil || 'none',
+    grip: userProfile.equippedGrip || 'default',
     hair: userProfile.equippedHair || (userProfile.isFemale ? 'ponytail' : 'twoblock'),
+    skinColor: userProfile.skinColor || 'orig',
+    hairColor: userProfile.hairColor || 'orig',
   };
 }
 
 // Cached Procedural 3D Pattern Textures so Shop/Locker patterns appear identically on the 3D character!
 const gearTexCache = new Map();
+function setGearTexCache(k, tex) {
+  const maxC = isMobileViewport ? 10 : 20;
+  while (gearTexCache.size >= maxC) {
+    const oldK = gearTexCache.keys().next().value;
+    gearTexCache.get(oldK)?.dispose?.();
+    gearTexCache.delete(oldK);
+  }
+  gearTexCache.set(k, tex);
+  return tex;
+}
 function hexNumToCss(n) {
   return '#' + Number(n).toString(16).padStart(6, '0');
 }
@@ -8195,8 +10484,8 @@ function getJerseyPatternTexture(out, cp, backName = '') {
   g.fillStyle = '#0f172a'; g.fillRect(198, 466, 26, 16);
   g.fillStyle = '#f8fafc'; g.fillRect(202, 471, 18, 3); g.fillRect(202, 476, 12, 2);
 
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.anisotropy = 4;
-  gearTexCache.set(key, tex);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.anisotropy = maxAniso;
+  setGearTexCache(key, tex);
   return tex;
 }
 
@@ -8232,7 +10521,7 @@ function getSleevePatternTexture(item, isLeg = false) {
     }
   }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
-  gearTexCache.set(key, tex);
+  setGearTexCache(key, tex);
   return tex;
 }
 
@@ -8245,7 +10534,7 @@ function getShortsPatternTexture(out, cp) {
     g.fillStyle = '#111827'; g.fillRect(0, 0, c.width, c.height);
     g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(0, 0, c.width, 14);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
-    gearTexCache.set(key, tex);
+    setGearTexCache(key, tex);
     return tex;
   }
   const base = out.shorts !== null ? hexNumToCss(out.shorts) : hexNumToCss(cp.defShorts);
@@ -8324,7 +10613,7 @@ function getShortsPatternTexture(out, cp) {
     g.globalAlpha = 1.0;
   }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
-  gearTexCache.set(key, tex);
+  setGearTexCache(key, tex);
   return tex;
 }
 
@@ -8367,7 +10656,7 @@ function getJerseySleeveTexture(out, cp) {
   slAO.addColorStop(0, 'rgba(15,23,42,0.18)'); slAO.addColorStop(0.5, 'rgba(0,0,0,0)'); slAO.addColorStop(1, 'rgba(15,23,42,0.22)');
   g.fillStyle = slAO; g.fillRect(0, 0, 256, 256);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
-  gearTexCache.set(key, tex);
+  setGearTexCache(key, tex);
   return tex;
 }
 
@@ -8394,7 +10683,7 @@ function getShoePatternTexture(sh, cp) {
   g.fillStyle = trim; g.fillRect(0, 0, 512, 46); g.fillRect(0, 456, 512, 56);
   g.fillStyle = '#ffffff'; g.globalAlpha = 0.7; g.fillRect(0, 48, 512, 8); g.globalAlpha = 1.0;
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
-  gearTexCache.set(key, tex);
+  setGearTexCache(key, tex);
   return tex;
 }
 
@@ -8436,7 +10725,7 @@ function getHeadbandPatternTexture(accItem, cp) {
     g.fillStyle = dark; g.globalAlpha = 0.25; g.fillRect(0, 10, 256, 6); g.fillRect(0, 112, 256, 6); g.globalAlpha = 1.0;
   }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
-  gearTexCache.set(key, tex);
+  setGearTexCache(key, tex);
   return tex;
 }
 
@@ -8456,14 +10745,17 @@ function getWristPatternTexture(wb, cp) {
   g.fillStyle = '#0f172a'; g.beginPath(); g.roundRect(48, 50, 32, 28, 6); g.fill();
   g.fillStyle = '#ffffff'; g.beginPath(); g.arc(64, 64, 6, 0, Math.PI * 2); g.fill();
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
-  gearTexCache.set(key, tex);
+  setGearTexCache(key, tex);
   return tex;
 }
 
 function applyGearSetToPlayer(p, gear) {
+  if (p && gear) p._lastGearSet = { ...gear };
+  if (p && gear) applyRacketCustomization(p, gear.stencil || 'none', gear.grip || 'default');
+  if (p && p.customIsTripo && p.customModel) syncTripoGearAttachments(p, gear);
   if (!p || !p.rig || !p.rig.mats || !gear) return;
   const m = p.rig.mats;
-  const cp = CHAR_PRESETS[gear.charId || (p.isFemale ? 'seoyeon' : 'minjun')] || CHAR_PRESETS.minjun;
+  const cp = CHAR_PRESETS[normalizeCharId(gear.charId, p.isFemale)] || CHAR_PRESETS.taeo;
   if (m.hairMat) {
     const chosenHairId = gear.hair || (p.isFemale ? 'ponytail' : 'twoblock');
     const hItem = (SHOP_ITEMS.hair || []).find((x) => x.id === chosenHairId);
@@ -8495,7 +10787,7 @@ function applyGearSetToPlayer(p, gear) {
       hTex = new THREE.CanvasTexture(hc);
       hTex.colorSpace = THREE.SRGBColorSpace;
       hTex.wrapS = THREE.RepeatWrapping;
-      gearTexCache.set(hKey, hTex);
+      setGearTexCache(hKey, hTex);
     }
     m.hairMat.map = hTex;
     m.hairMat.color.setHex(0xffffff);
@@ -8505,7 +10797,7 @@ function applyGearSetToPlayer(p, gear) {
   if (m.faceMat && m.makePaintedFaceTexture && m.faceMat.userData?.lastSkin !== cp.skin) {
     const fKey = `face_${p.isFemale ? 'f' : 'm'}_${cp.skin}`;
     let fTex = gearTexCache.get(fKey);
-    if (!fTex) { fTex = m.makePaintedFaceTexture(p.isFemale, cp.skin); gearTexCache.set(fKey, fTex); }
+    if (!fTex) { fTex = m.makePaintedFaceTexture(p.isFemale, cp.skin); setGearTexCache(fKey, fTex); }
     m.faceMat.map = fTex;
     m.faceMat.userData = { lastSkin: cp.skin };
     m.faceMat.needsUpdate = true;
@@ -8817,22 +11109,30 @@ function syncStoryStarRewards() {
   const totalStars = getTotalStoryStars();
   const newlyUnlocked = [];
   if (!Array.isArray(userProfile.ownedOutfits)) userProfile.ownedOutfits = ['default'];
-  if (totalStars >= 12 && !userProfile.ownedOutfits.includes('story_kor_pro')) {
+  if (totalStars >= 18 && !userProfile.ownedOutfits.includes('story_kor_pro')) {
     userProfile.ownedOutfits.push('story_kor_pro');
-    newlyUnlocked.push('🇰🇷 국가대표 스페셜 스킨 (12★)');
+    newlyUnlocked.push('🇰🇷 국가대표 스페셜 에디션 (18★)');
+  }
+  if (totalStars >= 36 && !userProfile.ownedOutfits.includes('ynx_kor_orange')) {
+    userProfile.ownedOutfits.push('ynx_kor_orange');
+    newlyUnlocked.push('🇰🇷 국대 코랄 오렌지 (36★)');
   }
   if (!Array.isArray(userProfile.ownedFx)) userProfile.ownedFx = ['default'];
-  if (totalStars >= 24 && !userProfile.ownedFx.includes('neon')) {
+  if (totalStars >= 54 && !userProfile.ownedFx.includes('neon')) {
     userProfile.ownedFx.push('neon');
-    newlyUnlocked.push('⚡ 사이버 네온 레전드 이펙트 (24★)');
+    newlyUnlocked.push('⚡ 사이버 네온 레전드 이펙트 (54★)');
   }
-  if (totalStars >= 36 && !userProfile.ownedOutfits.includes('story_olympic_gold')) {
-    userProfile.ownedOutfits.push('story_olympic_gold');
-    newlyUnlocked.push('👑 올림픽 골드 챔피언 스킨 (36★)');
+  if (totalStars >= 72 && !userProfile.ownedOutfits.includes('ynx_kor_lavender')) {
+    userProfile.ownedOutfits.push('ynx_kor_lavender');
+    newlyUnlocked.push('🇰🇷 국대 라벤더 민소매 (72★)');
   }
-  if (totalStars >= 36 && !userProfile.ownedFx.includes('gold')) {
+  if (totalStars >= 90 && !userProfile.ownedOutfits.includes('ynx_kor_wht')) {
+    userProfile.ownedOutfits.push('ynx_kor_wht');
+    newlyUnlocked.push('🇰🇷 에어록스 KR-26 코리아컬렉션 (90★)');
+  }
+  if (totalStars >= 108 && !userProfile.ownedFx.includes('gold')) {
     userProfile.ownedFx.push('gold');
-    newlyUnlocked.push('👑 황금 불꽃 레전드 이펙트 (36★)');
+    newlyUnlocked.push('👑 황금 불꽃 레전드 이펙트 (108★)');
   }
   return { totalStars, newlyUnlocked };
 }
@@ -8844,47 +11144,52 @@ function renderStorySheet() {
   const cleared = userProfile.storyCleared || 0;
   const stMap = userProfile.storyStars || {};
   const totalStars = getTotalStoryStars();
+  const maxStars = STORY_STAGES.length * 3; // 108★
   const curFx = userProfile.fxSkin || 'default';
-  const pct = Math.min(100, Math.round((totalStars / 36) * 100));
+  const pct = Math.min(100, Math.round((totalStars / maxStars) * 100));
 
-  // Top 36-Star Exclusive Skin & Smash FX Milestone Card (ZERO stat difference — pure visual prestige!)
+  // Top World Tour Milestone & National Team Skin Unlock Bar
   const mileCard = document.createElement('div');
   mileCard.className = 'rounded-2xl p-3 bg-slate-900/95 border-2 border-amber-400/40 space-y-2 mb-2';
   mileCard.innerHTML = `
     <div class="flex items-center justify-between gap-2">
-      <div class="text-xs font-black text-amber-300">⭐ 스토리 누적 별 · ${totalStars} / 36 ★</div>
-      <div class="text-[9px] font-bold text-slate-300">스탯 차이 0 · 순수 스킨/이펙트</div>
+      <div class="text-xs font-black text-amber-300">🌍 월드 투어 누적 별 · ${totalStars} / ${maxStars} ★</div>
+      <div class="text-[9px] font-bold text-slate-300">${cleared} / ${STORY_STAGES.length} 클리어</div>
     </div>
     <div class="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
       <div class="h-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 transition-all duration-500" style="width:${pct}%"></div>
     </div>
-    <div class="grid grid-cols-3 gap-1.5 text-center text-[9px] font-black">
-      <div class="rounded-xl p-1.5 border ${totalStars >= 12 ? 'bg-emerald-950/60 border-emerald-400 text-emerald-200' : 'bg-slate-950/80 border-slate-800 text-slate-400'}">
-        <div>12★ ${totalStars >= 12 ? '✅' : '🔒'}</div>
-        <div class="mt-0.5 truncate">🇰🇷 국대 스킨</div>
+    <div class="grid grid-cols-4 gap-1 text-center text-[9px] font-black">
+      <div class="rounded-xl p-1 border ${totalStars >= 18 ? 'bg-emerald-950/60 border-emerald-400 text-emerald-200' : 'bg-slate-950/80 border-slate-800 text-slate-400'}">
+        <div>18★ ${totalStars >= 18 ? '✅' : '🔒'}</div>
+        <div class="mt-0.5 truncate">🇰🇷 국대스페셜</div>
       </div>
-      <div class="rounded-xl p-1.5 border ${totalStars >= 24 ? 'bg-cyan-950/60 border-cyan-400 text-cyan-200' : 'bg-slate-950/80 border-slate-800 text-slate-400'}">
-        <div>24★ ${totalStars >= 24 ? '✅' : '🔒'}</div>
-        <div class="mt-0.5 truncate">⚡ 네온 이펙트</div>
-      </div>
-      <div class="rounded-xl p-1.5 border ${totalStars >= 36 ? 'bg-amber-950/60 border-amber-400 text-amber-200' : 'bg-slate-950/80 border-slate-800 text-slate-400'}">
+      <div class="rounded-xl p-1 border ${totalStars >= 36 ? 'bg-orange-950/60 border-orange-400 text-orange-200' : 'bg-slate-950/80 border-slate-800 text-slate-400'}">
         <div>36★ ${totalStars >= 36 ? '✅' : '🔒'}</div>
-        <div class="mt-0.5 truncate">👑 골드 세트</div>
+        <div class="mt-0.5 truncate">🇰🇷 국대오렌지</div>
+      </div>
+      <div class="rounded-xl p-1 border ${totalStars >= 72 ? 'bg-violet-950/60 border-violet-400 text-violet-200' : 'bg-slate-950/80 border-slate-800 text-slate-400'}">
+        <div>72★ ${totalStars >= 72 ? '✅' : '🔒'}</div>
+        <div class="mt-0.5 truncate">🇰🇷 국대라벤더</div>
+      </div>
+      <div class="rounded-xl p-1 border ${totalStars >= 90 ? 'bg-amber-950/60 border-amber-400 text-amber-200' : 'bg-slate-950/80 border-slate-800 text-slate-400'}">
+        <div>90★ ${totalStars >= 90 ? '✅' : '🔒'}</div>
+        <div class="mt-0.5 truncate">🇰🇷 코리아컬렉션</div>
       </div>
     </div>
     <div class="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-800">
       <span class="text-[10px] font-black text-slate-300 shrink-0">✨ 스매시 이펙트</span>
       <div class="flex items-center gap-1">
         <button type="button" data-fx="default" class="fx-pick-btn px-2 py-1 rounded-lg text-[10px] font-black border ${curFx === 'default' ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-slate-800 text-slate-300 border-slate-700'}">기본</button>
-        <button type="button" data-fx="neon" ${(totalStars >= 24 || (userProfile.ownedFx || []).includes('neon') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'neon')?.storyOnly) ? '' : 'disabled'} class="fx-pick-btn px-2 py-1 rounded-lg text-[10px] font-black border ${curFx === 'neon' ? 'bg-cyan-400 text-slate-950 border-cyan-300' : ((totalStars >= 24 || (userProfile.ownedFx || []).includes('neon') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'neon')?.storyOnly) ? 'bg-slate-800 text-cyan-200 border-cyan-500/40' : 'bg-slate-900 text-slate-500 border-slate-800')}">⚡ 네온${(totalStars >= 24 || (userProfile.ownedFx || []).includes('neon') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'neon')?.storyOnly) ? '' : '🔒'}</button>
-        <button type="button" data-fx="gold" ${(totalStars >= 36 || (userProfile.ownedFx || []).includes('gold') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'gold')?.storyOnly) ? '' : 'disabled'} class="fx-pick-btn px-2 py-1 rounded-lg text-[10px] font-black border ${curFx === 'gold' ? 'bg-amber-300 text-slate-950 border-yellow-200' : ((totalStars >= 36 || (userProfile.ownedFx || []).includes('gold') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'gold')?.storyOnly) ? 'bg-slate-800 text-amber-200 border-amber-500/40' : 'bg-slate-900 text-slate-500 border-slate-800')}">👑 골드${(totalStars >= 36 || (userProfile.ownedFx || []).includes('gold') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'gold')?.storyOnly) ? '' : '🔒'}</button>
+        <button type="button" data-fx="neon" ${(totalStars >= 54 || (userProfile.ownedFx || []).includes('neon') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'neon')?.storyOnly) ? '' : 'disabled'} class="fx-pick-btn px-2 py-1 rounded-lg text-[10px] font-black border ${curFx === 'neon' ? 'bg-cyan-400 text-slate-950 border-cyan-300' : ((totalStars >= 54 || (userProfile.ownedFx || []).includes('neon') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'neon')?.storyOnly) ? 'bg-slate-800 text-cyan-300 border-cyan-500/40' : 'bg-slate-950 text-slate-600 border-slate-800')}">⚡네온</button>
+        <button type="button" data-fx="gold" ${(totalStars >= 108 || (userProfile.ownedFx || []).includes('gold') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'gold')?.storyOnly) ? '' : 'disabled'} class="fx-pick-btn px-2 py-1 rounded-lg text-[10px] font-black border ${curFx === 'gold' ? 'bg-amber-400 text-slate-950 border-amber-300' : ((totalStars >= 108 || (userProfile.ownedFx || []).includes('gold') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'gold')?.storyOnly) ? 'bg-slate-800 text-amber-300 border-amber-500/40' : 'bg-slate-950 text-slate-600 border-slate-800')}">👑골드</button>
       </div>
     </div>`;
   mileCard.querySelectorAll('.fx-pick-btn').forEach((b) => {
     b.onclick = () => {
       const pick = b.dataset.fx;
-      const neonOpen = totalStars >= 24 || (userProfile.ownedFx || []).includes('neon') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'neon')?.storyOnly;
-      const goldOpen = totalStars >= 36 || (userProfile.ownedFx || []).includes('gold') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'gold')?.storyOnly;
+      const neonOpen = totalStars >= 54 || (userProfile.ownedFx || []).includes('neon') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'neon')?.storyOnly;
+      const goldOpen = totalStars >= 108 || (userProfile.ownedFx || []).includes('gold') || !(SHOP_ITEMS.fx || []).find((f) => f.id === 'gold')?.storyOnly;
       if (pick === 'neon' && !neonOpen) return;
       if (pick === 'gold' && !goldOpen) return;
       userProfile.fxSkin = pick;
@@ -8894,60 +11199,213 @@ function renderStorySheet() {
   });
   wrap.appendChild(mileCard);
 
-  STORY_CHAPTERS.forEach((ch) => {
-    const chHdr = document.createElement('div');
-    chHdr.className = `px-3 py-1.5 rounded-xl border ${ch.badgeCls} flex items-center justify-between mt-2`;
-    chHdr.innerHTML = `<span class="text-[11px] font-black">${ch.title}</span><span class="text-[9px] font-bold opacity-85">${ch.sub}</span>`;
-    wrap.appendChild(chHdr);
+  // Helper to compute per-continent progress
+  const getRegionStats = (ch) => {
+    const stages = STORY_STAGES.filter((s) => s.ch === ch.id);
+    const firstIdx = stages[0]?.idx ?? 0;
+    const unlocked = firstIdx <= cleared;
+    const doneCnt = stages.filter((s) => s.idx < cleared).length;
+    const regStars = stages.reduce((sum, s) => sum + Number(stMap[s.idx] || 0), 0);
+    const isCurrent = unlocked && doneCnt < stages.length;
+    const isComplete = doneCnt >= stages.length;
+    return { stages, unlocked, doneCnt, regStars, maxRegStars: stages.length * 3, isCurrent, isComplete };
+  };
 
-    STORY_STAGES.filter((s) => s.ch === ch.id).forEach((st) => {
-      const unlocked = st.idx <= cleared;
-      const isDone = st.idx < cleared;
-      const stars = Number(stMap[st.idx] || 0);
-      const starStr = [1, 2, 3].map((k) => (k <= stars ? '★' : '☆')).join('');
-      const card = document.createElement('div');
-      card.className = unlocked
-        ? 'brawl-card rounded-2xl p-3 bg-slate-900/95 flex items-center justify-between gap-2.5'
-        : 'rounded-2xl p-3 bg-slate-950/75 border border-slate-800 opacity-60 flex items-center justify-between gap-2.5';
-      card.innerHTML = `
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5">
-            <span class="text-base">${st.icon}</span>
-            <span class="text-xs sm:text-sm font-black text-white truncate">${st.name}</span>
-            <span class="text-[11px] font-black ${stars > 0 ? 'text-amber-300' : 'text-slate-600'} shrink-0 tracking-tight">${starStr}</span>
-          </div>
-          <div class="text-[10px] text-slate-300 mt-0.5">${st.desc}</div>
-          <div class="text-[10px] text-amber-300 font-bold mt-0.5">라이벌: ${st.rival} <span class="text-sky-300">(${st.styleTag})</span> · ${st.pts}점제 · 🪙 ${isDone ? Math.round(st.reward * 0.4) : st.reward} P</div>
-        </div>
-        <button type="button" ${unlocked ? '' : 'disabled'} class="${unlocked ? 'arcade-btn px-3 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-black shrink-0' : 'px-3 py-2 rounded-xl bg-slate-800 text-slate-500 text-xs font-black shrink-0'}">
-          ${unlocked ? (isDone ? '재도전' : '도전!') : '🔒 잠김'}
-        </button>`;
-      if (unlocked) {
-        card.querySelector('button').onclick = () => {
-          audio.ensure();
-          startStoryStage(st.idx);
-        };
-      }
-      wrap.appendChild(card);
+  // VIEW A: INTERACTIVE WORLD MAP (when no specific continent is selected)
+  if (activeStoryRegion === null) {
+    const mapBox = document.createElement('div');
+    mapBox.className = 'rounded-2xl p-2.5 bg-gradient-to-b from-slate-950 via-sky-950/60 to-slate-950 border border-sky-400/35 shadow-xl space-y-2';
+
+    // Build SVG world map with stylized continents, flight tour routes, and clickable pins!
+    const routePath = 'M296,144 Q190,142 84,78 Q132,44 182,52 Q228,74 266,108 Q284,88 288,68 Q252,72 216,88';
+    let pinsSvg = '';
+    STORY_CHAPTERS.forEach((ch) => {
+      const st = getRegionStats(ch);
+      const fillCol = st.isComplete ? '#facc15' : (st.unlocked ? ch.color : '#334155');
+      const strokeCol = st.isCurrent ? '#ffffff' : (st.unlocked ? '#0f172a' : '#475569');
+      const pulse = st.isCurrent ? `<circle cx="${ch.mx}" cy="${ch.my}" r="14" fill="${ch.color}" opacity="0.28"><animate attributeName="r" values="10;18;10" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.45;0.05;0.45" dur="1.8s" repeatCount="indefinite"/></circle>` : '';
+      pinsSvg += `
+        <g class="world-pin cursor-pointer" data-ch="${ch.id}" style="cursor:pointer;">
+          ${pulse}
+          <circle cx="${ch.mx}" cy="${ch.my}" r="10.5" fill="${fillCol}" stroke="${strokeCol}" stroke-width="2"/>
+          <text x="${ch.mx}" y="${ch.my + 3.5}" text-anchor="middle" font-size="9.5" font-weight="900" fill="#020617">${st.unlocked ? (st.isComplete ? '👑' : ch.id) : '🔒'}</text>
+          <rect x="${ch.mx - 28}" y="${ch.my + 12}" width="56" height="13" rx="6.5" fill="rgba(2,6,23,0.88)" stroke="${st.unlocked ? ch.color : '#334155'}" stroke-width="1"/>
+          <text x="${ch.mx}" y="${ch.my + 21}" text-anchor="middle" font-size="7.5" font-weight="900" fill="${st.unlocked ? '#f8fafc' : '#64748b'}">${ch.shortName}</text>
+        </g>`;
     });
+
+    mapBox.innerHTML = `
+      <div class="flex items-center justify-between px-1">
+        <span class="text-[11px] font-black text-sky-300">🗺️ 세계지도 · 대륙을 터치해 투어를 시작하세요!</span>
+        <span class="text-[9px] font-bold text-slate-400">6대륙 · 36스테이지</span>
+      </div>
+      <div class="relative rounded-xl overflow-hidden border border-sky-500/25 bg-[#061326]">
+        <svg viewBox="0 0 360 185" class="w-full h-auto block select-none">
+          <defs>
+            <radialGradient id="oceanGlow" cx="50%" cy="48%" r="65%">
+              <stop offset="0%" stop-color="#0c2d4d"/>
+              <stop offset="100%" stop-color="#040d1c"/>
+            </radialGradient>
+            <linearGradient id="landGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#1e3a5f"/>
+              <stop offset="100%" stop-color="#13253e"/>
+            </linearGradient>
+          </defs>
+          <rect width="360" height="185" fill="url(#oceanGlow)"/>
+          <!-- Subtle latitude/longitude grid -->
+          <g stroke="#1e3a5f" stroke-width="0.5" opacity="0.45">
+            <line x1="0" y1="46" x2="360" y2="46"/><line x1="0" y1="92" x2="360" y2="92"/><line x1="0" y1="138" x2="360" y2="138"/>
+            <line x1="72" y1="0" x2="72" y2="185"/><line x1="144" y1="0" x2="144" y2="185"/><line x1="216" y1="0" x2="216" y2="185"/><line x1="288" y1="0" x2="288" y2="185"/>
+          </g>
+          <!-- Stylized World Continents -->
+          <g fill="url(#landGrad)" stroke="#38bdf8" stroke-opacity="0.32" stroke-width="0.9" stroke-linejoin="round">
+            <!-- North America -->
+            <path d="M24,38 L58,24 L106,26 L124,44 L108,68 L94,84 L82,94 L66,86 L46,72 L28,58 Z"/>
+            <!-- South America -->
+            <path d="M88,98 L112,102 L126,120 L118,148 L102,170 L90,164 L84,132 L82,110 Z"/>
+            <!-- Europe -->
+            <path d="M154,34 L184,26 L212,34 L218,54 L204,66 L176,68 L158,60 L150,48 Z"/>
+            <!-- Africa -->
+            <path d="M162,74 L198,72 L220,90 L214,122 L198,152 L182,150 L168,122 L156,96 Z"/>
+            <!-- Asia (East + South + West) -->
+            <path d="M214,32 L268,26 L316,40 L322,68 L300,88 L272,94 L248,96 L224,84 L214,62 Z"/>
+            <!-- Southeast Asia Islands -->
+            <path d="M254,102 L274,100 L282,112 L268,118 L254,112 Z"/>
+            <path d="M286,106 L300,108 L296,118 L284,116 Z"/>
+            <!-- Oceania / Australia -->
+            <path d="M276,128 L314,126 L326,144 L314,162 L284,160 L272,144 Z"/>
+          </g>
+          <!-- Glowing World Tour Flight Path -->
+          <path d="${routePath}" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.65"/>
+          ${pinsSvg}
+        </svg>
+      </div>`;
+
+    mapBox.querySelectorAll('.world-pin').forEach((pin) => {
+      pin.onclick = () => {
+        const chId = Number(pin.dataset.ch);
+        activeStoryRegion = chId;
+        renderStorySheet();
+      };
+    });
+    wrap.appendChild(mapBox);
+
+    // Quick-Select 6 Continent Cards below the World Map
+    const grid = document.createElement('div');
+    grid.className = 'grid grid-cols-2 gap-2';
+    STORY_CHAPTERS.forEach((ch) => {
+      const st = getRegionStats(ch);
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = st.unlocked
+        ? `text-left rounded-2xl p-2.5 bg-slate-900/95 border-2 ${st.isCurrent ? 'border-amber-400 shadow-lg shadow-amber-500/10' : 'border-slate-700 hover:border-sky-400'} transition active:scale-[0.98]`
+        : 'text-left rounded-2xl p-2.5 bg-slate-950/80 border border-slate-800 opacity-65 transition active:scale-[0.98]';
+      card.innerHTML = `
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-xs font-black text-white truncate">${ch.icon} ${ch.shortName}</span>
+          <span class="text-[10px] font-black ${st.isComplete ? 'text-amber-300' : (st.unlocked ? 'text-emerald-300' : 'text-slate-500')}">${st.unlocked ? (st.isComplete ? '👑 완료' : `${st.doneCnt}/6`) : '🔒'}</span>
+        </div>
+        <div class="text-[9px] text-slate-400 mt-0.5 truncate">${ch.sub}</div>
+        <div class="flex items-center justify-between mt-1.5 text-[10px] font-black">
+          <span class="text-amber-300">★ ${st.regStars}/${st.maxRegStars}</span>
+          <span class="text-sky-300">${st.unlocked ? '입장 →' : '미리보기'}</span>
+        </div>`;
+      card.onclick = () => {
+        activeStoryRegion = ch.id;
+        renderStorySheet();
+      };
+      grid.appendChild(card);
+    });
+    wrap.appendChild(grid);
+    return;
+  }
+
+  // VIEW B: SELECTED CONTINENT'S 6 STAGES LIST (with Back to World Map button!)
+  const ch = STORY_CHAPTERS.find((c) => c.id === activeStoryRegion) || STORY_CHAPTERS[0];
+  const regSt = getRegionStats(ch);
+
+  const navBar = document.createElement('div');
+  navBar.className = `px-3 py-2 rounded-2xl border ${ch.badgeCls} flex items-center justify-between gap-2`;
+  navBar.innerHTML = `
+    <div class="min-w-0">
+      <div class="text-xs font-black truncate">${ch.icon} ${ch.title}</div>
+      <div class="text-[9px] font-bold opacity-85">${ch.sub} · ${regSt.doneCnt}/6 클리어 · ★ ${regSt.regStars}/${regSt.maxRegStars}</div>
+    </div>
+    <button id="btnBackWorldMap" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-sky-400/50 text-[10px] font-black text-sky-200 shrink-0">🗺️ 세계지도</button>`;
+  navBar.querySelector('#btnBackWorldMap').onclick = () => {
+    activeStoryRegion = null;
+    renderStorySheet();
+  };
+  wrap.appendChild(navBar);
+
+  regSt.stages.forEach((st) => {
+    const unlocked = st.idx <= cleared;
+    const isDone = st.idx < cleared;
+    const stars = Number(stMap[st.idx] || 0);
+    const starStr = [1, 2, 3].map((k) => (k <= stars ? '★' : '☆')).join('');
+    const card = document.createElement('div');
+    card.className = unlocked
+      ? 'brawl-card rounded-2xl p-3 bg-slate-900/95 flex items-center justify-between gap-2.5'
+      : 'rounded-2xl p-3 bg-slate-950/75 border border-slate-800 opacity-60 flex items-center justify-between gap-2.5';
+    card.innerHTML = `
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-1.5">
+          <span class="text-base">${st.icon}</span>
+          <span class="text-xs sm:text-sm font-black text-white truncate">${st.name}</span>
+          <span class="text-[11px] font-black ${stars > 0 ? 'text-amber-300' : 'text-slate-600'} shrink-0 tracking-tight">${starStr}</span>
+        </div>
+        <div class="text-[10px] text-slate-300 mt-0.5">${st.desc}</div>
+        <div class="text-[10px] text-amber-300 font-bold mt-0.5">${st.city || ''} · 라이벌: ${st.rival} <span class="text-sky-300">(${st.styleTag})</span> · ${st.pts}점제 · 🪙 ${isDone ? Math.round(st.reward * 0.4) : st.reward} P</div>
+      </div>
+      <button type="button" ${unlocked ? '' : 'disabled'} class="${unlocked ? 'arcade-btn px-3 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-black shrink-0' : 'px-3 py-2 rounded-xl bg-slate-800 text-slate-500 text-xs font-black shrink-0'}">
+        ${unlocked ? (isDone ? '재도전' : '도전!') : '🔒 잠김'}
+      </button>`;
+    if (unlocked) {
+      card.querySelector('button').onclick = () => {
+        audio.ensure();
+        startStoryStage(st.idx);
+      };
+    }
+    wrap.appendChild(card);
   });
 }
 
-// Unique Signature Wardrobe & Pro Form for Each of the 12 Story Mode Tournament Rivals!
-const STORY_RIVAL_LOADOUTS = [
-  { fem: false, charId: 'minjun',  hair: 'twoblock', outfit: 'cas_ynx_cream',  shoe: 'default',     acc: 'no_band',      sleeve: 'none',      legsleeve: 'none',     wrist: 'default',  racket: 'bs12' },
-  { fem: false, charId: 'minjun',  hair: 'leaf',     outfit: 'cas_vic_over',   shoe: 'default',     acc: 'wide_blk',     sleeve: 'none',      legsleeve: 'none',     wrist: 'ynx_wht',  racket: 'arc11pro' },
-  { fem: true,  charId: 'seoyeon', hair: 'bob',      outfit: 'cas_vic_mint',   shoe: 'ynx_65z4',    acc: 'wide_beige',   sleeve: 'none',      legsleeve: 'none',     wrist: 'ynx_wht',  racket: 'arc11pro' },
-  { fem: false, charId: 'minjun',  hair: 'comma',    outfit: 'cas_ynx_anorak', shoe: 'ynx_65z3_bl', acc: 'wide_blk',     sleeve: 'none',      legsleeve: 'calf_blk', wrist: 'ynx_wht',  racket: 'ax77pro' },
-  { fem: true,  charId: 'seoyeon', hair: 'ponytail', outfit: 'ynx_peach',      shoe: 'ynx_65z4',    acc: 'wide_melange', sleeve: 'blk_pro',   legsleeve: 'calf_blk', wrist: 'vic_lime', racket: 'nf700pro' },
-  { fem: true,  charId: 'jia',     hair: 'ponytail', outfit: 'ynx_kor_wht',    shoe: 'lime_volt',   acc: 'wide_melange', sleeve: 'blk_pro',   legsleeve: 'knee_pro', wrist: 'vic_lime', racket: 'ax88dpro' },
-  { fem: false, charId: 'taeo',    hair: 'guile',    outfit: 'story_kor_pro',  shoe: 'crimson_fire', acc: 'kor_band',     sleeve: 'blk_pro',   legsleeve: 'calf_wht', wrist: 'red_tape', racket: 'ax88dpro' },
-  { fem: false, charId: 'minjun',  hair: 'wolf',     outfit: 'emerald_pro',    shoe: 'lime_volt',   acc: 'wide_blk',     sleeve: 'blk_pro',   legsleeve: 'knee_pro', wrist: 'ynx_wht',  racket: 'nf1000z' },
-  { fem: false, charId: 'taeo',    hair: 'wolf',     outfit: 'kor_red',        shoe: 'crimson_fire', acc: 'shades',       sleeve: 'red_kor',   legsleeve: 'full_red', wrist: 'red_tape', racket: 'ax100zz' },
-  { fem: true,  charId: 'jia',     hair: 'hime',     outfit: 'cyber_neon',     shoe: 'gold_24k',    acc: 'gold_band',    sleeve: 'neon_cyan', legsleeve: 'full_red', wrist: 'gold_wb',  racket: 'ryuga2p' },
-  { fem: false, charId: 'taeo',    hair: 'bald',     outfit: 'royal_gold',     shoe: 'gold_24k',    acc: 'shades',       sleeve: 'gold_slv',  legsleeve: 'full_gold',wrist: 'gold_wb',  racket: 'axforce100' },
-  { fem: false, charId: 'taeo',    hair: 'pomade',   outfit: 'story_olympic_gold', shoe: 'gold_24k',acc: 'crown',        sleeve: 'gold_slv',  legsleeve: 'full_gold',wrist: 'gold_wb',  racket: 'dragon_gold' },
-];
+// Unique Signature Wardrobe & Pro Form for All 36 World Tour Rivals!
+const STORY_RIVAL_LOADOUTS = (() => {
+  const outfits = ['default', 'kor_red', 'cyber_neon', 'ynx_all_blk', 'ynx_teal_grad', 'emerald_pro', 'ynx_sleeveless', 'royal_gold', 'ynx_hangul_char', 'story_kor_pro', 'ynx_kor_orange', 'ynx_kor_lavender', 'ynx_kor_wht'];
+  const shoes   = ['default', 'ynx_65z3_bl', 'ynx_65z4', 'crimson_fire', 'lime_volt', 'gold_24k'];
+  const accs    = ['no_band', 'none', 'wide_blk', 'wide_beige', 'wide_melange', 'kor_band', 'shades', 'gold_band', 'crown'];
+  const sleeves = ['none', 'blk_pro', 'wht_pro', 'red_kor', 'neon_cyan', 'gold_slv'];
+  const legs    = ['none', 'calf_blk', 'calf_wht', 'knee_pro', 'full_red', 'full_gold'];
+  const wrists  = ['none', 'default', 'ynx_wht', 'vic_lime', 'red_tape', 'gold_wb'];
+  const rackets = ['starter', 'bs12', 'arc11pro', 'ax77pro', 'ax88dpro', 'nf700pro', 'ars100x', 'ax100zz', 'ryuga2p', 'nf1000z', 'axforce100', 'dragon_gold'];
+  const skins   = ['orig', 'fair', 'peach', 'warm', 'tan', 'bronze', 'cocoa'];
+  const hairs   = ['orig', 'black', 'brown', 'orange', 'crimson', 'gold', 'silver', 'blue'];
+  const femIdx  = new Set([3, 7, 12, 15, 21, 27, 29, 34]);
+  const arr = [];
+  for (let i = 0; i < 36; i++) {
+    const isFem = femIdx.has(i);
+    const tier = Math.floor(i / 6);
+    const outPick = i === 35 ? 'ynx_kor_wht' : (i === 34 ? 'ynx_kor_lavender' : (i === 30 ? 'story_kor_pro' : outfits[Math.min(outfits.length - 1, Math.floor((i / 35) * (outfits.length - 2)) + (i % 2))]));
+    const accPick = i === 35 ? 'crown' : (i >= 28 ? accs[6 + (i % 2)] : accs[i % 6]);
+    const rkPick  = i === 35 ? 'dragon_gold' : rackets[Math.min(rackets.length - 1, Math.floor((i / 35) * (rackets.length - 1)))];
+    arr.push({
+      fem: isFem,
+      charId: isFem ? 'taehee' : 'taeo',
+      hair: isFem ? 'ponytail' : 'twoblock',
+      outfit: outPick,
+      shoe: shoes[Math.min(shoes.length - 1, tier + (i % 2))],
+      acc: accPick,
+      sleeve: i < 4 ? 'none' : sleeves[Math.min(sleeves.length - 1, 1 + (i % 5))],
+      legsleeve: i < 6 ? 'none' : legs[Math.min(legs.length - 1, 1 + (i % 5))],
+      wrist: wrists[Math.min(wrists.length - 1, 1 + (i % 5))],
+      racket: rkPick,
+      skinColor: skins[(i * 2 + tier) % skins.length],
+      hairColor: hairs[(i + tier) % hairs.length],
+    });
+  }
+  return arr;
+})();
 
 function startStoryStage(idx) {
   const st = STORY_STAGES[idx];
@@ -8959,15 +11417,15 @@ function startStoryStage(idx) {
   state.winPoints = st.pts;
   startMatch('ai');
   applyCourtTheme(st.theme || 'green');
-  // Dress the stage rival in their unique tournament signature gear & pro form!
   const rv = STORY_RIVAL_LOADOUTS[idx];
   if (rv) {
-    if (p2.isFemale !== rv.fem) swapPlayerCharacter(p2, rv.fem);
+    const rvMk = getModelKeyFromCharId(rv.charId, rv.fem);
+    if (p2.modelKey !== rvMk || p2.isFemale !== rv.fem) swapPlayerCharacter(p2, rv.fem, rv.charId);
     applyRacketToPlayer(p2, rv.racket);
     applyGearSetToPlayer(p2, rv);
   }
-  const stageAccents = ['#22c55e', '#34d399', '#10b981', '#06b6d4', '#38bdf8', '#3b82f6', '#ef4444', '#f472b6', '#f97316', '#a855f7', '#eab308', '#facc15'];
-  updateArenaBoardBanner(`${st.icon} ${st.name.replace(/^\d+\.\s*/, '')}   •   HIGH CLEAR`, stageAccents[idx] || '#f59e0b');
+  const chColors = ['#22c55e', '#14b8a6', '#38bdf8', '#818cf8', '#e879f9', '#facc15'];
+  updateArenaBoardBanner(`${st.icon} ${st.name.replace(/^\d+\.\s*/, '')}   •   HIGH CLEAR`, chColors[(st.ch || 1) - 1] || '#f59e0b');
   showCallout(`${st.icon} ${st.rival}: ${st.intro}`, 'bg-amber-400 border-slate-950 text-slate-950');
 }
 
@@ -9244,6 +11702,7 @@ document.getElementById('btnFxPrevAction')?.addEventListener('click', () => {
 });
 
 function renderShopSheet() {
+  if (activeShopTab === 'hair' || activeShopTab === 'skin' || activeShopTab === 'casual') activeShopTab = 'outfit';
   const coinsEl = document.getElementById('shopCoinsBadge');
   if (coinsEl) coinsEl.textContent = `🪙 ${userProfile.coins || 0} P`;
   document.querySelectorAll('.shop-tab-btn').forEach((b) => {
@@ -9254,17 +11713,18 @@ function renderShopSheet() {
   const grid = document.getElementById('shopItemGrid');
   if (!grid) return;
   grid.innerHTML = '';
-  const isCasualOutfitItem = (it) => Boolean(it && (it.longPants || ['casual', 'cas_court', 'cas_mascot', 'anorak', 'hoodie', 'sweatshirt', 'track'].includes(it.wear)));
-  const shopKey = (activeShopTab === 'casual') ? 'outfit' : activeShopTab;
-  const rawList = SHOP_ITEMS[shopKey] || [];
-  const list = activeShopTab === 'outfit'
-    ? rawList.filter((it) => !isCasualOutfitItem(it))
-    : (activeShopTab === 'casual' ? rawList.filter((it) => isCasualOutfitItem(it)) : rawList);
+  const list = SHOP_ITEMS[activeShopTab] || [];
   if (!userProfile.ownedSleeves) userProfile.ownedSleeves = ['none'];
   if (!userProfile.ownedLegSleeves) userProfile.ownedLegSleeves = ['none'];
   if (!userProfile.ownedWrists) userProfile.ownedWrists = ['default'];
+  if (!userProfile.ownedStencils) userProfile.ownedStencils = ['none'];
+  if (!userProfile.ownedGrips) userProfile.ownedGrips = ['default'];
   if (!userProfile.ownedHairs) userProfile.ownedHairs = ['twoblock', 'ponytail'];
+  const _curNormChar = normalizeCharId(userProfile.charId, userProfile.isFemale);
+  if (!Array.isArray(userProfile.ownedChars) || !userProfile.ownedChars.length) userProfile.ownedChars = [_curNormChar];
+  if (!userProfile.ownedChars.includes(_curNormChar)) userProfile.ownedChars.push(_curNormChar);
   const ownedMap = {
+    character: userProfile.ownedChars,
     outfit: userProfile.ownedOutfits || ['default'],
     shoe: userProfile.ownedShoes || ['default'],
     racket: userProfile.ownedRackets || ['bs12', 'arc11pro'],
@@ -9272,10 +11732,13 @@ function renderShopSheet() {
     sleeve: userProfile.ownedSleeves,
     legsleeve: userProfile.ownedLegSleeves,
     wrist: userProfile.ownedWrists,
+    stencil: userProfile.ownedStencils,
+    grip: userProfile.ownedGrips,
     hair: userProfile.ownedHairs,
     fx: userProfile.ownedFx || ['default'],
   };
   const eqMap = {
+    character: _curNormChar,
     outfit: userProfile.equippedOutfit || 'default',
     shoe: userProfile.equippedShoe || 'default',
     racket: selectedRacketId,
@@ -9283,9 +11746,12 @@ function renderShopSheet() {
     sleeve: userProfile.equippedSleeve || 'none',
     legsleeve: userProfile.equippedLegSleeve || 'none',
     wrist: userProfile.equippedWrist || 'none',
+    stencil: userProfile.equippedStencil || 'none',
+    grip: userProfile.equippedGrip || 'default',
     hair: userProfile.equippedHair || 'twoblock',
     fx: userProfile.fxSkin || 'default', tl: userProfile.equippedTitle || 'rookie',
   };
+  const shopKey = activeShopTab;
   const owned = ownedMap[shopKey];
   const equipped = eqMap[shopKey];
 
@@ -9311,7 +11777,7 @@ function renderShopSheet() {
       applyShopPreview(shopKey, item);
       renderShopSheet();
     };
-    const bCol = item.brand === 'AEROX' ? 'bg-sky-500/25 text-sky-300 border-sky-400/50' : (item.brand === 'VECTRA' ? 'bg-emerald-500/25 text-emerald-300 border-emerald-400/50' : (item.brand === 'ENERCORE' ? 'bg-rose-500/25 text-rose-300 border-rose-400/50' : (item.brand === 'Z-GUARD' ? 'bg-violet-500/25 text-violet-300 border-violet-400/50' : (item.brand === 'STRIDER' ? 'bg-red-500/25 text-red-300 border-red-400/50' : (item.brand === 'TECHPRO' ? 'bg-cyan-500/25 text-cyan-300 border-cyan-400/50' : 'bg-amber-500/25 text-amber-300 border-amber-400/50')))));
+    const bCol = item.brand === 'NEW' ? 'bg-fuchsia-500/25 text-fuchsia-200 border-fuchsia-400/60' : (item.brand === 'CLASSIC' ? 'bg-sky-500/25 text-sky-200 border-sky-400/50' : (item.brand === 'AEROX' ? 'bg-sky-500/25 text-sky-300 border-sky-400/50' : (item.brand === 'VECTRA' ? 'bg-emerald-500/25 text-emerald-300 border-emerald-400/50' : (item.brand === 'ENERCORE' ? 'bg-rose-500/25 text-rose-300 border-rose-400/50' : (item.brand === 'Z-GUARD' ? 'bg-violet-500/25 text-violet-300 border-violet-400/50' : (item.brand === 'STRIDER' ? 'bg-red-500/25 text-red-300 border-red-400/50' : (item.brand === 'TECHPRO' ? 'bg-cyan-500/25 text-cyan-300 border-cyan-400/50' : 'bg-amber-500/25 text-amber-300 border-amber-400/50')))))));
     card.innerHTML = `
       <div class="w-full flex items-center justify-between">
         <span class="px-1.5 py-0.5 rounded text-[9px] font-black border ${bCol}">${item.brand || 'PRO'}</span>
@@ -9354,12 +11820,25 @@ function renderShopSheet() {
         audio.playWin();
         showCallout(`🛍️ [${item.name}] 구매 완료!`, 'bg-emerald-400 border-slate-950 text-slate-950');
       }
-      if (shopKey === 'outfit') userProfile.equippedOutfit = item.id;
+      if (shopKey === 'character') {
+        const cpPick = CHAR_PRESETS[item.id] || CHAR_PRESETS.taeo;
+        userProfile.charId = cpPick.id;
+        userProfile.isFemale = cpPick.isFemale;
+        userProfile.equippedHair = cpPick.isFemale ? 'ponytail' : 'twoblock';
+        shopPreviewState = null;
+        document.getElementById('btnShopResetPreview')?.classList.add('hidden');
+        swapPlayerCharacter(p1, cpPick.isFemale, cpPick.id);
+        updateLockedCharBadge();
+        updateHomeSummary();
+        renderColorPalettePanel('equip');
+      } else if (shopKey === 'outfit') userProfile.equippedOutfit = item.id;
       else if (activeShopTab === 'shoe') userProfile.equippedShoe = item.id;
       else if (activeShopTab === 'acc') userProfile.equippedAcc = item.id;
       else if (activeShopTab === 'sleeve') userProfile.equippedSleeve = item.id;
       else if (activeShopTab === 'legsleeve') userProfile.equippedLegSleeve = item.id;
       else if (activeShopTab === 'wrist') userProfile.equippedWrist = item.id;
+      else if (activeShopTab === 'stencil') userProfile.equippedStencil = item.id;
+      else if (activeShopTab === 'grip') userProfile.equippedGrip = item.id;
       else if (activeShopTab === 'hair') userProfile.equippedHair = item.id;
       else if (activeShopTab === 'fx') { userProfile.fxSkin = item.id; if (item.id === 'neon' || item.id === 'gold') spawnStoryScorePillar(p1.x, p1.z, item.id); else spawnHitFX(p1.x, 1.35, p1.z, item.c1 || '#facc15', 'perfect', true); }
       else if (activeShopTab === 'racket') {
@@ -9378,8 +11857,9 @@ function renderShopSheet() {
 
 let activeEquipSlot = 'racket';
 function renderEquipSheet() {
-  const cp = CHAR_PRESETS[userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun')] || CHAR_PRESETS.minjun;
-  const emojiMap = { minjun: '👦', seoyeon: '👧', taeo: '🧑', jia: '👩' };
+  const _eqNormCid = normalizeCharId(userProfile.charId, userProfile.isFemale);
+  const cp = CHAR_PRESETS[_eqNormCid] || CHAR_PRESETS.taeo;
+  const emojiMap = { minjun: '👦', seoyeon: '👧', taeo: '👦', taehee: '👧', sijun: '🧑', siyeon: '👩', jia: '👧' };
   document.getElementById('equipCharAvatar').textContent = emojiMap[cp.id] || '👦';
   document.getElementById('equipCharName').textContent = `${getDisplayNickname()} (${cp.name})`;
   const _eqR = getRankInfo(userProfile.trophies || 0);
@@ -9392,6 +11872,8 @@ function renderEquipSheet() {
   const eqSlv = SHOP_ITEMS.sleeve.find((x) => x.id === userProfile.equippedSleeve) || SHOP_ITEMS.sleeve[0];
   const eqLeg = SHOP_ITEMS.legsleeve.find((x) => x.id === userProfile.equippedLegSleeve) || SHOP_ITEMS.legsleeve[0];
   const eqWb  = SHOP_ITEMS.wrist.find((x) => x.id === userProfile.equippedWrist) || SHOP_ITEMS.wrist[0];
+  const eqSt  = SHOP_ITEMS.stencil.find((x) => x.id === (userProfile.equippedStencil || 'none')) || SHOP_ITEMS.stencil[0];
+  const eqGr  = SHOP_ITEMS.grip.find((x) => x.id === (userProfile.equippedGrip || 'default')) || SHOP_ITEMS.grip[0];
   const eqHr  = SHOP_ITEMS.hair.find((x) => x.id === userProfile.equippedHair) || SHOP_ITEMS.hair[0];
   const eqRkItem = SHOP_ITEMS.racket.find((x) => x.id === selectedRacketId) || SHOP_ITEMS.racket[0];
   const rkSpec = RACKETS[selectedRacketId] || RACKETS.bs12;
@@ -9408,11 +11890,19 @@ function renderEquipSheet() {
   document.getElementById('slotNameAcc').textContent = eqAcc.name;
   document.getElementById('slotImgWrist').innerHTML = makeShopItemSVG('wrist', eqWb);
   document.getElementById('slotNameWrist').textContent = eqWb.name;
-  document.getElementById('slotImgHair').innerHTML = makeShopItemSVG('hair', eqHr);
-  document.getElementById('slotNameHair').textContent = eqHr.name;
+  const _eqSkinPal = SKIN_PALETTES.find((x) => x.id === (userProfile.skinColor || 'orig')) || SKIN_PALETTES[0];
+  const _eqHairPal = HAIR_PALETTES.find((x) => x.id === (userProfile.hairColor || 'orig')) || HAIR_PALETTES[0];
+  const _dotSk = document.getElementById('slotDotSkin');
+  const _dotHr = document.getElementById('slotDotHair');
+  if (_dotSk) _dotSk.style.background = _eqSkinPal.hex;
+  const _origHairDotHex = (userProfile.charId === 'sijun' || userProfile.charId === 'siyeon') ? '#262930' : (userProfile.isFemale ? '#f43f5e' : '#f97316');
+  if (_dotHr) _dotHr.style.background = _eqHairPal.isOriginal ? _origHairDotHex : _eqHairPal.hex;
   document.getElementById('slotImgRacket').innerHTML = makeShopItemSVG('racket', eqRkItem);
   document.getElementById('slotNameRacket').textContent = rkSpec.short;
   document.getElementById('slotBalRacket').textContent = rkSpec.balance;
+  const _snCh = document.getElementById('slotNameChar'); if (_snCh) _snCh.textContent = cp.name;
+  const _snSt = document.getElementById('slotNameStencil'); if (_snSt) _snSt.textContent = eqSt.name;
+  const _snGr = document.getElementById('slotNameGrip'); if (_snGr) _snGr.textContent = eqGr.name;
 
   // Update live stat bars
   document.getElementById('statBarPwr').style.width = `${rkSpec.pwr * 10}%`;
@@ -9430,9 +11920,24 @@ function renderEquipSheet() {
     b.classList.toggle('border-slate-700', !on);
   });
 
-  // Populate owned inventory bag for selected slot
-  const labelMap = { outfit: '유니폼', shoe: '배드민턴화', racket: '라켓', acc: '헤어밴드', sleeve: '암 슬리브', legsleeve: '레그 슬리브', wrist: '손목 보호대', hair: '헤어스타일' };
+  // Populate owned inventory bag OR Skin/Hair Color Customize Palette!
+  const bag = document.getElementById('equipBagGrid');
+  const palPanel = document.getElementById('equipStylePalettePanel');
+  if (activeEquipSlot === 'style') {
+    document.getElementById('equipBagTitle').textContent = '🎨 피부 · 헤어 컬러 꾸미기 (스타일 고정)';
+    document.getElementById('equipBagCount').textContent = '미리보기 후 반영하기';
+    if (bag) bag.classList.add('hidden');
+    if (palPanel) palPanel.classList.remove('hidden');
+    renderColorPalettePanel('equip');
+    return;
+  }
+  if (bag) bag.classList.remove('hidden');
+  if (palPanel) palPanel.classList.add('hidden');
+  const labelMap = { character: '캐릭터', outfit: '유니폼', shoe: '배드민턴화', racket: '라켓', stencil: '거트 스텐실', grip: '그립 컬러', acc: '헤어밴드', sleeve: '암 슬리브', legsleeve: '레그 슬리브', wrist: '손목 보호대', hair: '헤어스타일' };
+  if (!Array.isArray(userProfile.ownedChars) || !userProfile.ownedChars.length) userProfile.ownedChars = [_eqNormCid];
+  if (!userProfile.ownedChars.includes(_eqNormCid)) userProfile.ownedChars.push(_eqNormCid);
   const ownedMap = {
+    character: userProfile.ownedChars,
     outfit: userProfile.ownedOutfits || ['default'],
     shoe: userProfile.ownedShoes || ['default'],
     racket: userProfile.ownedRackets || ['bs12', 'arc11pro'],
@@ -9440,9 +11945,12 @@ function renderEquipSheet() {
     sleeve: userProfile.ownedSleeves || ['none'],
     legsleeve: userProfile.ownedLegSleeves || ['none'],
     wrist: userProfile.ownedWrists || ['default'],
+    stencil: userProfile.ownedStencils || ['none'],
+    grip: userProfile.ownedGrips || ['default'],
     hair: userProfile.ownedHairs || ['twoblock', 'ponytail'],
   };
   const curIdMap = {
+    character: _eqNormCid,
     outfit: userProfile.equippedOutfit || 'default',
     shoe: userProfile.equippedShoe || 'default',
     racket: selectedRacketId,
@@ -9450,6 +11958,8 @@ function renderEquipSheet() {
     sleeve: userProfile.equippedSleeve || 'none',
     legsleeve: userProfile.equippedLegSleeve || 'none',
     wrist: userProfile.equippedWrist || 'none',
+    stencil: userProfile.equippedStencil || 'none',
+    grip: userProfile.equippedGrip || 'default',
     hair: userProfile.equippedHair || 'twoblock',
   };
   const ownedIds = ownedMap[activeEquipSlot];
@@ -9458,8 +11968,7 @@ function renderEquipSheet() {
 
   document.getElementById('equipBagTitle').textContent = `🎒 보유 중인 ${labelMap[activeEquipSlot]} (클릭해 장착)`;
   document.getElementById('equipBagCount').textContent = `${ownedItems.length}개 보유`;
-  const bag = document.getElementById('equipBagGrid');
-  bag.innerHTML = '';
+  if (bag) bag.innerHTML = '';
   ownedItems.forEach((it) => {
     const isEq = it.id === curId;
     const btn = document.createElement('button');
@@ -9470,12 +11979,22 @@ function renderEquipSheet() {
     btn.innerHTML = `<div class="scale-75 -my-2">${makeShopItemSVG(activeEquipSlot, it)}</div><div class="text-[10px] font-bold text-white truncate w-full">${it.name}</div><div class="text-[9px] font-black ${isEq ? 'text-emerald-300' : 'text-slate-400'}">${isEq ? '✓ 장착 중' : '장착'}</div>`;
     btn.onclick = () => {
       audio.ensure();
-      if (activeEquipSlot === 'outfit') userProfile.equippedOutfit = it.id;
+      if (activeEquipSlot === 'character') {
+        const cpPick = CHAR_PRESETS[it.id] || CHAR_PRESETS.taeo;
+        userProfile.charId = cpPick.id;
+        userProfile.isFemale = cpPick.isFemale;
+        userProfile.equippedHair = cpPick.isFemale ? 'ponytail' : 'twoblock';
+        swapPlayerCharacter(p1, cpPick.isFemale, cpPick.id);
+        updateLockedCharBadge();
+        updateHomeSummary();
+      } else if (activeEquipSlot === 'outfit') userProfile.equippedOutfit = it.id;
       else if (activeEquipSlot === 'shoe') userProfile.equippedShoe = it.id;
       else if (activeEquipSlot === 'acc') userProfile.equippedAcc = it.id;
       else if (activeEquipSlot === 'sleeve') userProfile.equippedSleeve = it.id;
       else if (activeEquipSlot === 'legsleeve') userProfile.equippedLegSleeve = it.id;
       else if (activeEquipSlot === 'wrist') userProfile.equippedWrist = it.id;
+      else if (activeEquipSlot === 'stencil') userProfile.equippedStencil = it.id;
+      else if (activeEquipSlot === 'grip') userProfile.equippedGrip = it.id;
       else if (activeEquipSlot === 'hair') userProfile.equippedHair = it.id;
       else if (activeEquipSlot === 'racket') {
         selectedRacketId = it.id;
@@ -9557,6 +12076,12 @@ function loadProfile() {
       const parsed = JSON.parse(raw);
       Object.assign(userProfile, parsed);
       if (typeof parsed.trophies !== 'number') userProfile.trophies = (userProfile.wins || 0) * 25;
+      userProfile.charId = normalizeCharId(userProfile.charId, userProfile.isFemale);
+      userProfile.isFemale = Boolean(CHAR_PRESETS[userProfile.charId]?.isFemale ?? userProfile.isFemale);
+      const validCharIds = new Set((SHOP_ITEMS.character || []).map((x) => x.id));
+      if (!Array.isArray(userProfile.ownedChars)) userProfile.ownedChars = [userProfile.charId];
+      userProfile.ownedChars = [...new Set(userProfile.ownedChars.map((id) => normalizeCharId(id, false)).filter((id) => validCharIds.has(id)))];
+      if (!userProfile.ownedChars.includes(userProfile.charId)) userProfile.ownedChars.unshift(userProfile.charId);
       if (!Array.isArray(userProfile.ownedOutfits)) userProfile.ownedOutfits = ['default'];
       if (!Array.isArray(userProfile.ownedShoes)) userProfile.ownedShoes = ['default'];
       if (!Array.isArray(userProfile.ownedRackets)) userProfile.ownedRackets = ['bs12', 'arc11pro'];
@@ -9566,11 +12091,24 @@ function loadProfile() {
       if (!Array.isArray(userProfile.ownedWrists)) userProfile.ownedWrists = ['default'];
       if (!Array.isArray(userProfile.ownedHairs)) userProfile.ownedHairs = ['twoblock', 'ponytail'];
       if (!userProfile.equippedHair) userProfile.equippedHair = userProfile.isFemale ? 'ponytail' : 'twoblock';
+      if (!userProfile.skinColor) userProfile.skinColor = 'orig';
+      if (!userProfile.hairColor) userProfile.hairColor = 'orig';
       if (!userProfile.equippedLegSleeve) userProfile.equippedLegSleeve = 'none';
       if (typeof userProfile.boardBannerText !== 'string') userProfile.boardBannerText = '';
       if (!userProfile.storyStars || typeof userProfile.storyStars !== 'object') userProfile.storyStars = {};
       if (!userProfile.fxSkin) userProfile.fxSkin = 'default';
       if (!Array.isArray(userProfile.ownedFx)) userProfile.ownedFx = ['default'];
+      // Prune removed legacy casual/olympic outfit IDs so old saved profiles stay clean
+      const validOutfitIds = new Set((SHOP_ITEMS.outfit || []).map((x) => x.id));
+      userProfile.ownedOutfits = [...new Set(userProfile.ownedOutfits.filter((id) => validOutfitIds.has(id)))];
+      if (!userProfile.ownedOutfits.includes('default')) userProfile.ownedOutfits.unshift('default');
+      if (!validOutfitIds.has(userProfile.equippedOutfit)) userProfile.equippedOutfit = 'default';
+    }
+  } catch (_) {}
+  // One-time silent purge of any stale browser Cache Storage entries
+  try {
+    if ('caches' in window && window.caches?.keys) {
+      window.caches.keys().then((ks) => ks.forEach((k) => window.caches.delete(k))).catch(() => {});
     }
   } catch (_) {}
 }
@@ -10095,7 +12633,9 @@ function startMatch(mode = state.mode) {
     applyGearSetToPlayer(myP2p, getLocalGearSet(getActiveP2POutfitId()));
   } else {
     // Restore clean profile gear on p1 and strip any leftover P2P friend gear from p2!
-    if (p1.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale));
+    const _mCid = normalizeCharId(userProfile.charId, userProfile.isFemale);
+    const _mKey = getModelKeyFromCharId(_mCid, userProfile.isFemale);
+    if (p1.modelKey !== _mKey || p1.charId !== _mCid) swapPlayerCharacter(p1, Boolean(userProfile.isFemale), _mCid);
     applyRacketToPlayer(p1, selectedRacketId);
     applyCosmeticsToPlayer(p1);
     applyGearSetToPlayer(p2, { charId: p2.isFemale ? 'seoyeon' : 'minjun', outfit: 'default', shoe: 'default', acc: 'no_band', sleeve: 'none', legsleeve: 'none', wrist: 'default' });
@@ -10423,7 +12963,14 @@ function applyShopPreview(tab, item) {
   }
   shopPreviewState = { tab, item };
   const gear = getLocalGearSet();
-  if (tab === 'racket') {
+  if (tab === 'character') {
+    const cpPrev = CHAR_PRESETS[item.id] || CHAR_PRESETS.taeo;
+    gear.charId = cpPrev.id;
+    if (p1.modelKey !== cpPrev.modelKey || p1.charId !== cpPrev.id) {
+      swapPlayerCharacter(p1, cpPrev.isFemale, cpPrev.id);
+    }
+    applyGearSetToPlayer(p1, gear);
+  } else if (tab === 'racket') {
     applyRacketToPlayer(p1, item.id);
   } else {
     gear[tab] = item.id;
@@ -10436,6 +12983,11 @@ function applyShopPreview(tab, item) {
 
 function clearShopPreview() {
   shopPreviewState = null;
+  const _restCid = normalizeCharId(userProfile.charId, userProfile.isFemale);
+  const _restMk = getModelKeyFromCharId(_restCid, userProfile.isFemale);
+  if (p1 && (p1.modelKey !== _restMk || p1.charId !== _restCid)) {
+    swapPlayerCharacter(p1, Boolean(userProfile.isFemale), _restCid);
+  }
   applyRacketToPlayer(p1, selectedRacketId);
   applyCosmeticsToPlayer(p1);
   const pill = document.getElementById('shopPreviewPill');
@@ -10499,11 +13051,11 @@ function showLobbyScreen(view = 'home') {
     p1.root.rotation.y = 0;
   }
   if (view === 'p2p') populateP2PLoadoutSelectors();
-  if (view === 'story') renderStorySheet();
+  if (view === 'story') { activeStoryRegion = null; renderStorySheet(); }
   if (view === 'equip') renderEquipSheet();
   if (view === 'missions') renderMissionSheet();
   if (view === 'settings' || view === 'home') renderTrophyCabinet();
-  if (view === 'home') { if (p1 && p1.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale)); applyRacketToPlayer(p1, selectedRacketId); applyCosmeticsToPlayer(p1); }
+  if (view === 'home') { const _hCid = normalizeCharId(userProfile.charId, userProfile.isFemale); const _hMk = getModelKeyFromCharId(_hCid, userProfile.isFemale); if (p1 && (p1.modelKey !== _hMk || p1.charId !== _hCid)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale), _hCid); applyRacketToPlayer(p1, selectedRacketId); applyCosmeticsToPlayer(p1); }
   updateMissionBadgeDot();
   updateHomeSummary();
   if (typeof applyOutfitNamecardFrame === 'function') applyOutfitNamecardFrame();
@@ -10614,7 +13166,11 @@ document.getElementById('btnImportSaveCode')?.addEventListener('click', () => {
     if (!Array.isArray(userProfile.ownedRackets)) userProfile.ownedRackets = ['starter'];
     if (!Array.isArray(userProfile.ownedFx)) userProfile.ownedFx = ['default'];
     if (userProfile.racketId && RACKETS[userProfile.racketId]) selectedRacketId = userProfile.racketId;
-    if (p1 && p1.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale));
+    userProfile.charId = normalizeCharId(userProfile.charId, userProfile.isFemale);
+    if (!Array.isArray(userProfile.ownedChars) || !userProfile.ownedChars.length) userProfile.ownedChars = [userProfile.charId];
+    if (!userProfile.ownedChars.includes(userProfile.charId)) userProfile.ownedChars.unshift(userProfile.charId);
+    const _impMk = getModelKeyFromCharId(userProfile.charId, userProfile.isFemale);
+    if (p1 && (p1.modelKey !== _impMk || p1.charId !== userProfile.charId)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale), userProfile.charId);
     if (typeof applyRacketToPlayer === 'function') applyRacketToPlayer(p1, selectedRacketId);
     if (typeof syncStoryStarRewards === 'function') syncStoryStarRewards();
     if (typeof applyCosmeticsToPlayer === 'function') applyCosmeticsToPlayer(p1);
@@ -10783,7 +13339,18 @@ document.getElementById('btnSpecLeave')?.addEventListener('click', () => {
     const mountHand = isLeft ? (p.customBones.lHand || p.customBones.rHand) : (p.customBones.rHand || p.customBones.lHand);
     if (mountHand) {
       const isLeftMount = (mountHand === p.customBones.lHand);
-      p.activeRacket.rotation.set(0.18, 0, isLeftMount ? Math.PI * 0.42 : -Math.PI * 0.42);
+      if (p.customIsTripo) {
+        const wsH = new THREE.Vector3();
+        mountHand.getWorldScale(wsH);
+        const invSH = Math.max(0.1, Math.min(200, 1 / Math.max(0.005, Math.abs(wsH.x) || 1)));
+        p.activeRacket.scale.setScalar(invSH);
+        p.activeRacket.position.set(-0.045 * invSH, 0.068 * invSH, (isLeftMount ? -0.020 : 0.020) * invSH);
+        p.activeRacket.rotation.set(0.22, 0, -1.18);
+        applyTripoHandGrip(p);
+        syncTripoGearAttachments(p, p._lastGearSet || null);
+      } else {
+        p.activeRacket.rotation.set(0.18, 0, isLeftMount ? Math.PI * 0.42 : -Math.PI * 0.42);
+      }
       mountHand.add(p.activeRacket);
     }
   } else if (p.rig && p.activeRacket) {
@@ -10806,6 +13373,8 @@ function applyRacketToPlayer(p, racketId) {
     mats.shaftMat.color.setHex(spec.shaftColor);
     mats.gripMat.color.setHex(spec.gripColor);
   }
+  const _g = p._lastGearSet || (p.id === 1 ? getLocalGearSet() : null);
+  if (_g) applyRacketCustomization(p, _g.stencil || 'none', _g.grip || 'default');
 }
 
 function renderRacketSelector() {
@@ -10875,9 +13444,13 @@ function disposeRigResources(rootGroup) {
   });
 }
 
-function swapPlayerCharacter(p, isFemale) {
+function swapPlayerCharacter(p, isFemale, charId = null) {
   const wasUserFile = Boolean(p._isUserLocalFileGlb);
-  p.isFemale = Boolean(isFemale);
+  const cid = normalizeCharId(charId || (p.id === 1 && !charId ? userProfile.charId : null), isFemale);
+  const cp = CHAR_PRESETS[cid];
+  p.charId = cid;
+  p.modelKey = getModelKeyFromCharId(cid, isFemale);
+  p.isFemale = cp ? Boolean(cp.isFemale) : Boolean(isFemale);
   if (wasUserFile) return;
   // Always detach any previous gender's GLB before rebuilding the underlying rig
   if (p.customModel) detachCustomGlbFromPlayer(p);
@@ -10893,24 +13466,128 @@ function swapPlayerCharacter(p, isFemale) {
   applyRacketToPlayer(p, p.id === 1 ? selectedRacketId : (p.isFemale ? 'arc11pro' : 'bs12'));
   if (p.groundRing) p.groundRing.material.color.setHex(p.isFemale ? 0xf43f5e : 0x38bdf8);
   if (p.id === 1 && typeof applyCosmeticsToPlayer === 'function') applyCosmeticsToPlayer(p);
-
+  loadGlbAvatarForPlayer(p);
 }
 function updateLockedCharBadge() {
   const el = document.getElementById('homeLockedCharBadge');
   if (!el) return;
-  const cp = CHAR_PRESETS[userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun')] || CHAR_PRESETS.minjun;
-  const em = { minjun: '👦', seoyeon: '👧', taeo: '🧑', jia: '👩' }[cp.id] || '👦';
+  const cid = normalizeCharId(userProfile.charId, userProfile.isFemale);
+  const cp = CHAR_PRESETS[cid] || CHAR_PRESETS.taeo;
+  const em = { taeo: '👦', taehee: '👧', sijun: '🧑', siyeon: '👩', minjun: '👦', seoyeon: '👧', jia: '👧' }[cp.id] || '👦';
   el.innerHTML = `<span>${em}</span><span>${cp.name}</span>`;
 }
 
+let _draftSkinColor = null;
+let _draftHairColor = null;
+
+function previewDraftSkinHair(skinId, hairId) {
+  _draftSkinColor = skinId || _draftSkinColor || userProfile.skinColor || 'orig';
+  _draftHairColor = hairId || _draftHairColor || userProfile.hairColor || 'orig';
+  if (typeof p1 !== 'undefined' && p1) {
+    const g = getLocalGearSet();
+    g.skinColor = _draftSkinColor;
+    g.hairColor = _draftHairColor;
+    applyGearSetToPlayer(p1, g);
+  }
+}
+
+function commitDraftSkinHair(btnEl) {
+  userProfile.skinColor = _draftSkinColor || userProfile.skinColor || 'orig';
+  userProfile.hairColor = _draftHairColor || userProfile.hairColor || 'orig';
+  if (userProfile.hairColor !== 'orig') {
+    userProfile.equippedHair = userProfile.isFemale ? 'ponytail' : 'twoblock';
+  }
+  applyCosmeticsToPlayer(p1);
+  saveProfile();
+  renderColorPalettePanel('nick');
+  renderColorPalettePanel('equip');
+  const _eqSkinPal = SKIN_PALETTES.find((x) => x.id === userProfile.skinColor) || SKIN_PALETTES[0];
+  const _eqHairPal = HAIR_PALETTES.find((x) => x.id === userProfile.hairColor) || HAIR_PALETTES[0];
+  const _dotSk = document.getElementById('slotDotSkin');
+  const _dotHr = document.getElementById('slotDotHair');
+  if (_dotSk) _dotSk.style.background = _eqSkinPal.hex;
+  const _origHairDotHex = (userProfile.charId === 'sijun' || userProfile.charId === 'siyeon') ? '#262930' : (userProfile.isFemale ? '#f43f5e' : '#f97316');
+  if (_dotHr) _dotHr.style.background = _eqHairPal.isOriginal ? _origHairDotHex : _eqHairPal.hex;
+  if (btnEl) {
+    const prevTxt = btnEl.dataset.origLabel || btnEl.textContent;
+    btnEl.dataset.origLabel = prevTxt;
+    btnEl.textContent = '✨ 반영 완료!';
+    setTimeout(() => { btnEl.textContent = prevTxt; }, 1100);
+  }
+}
+
+function renderColorPalettePanel(prefix) {
+  const skinBox = document.getElementById(`${prefix}SkinPalette`);
+  const hairBox = document.getElementById(`${prefix}HairPalette`);
+  const skinLbl = document.getElementById(`${prefix}SkinLabel`);
+  const hairLbl = document.getElementById(`${prefix}HairLabel`);
+  if (!skinBox || !hairBox) return;
+  const curSkin = _draftSkinColor || userProfile.skinColor || 'orig';
+  const curHair = _draftHairColor || userProfile.hairColor || 'orig';
+  const skObj = SKIN_PALETTES.find((x) => x.id === curSkin) || SKIN_PALETTES[0];
+  const hrObj = HAIR_PALETTES.find((x) => x.id === curHair) || HAIR_PALETTES[0];
+  if (skinLbl) skinLbl.textContent = skObj.name;
+  if (hairLbl) hairLbl.textContent = hrObj.name;
+
+  skinBox.innerHTML = '';
+  SKIN_PALETTES.forEach((p) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.title = p.name;
+    const on = p.id === curSkin;
+    b.className = `w-7 h-7 rounded-full transition-transform ${on ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-slate-950 scale-110' : 'border border-white/30 hover:scale-105'}`;
+    b.style.background = p.hex;
+    b.onclick = () => {
+      audio.ensure();
+      triggerHaptic(10);
+      previewDraftSkinHair(p.id, curHair);
+      renderColorPalettePanel(prefix);
+    };
+    skinBox.appendChild(b);
+  });
+
+  hairBox.innerHTML = '';
+  HAIR_PALETTES.forEach((p) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.title = p.name;
+    const on = p.id === curHair;
+    b.className = `w-7 h-7 rounded-full transition-transform ${on ? 'ring-2 ring-sky-300 ring-offset-2 ring-offset-slate-950 scale-110' : 'border border-white/30 hover:scale-105'}`;
+    const _pOrigHr = (userProfile.charId === 'sijun' || userProfile.charId === 'siyeon') ? '#262930' : (userProfile.isFemale ? '#f43f5e' : '#f97316');
+    b.style.background = p.isOriginal ? _pOrigHr : p.hex;
+    b.onclick = () => {
+      audio.ensure();
+      triggerHaptic(10);
+      previewDraftSkinHair(curSkin, p.id);
+      renderColorPalettePanel(prefix);
+    };
+    hairBox.appendChild(b);
+  });
+}
+
+document.getElementById('btnNickApplyStyle')?.addEventListener('click', (e) => {
+  audio.ensure();
+  triggerHaptic(16);
+  commitDraftSkinHair(e.currentTarget);
+});
+document.getElementById('btnEquipApplyStyle')?.addEventListener('click', (e) => {
+  audio.ensure();
+  triggerHaptic(16);
+  commitDraftSkinHair(e.currentTarget);
+});
+
 function selectCharacterPreset(charId, forceInit = false) {
   if (userProfile.charLocked && !forceInit) return;
-  const cp = CHAR_PRESETS[charId] || CHAR_PRESETS.minjun;
+  const normId = normalizeCharId(charId, userProfile.isFemale);
+  const cp = CHAR_PRESETS[normId] || CHAR_PRESETS.taeo;
   userProfile.charId = cp.id;
   userProfile.isFemale = cp.isFemale;
-  userProfile.equippedHair = cp.isFemale ? 'ponytail' : 'twoblock';
-  swapPlayerCharacter(p1, cp.isFemale);
-  swapPlayerCharacter(p2, !cp.isFemale);
+  if (!Array.isArray(userProfile.ownedChars) || !userProfile.ownedChars.length) userProfile.ownedChars = [cp.id];
+  if (!forceInit) userProfile.ownedChars = [cp.id];
+  else if (!userProfile.ownedChars.includes(cp.id)) userProfile.ownedChars.unshift(cp.id);
+  if (!forceInit || !userProfile.equippedHair) userProfile.equippedHair = cp.isFemale ? 'ponytail' : 'twoblock';
+  swapPlayerCharacter(p1, cp.isFemale, cp.id);
+  swapPlayerCharacter(p2, !cp.isFemale, !cp.isFemale ? 'taehee' : 'taeo');
   applyCosmeticsToPlayer(p1);
   document.querySelectorAll('.char-pick-btn').forEach((btn) => {
     const active = btn.dataset.char === cp.id;
@@ -10920,6 +13597,8 @@ function selectCharacterPreset(charId, forceInit = false) {
   });
   updateLockedCharBadge();
   updateHomeSummary();
+  renderColorPalettePanel('nick');
+  renderColorPalettePanel('equip');
 }
 document.querySelectorAll('.char-pick-btn').forEach((btn) => {
   btn.onclick = () => { selectCharacterPreset(btn.dataset.char); saveProfile(); };
@@ -10993,7 +13672,9 @@ document.getElementById('btnBackLobby').onclick = () => {
   document.getElementById('resultModal').classList.add('hidden');
   document.getElementById('menuModal').classList.remove('hidden');
   state.storyStageIdx = null; state.storyRivalName = ''; state.storySpeedMul = null;
-  if (p1.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale));
+  const _blCid = normalizeCharId(userProfile.charId, userProfile.isFemale);
+  const _blMk = getModelKeyFromCharId(_blCid, userProfile.isFemale);
+  if (p1.modelKey !== _blMk || p1.charId !== _blCid) swapPlayerCharacter(p1, Boolean(userProfile.isFemale), _blCid);
   applyRacketToPlayer(p1, selectedRacketId);
   applyCosmeticsToPlayer(p1);
   applyGearSetToPlayer(p2, { charId: p2.isFemale ? 'seoyeon' : 'minjun', outfit: 'default', shoe: 'default', acc: 'no_band', sleeve: 'none', legsleeve: 'none', wrist: 'default' });
@@ -11002,7 +13683,63 @@ document.getElementById('btnBackLobby').onclick = () => {
   showLobbyScreen('home');
   state.phase = 'menu';
 };
-document.getElementById('btnMute').onclick = () => { audio.muted = !audio.muted; userProfile.muted = audio.muted; if (audio.muted) { try { window.speechSynthesis?.cancel(); } catch (_) {} } document.getElementById('icoMute').textContent = audio.muted ? '🔇' : '🔊'; saveProfile(); };
+function updateBgmToggleUI() {
+  const on = Boolean(userProfile.bgmEnabled);
+  document.querySelectorAll('.bgm-toggle-btn').forEach((btn) => {
+    const ico = btn.querySelector('.bgm-ico');
+    const lbl = btn.querySelector('.bgm-lbl');
+    if (ico) ico.textContent = on ? '🎵' : '🔇';
+    if (lbl) lbl.textContent = on ? 'BGM ON' : 'BGM';
+    btn.classList.toggle('bg-amber-500/25', on);
+    btn.classList.toggle('hover:bg-amber-500/40', on);
+    btn.classList.toggle('border-amber-400', on);
+    btn.classList.toggle('text-amber-200', on);
+    btn.classList.toggle('bg-slate-800/90', !on);
+    btn.classList.toggle('hover:bg-slate-700/90', !on);
+    btn.classList.toggle('border-slate-600/70', !on);
+    btn.classList.toggle('text-slate-300', !on);
+    if (lbl) {
+      lbl.classList.toggle('text-amber-200', on);
+      lbl.classList.toggle('text-slate-300', !on);
+    }
+  });
+}
+document.querySelectorAll('.bgm-toggle-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const isActuallyPlaying = Boolean(audio.bgmAudio && !audio.bgmAudio.paused && !audio.bgmAudio.ended);
+    const shouldTurnOn = !userProfile.bgmEnabled || (state.phase === 'menu' && !isActuallyPlaying);
+    userProfile.bgmEnabled = shouldTurnOn;
+    if (shouldTurnOn && audio.muted) {
+      audio.muted = false;
+      userProfile.muted = false;
+      const icoMute = document.getElementById('icoMute');
+      if (icoMute) icoMute.textContent = '🔊';
+    }
+    audio.ensure();
+    audio.bgmEnabled = shouldTurnOn;
+    audio.bgmPendingUnlock = false;
+    audio.bgmShouldPlay = (state.phase === 'menu');
+    if (shouldTurnOn && state.phase === 'menu') {
+      if (audio.bgmAudio && audio.bgmAudio.src && audio.bgmAudio.paused && !audio.bgmAudio.ended) {
+        audio.bgmAudio.volume = audio.bgmVolume;
+        audio.bgmAudio.play().catch(() => audio.playRandomBgm());
+      } else {
+        audio.playRandomBgm();
+      }
+    } else {
+      audio.setBgmEnabled(shouldTurnOn);
+    }
+    updateBgmToggleUI();
+    saveProfile();
+    showCallout(
+      userProfile.bgmEnabled ? '🎵 로비·상점 BGM 재생 중! (5곡 랜덤)' : '🔇 로비·상점 BGM OFF',
+      userProfile.bgmEnabled
+        ? 'bg-slate-900/95 border-amber-400 text-amber-200'
+        : 'bg-slate-900/95 border-slate-500 text-slate-300'
+    );
+  });
+});
+document.getElementById('btnMute').onclick = () => { audio.muted = !audio.muted; userProfile.muted = audio.muted; if (audio.muted) { try { window.speechSynthesis?.cancel(); } catch (_) {} } document.getElementById('icoMute').textContent = audio.muted ? '🔇' : '🔊'; audio.syncBgm(state.phase === 'menu'); saveProfile(); };
 document.getElementById('btnPause').onclick = () => {
   if (state.mode === 'p2p') {
     showCallout('🌐 온라인 친구 대전에서는 일시정지를 사용할 수 없습니다!', 'bg-slate-900/95 border-amber-400 text-amber-200');
@@ -11027,6 +13764,7 @@ document.getElementById('btnMenu').onclick = () => {
 window.addEventListener('pagehide', cleanupP2P);
 window.addEventListener('beforeunload', cleanupP2P);
 document.addEventListener('visibilitychange', () => {
+  audio.syncBgm(state.phase === 'menu');
   if (!audio.ctx) return;
   if (document.hidden) audio.ctx.suspend?.().catch(() => {});
   else if (!audio.muted) audio.ctx.resume?.().catch(() => {});
@@ -11047,9 +13785,8 @@ function handleResize() {
   const h = window.innerHeight || document.documentElement.clientHeight || 640;
   if (w < 16 || h < 16) return;
   _lastResizeW = w; _lastResizeH = h;
-  const dprCap = state.gfxQuality === 'eco' ? 1.1 : 2;
-  const _mobDprCap = isMobileViewport ? Math.min(dprCap, 1.15) : dprCap;
-  const dpr = Math.min(window.devicePixelRatio || 1, _mobDprCap);
+  const dprCap = state.gfxQuality === 'eco' ? 1.25 : 2;
+  const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h);
   if (composer) {
@@ -11057,7 +13794,7 @@ function handleResize() {
     composer.setSize(w, h);
     if (bloomPass) bloomPass.setSize(w, h);
   }
-  const fxDpr = isMobileViewport ? 1 : dpr;
+  const fxDpr = Math.min(dpr, 2);
   fxCanvas.width = Math.floor(w * fxDpr); fxCanvas.height = Math.floor(h * fxDpr);
   camera.aspect = w / h;
   // Golden Broadcast FOV: tighter telephoto perspective reduces far-court foreshortening & enlarges characters!
@@ -11108,24 +13845,38 @@ window.addEventListener('error', (ev) => {
   window._hcGlobalErrShown = true;
   try { showCallout('⚠️ 실행 오류: ' + (ev?.message || 'unknown').slice(0, 65), 'bg-rose-950/95 border-rose-400 text-rose-200'); } catch (_) {}
 });
-let _fpsEmaMs = 16.6, _lowFpsAccum = 0, _autoShadowDown = false;
+let _fpsEmaMs = 16.6, _lowFpsAccum = 0, _autoShadowDown = false, _autoDprDown = false;
 function animate(now) {
   requestAnimationFrame(animate);
   if (document.hidden) { lastTime = now; return; }
   const frameMs = Math.max(0, Math.min(100, now - lastTime));
   const rawDt = Math.min(0.05, frameMs / 1000);
   lastTime = now;
-  if (!_autoShadowDown && state.phase === 'rally' && renderer.shadowMap.enabled) {
+  if (state.phase === 'rally') {
     _fpsEmaMs = _fpsEmaMs * 0.94 + frameMs * 0.06;
-    if (_fpsEmaMs > 20.5) {
-      _lowFpsAccum += rawDt;
-      if (_lowFpsAccum > 1.2) {
-        _autoShadowDown = true;
-        mainLight.castShadow = false;
-        renderer.shadowMap.enabled = false;
+    if (!_autoShadowDown && renderer.shadowMap.enabled) {
+      if (_fpsEmaMs > 20.5) {
+        _lowFpsAccum += rawDt;
+        if (_lowFpsAccum > 1.0) {
+          _autoShadowDown = true;
+          _lowFpsAccum = 0;
+          mainLight.castShadow = false;
+          renderer.shadowMap.enabled = false;
+        }
+      } else {
+        _lowFpsAccum = Math.max(0, _lowFpsAccum - rawDt * 0.5);
       }
-    } else {
-      _lowFpsAccum = Math.max(0, _lowFpsAccum - rawDt * 0.5);
+    } else if (!_autoDprDown && renderer.getPixelRatio() > 1.55) {
+      if (_fpsEmaMs > 24.0) {
+        _lowFpsAccum += rawDt;
+        if (_lowFpsAccum > 1.2) {
+          _autoDprDown = true;
+          renderer.setPixelRatio(1.5);
+          if (composer) composer.setPixelRatio(1.5);
+        }
+      } else {
+        _lowFpsAccum = Math.max(0, _lowFpsAccum - rawDt * 0.5);
+      }
     }
   }
 
@@ -11212,6 +13963,25 @@ function animate(now) {
         if (state.mode === 'ai') updateAI(FIXED_DT);
         updatePlayerPhysics(p1, FIXED_DT, 1.0);
         if (state.mode !== 'practice') updatePlayerPhysics(p2, FIXED_DT, aiSpd);
+        if (state.mode === 'p2p' && state.phase === 'rally') {
+          const remoteHosts = state.p2pRole === 'spec_host' ? [p1, p2] : (state.p2pRole === 'host' ? [p2] : []);
+          const nowNet = performance.now();
+          for (let ri = 0; ri < remoteHosts.length; ri++) {
+            const rp = remoteHosts[ri];
+            if (rp._netTargetAt && (nowNet - rp._netTargetAt) < 420 && typeof rp._netTargetX === 'number') {
+              const ex = rp._netTargetX - rp.x;
+              const ez = rp._netTargetZ - rp.z;
+              const ed = Math.hypot(ex, ez);
+              if (ed > 0.04) {
+                // Smooth clamped convergence: never teleports even after packet bursts or brief lag!
+                const maxStep = Math.min(ed, (ed > 1.8 ? 8.5 : 4.2) * FIXED_DT);
+                const kStep = Math.min(maxStep, ed * (1 - Math.exp(-8.5 * FIXED_DT)));
+                rp.x += (ex / ed) * kStep;
+                rp.z += (ez / ed) * kStep;
+              }
+            }
+          }
+        }
         if (state.mode === 'practice') {
           const curL = ACADEMY_LESSONS[state.lessonIdx] || ACADEMY_LESSONS[0];
           if (curL.id === 'footwork') {
@@ -11272,7 +14042,7 @@ function animate(now) {
 
       if (isP2PAuthoritativeHost() && ((state.conn && state.conn.open) || (state.p1Conn && state.p1Conn.open) || (state.p2Conn && state.p2Conn.open))) {
         state.p2pSendTimer += rawDt;
-        if (state.p2pSendTimer >= 0.040) {
+        if (state.p2pSendTimer >= 0.030) {
           state.p2pSendTimer = 0;
           const r2 = (n) => Math.round((n || 0) * 100) / 100;
           const stCh = (state.fastConn && state.fastConn.open) ? state.fastConn : state.conn;
@@ -11326,9 +14096,23 @@ function animate(now) {
         shuttle.vy = (shuttle.vy - GRAVITY * dt) * gDampV;
         const gMinVy = shuttle.isSmash ? -12.5 : -7.6;
         if (shuttle.vy < gMinVy) shuttle.vy = gMinVy;
+        const prevZG = shuttle.z;
         shuttle.x += shuttle.vx * dt;
         shuttle.y = Math.max(0.04, shuttle.y + shuttle.vy * dt);
         shuttle.z += shuttle.vz * dt;
+        if ((prevZG > 0 && shuttle.z <= 0) || (prevZG < 0 && shuttle.z >= 0)) {
+          const _gSoftShot = shuttle.shotStyle === 'hairpin' || shuttle.shotStyle === 'drop' || shuttle.shotStyle === 'feint';
+          if (shuttle.y < NET_H + 0.02) {
+            state.netRipple = 1.0; state.netFlashTimer = 0.35; state.netFlashColor = 0xf43f5e; audio.playNet();
+            if (shuttle.y > NET_H - 0.18 && Math.abs(shuttle.vz) > (_gSoftShot ? 1.45 : 2.8)) {
+              shuttle.vz *= 0.34; shuttle.vx *= 0.48; shuttle.vy = Math.max(1.75, shuttle.vy * 0.38 + 2.1);
+              shuttle.z = prevZG > 0 ? -0.14 : 0.14;
+              state.netFlashColor = 0xfacc15; state.netFlashTimer = 0.55;
+            } else {
+              shuttle.z = prevZG > 0 ? 0.10 : -0.10; shuttle.vz = -shuttle.vz * 0.25; shuttle.vy = -1.2;
+            }
+          }
+        }
         // Local 0ms swingBufferTimer auto-fire (same 0.24s pre-net & early-press feel as solo!)
         if (p2.swingBufferTimer > 0) {
           p2.swingBufferTimer = Math.max(0, p2.swingBufferTimer - dt);
@@ -11346,16 +14130,30 @@ function animate(now) {
       }
       const snap = state._guestSnap;
       if (snap) {
-        const halfRtt = Math.min(0.055, (state.p2pPingMs || 28) * 0.0005);
+        const snapAge = Math.max(0, Math.min(0.12, (performance.now() - (state._guestSnapAt || performance.now())) * 0.001));
+        const leadT = Math.min(0.045, (state.p2pPingMs || 26) * 0.00035 + snapAge * 0.35);
+        const smoothRemotePlayer = (pl, arr, minZ, maxZ) => {
+          const svx = arr[3] || 0, svz = arr[4] || 0;
+          const tx = Math.max(-PLAYER_MAX_X, Math.min(PLAYER_MAX_X, arr[0] + svx * leadT));
+          const tz = Math.max(minZ, Math.min(maxZ, arr[2] + svz * leadT));
+          const dx = tx - pl.x, dz = tz - pl.z;
+          const dist = Math.hypot(dx, dz);
+          if (state.phase !== 'rally' && dist > 2.2) {
+            pl.x = tx; pl.z = tz;
+          } else if (dist > 0.005) {
+            const blendStep = dist * (1 - Math.exp(-13.5 * dt));
+            const maxStep = (dist > 2.0 ? 11.5 : 8.2) * dt;
+            const step = Math.min(dist, Math.min(blendStep, maxStep));
+            pl.x += (dx / dist) * step;
+            pl.z += (dz / dist) * step;
+          }
+          pl.y = damp(pl.y, arr[1] || 0, 18, dt);
+        };
         if (state.phase !== 'rally' || !isClientP1) {
-          p1.x = damp(p1.x + p1.vx * dt * 0.50, snap.p1[0] + (snap.p1[3] || 0) * halfRtt * 0.5, 24, dt);
-          p1.y = damp(p1.y, snap.p1[1], 24, dt);
-          p1.z = damp(p1.z + p1.vz * dt * 0.50, snap.p1[2] + (snap.p1[4] || 0) * halfRtt * 0.5, 24, dt);
+          smoothRemotePlayer(p1, snap.p1, PLAYER_MIN_Z, PLAYER_MAX_Z);
         }
         if (state.phase !== 'rally' || isSpectator || isClientP1) {
-          p2.x = damp(p2.x, snap.p2[0], 22, dt);
-          p2.y = damp(p2.y, snap.p2[1], 24, dt);
-          p2.z = damp(p2.z, snap.p2[2], 22, dt);
+          smoothRemotePlayer(p2, snap.p2, -PLAYER_MAX_Z, -PLAYER_MIN_Z);
         }
         if (state.phase === 'rally') {
           const lastTrG = state.shuttleTrail[state.shuttleTrail.length - 1];
@@ -11394,9 +14192,6 @@ function animate(now) {
           const dSgnAll = (state.server === 1 ? -1 : 1) * (srvScoreAll % 2 === 0 ? 1 : -1);
           const zDirAll = state.server === 1 ? -1 : 1;
           serveBoxMesh.position.set(dSgnAll * (COURT_HALF_X * 0.5), 0.016, zDirAll * ((1.98 + COURT_HALF_Z) * 0.5));
-        }
-        if (state.phase === 'serve') {
-          state.serveGaugePhase = (state.serveGaugePhase || 0) + dt * 3.1;
         }
         if (state.phase === 'serve' && state.server === 2 && !isSpectator && !isClientP1) {
           const { ix, iy } = getGuestInputVec();
@@ -11442,7 +14237,7 @@ function animate(now) {
       shuttleMesh.rotateY(dt * spinRate);
     }
     if (state.phase === 'serve') {
-      state.serveGaugePhase += rawDt * 4.2;
+      state.serveGaugePhase = (state.serveGaugePhase || 0) + rawDt * 2.75;
     }
     shuttleShadow.position.set(shuttle.x, 0.015, shuttle.z);
     const shScale = Math.max(0.28, 0.85 - shuttle.y * 0.075);
@@ -11464,7 +14259,9 @@ function animate(now) {
     }
 
     const camSide = (state.mode === 'p2p' && state.p2pRole === 'guest') ? -1 : 1;
-    mainLight.position.z = camSide * 5.5;
+    mainLight.position.set(camSide * 9.5, 15.0, camSide * 5.5);
+    rimCyan.position.set(camSide * -7.0, 5.2, camSide * -8.0);
+    rimWarm.position.set(camSide * 7.0, 4.8, camSide * 8.0);
     const myPlayer = camSide === 1 ? p1 : p2;
     state.camX = damp(state.camX, myPlayer.x * 0.42 + shuttle.x * 0.14, 5.5, rawDt);
     // Smoothly pull camera back when player retreats deep to near baseline so back out-line is ALWAYS visible!
@@ -11648,7 +14445,7 @@ function animate(now) {
     // 8-Second Anti-Stall Serve Clock (unobtrusive radial countdown appears beside server from 5s -> 1s!)
     const showServeClk = (state.phase === 'serve' && state.mode !== 'practice' && !state.paused);
     if (showServeClk) {
-      const isHostOrSolo = !(state.mode === 'p2p' && state.p2pRole === 'guest');
+      const isHostOrSolo = (state.mode !== 'p2p') || (state.p2pRole === 'host' || state.p2pRole === 'spec_host');
       if (isHostOrSolo) {
         state.serveClock = Math.max(0, (state.serveClock ?? 8.0) - rawDt);
         const secInt = Math.ceil(state.serveClock);
@@ -11727,11 +14524,20 @@ if (userProfile.racketId && RACKETS[userProfile.racketId]) {
   renderRacketSelector();
 }
 selectHand(userProfile.handedness === 'left' ? 'left' : 'right');
-selectCharacterPreset(userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun'));
+selectCharacterPreset(normalizeCharId(userProfile.charId, userProfile.isFemale), true);
+loadDefaultHumanAvatars();
 applyDiffSelection(userProfile.aiDiff || 'normal');
 applyPtsSelection(userProfile.winPoints || 11);
 audio.muted = Boolean(userProfile.muted);
 document.getElementById('icoMute').textContent = audio.muted ? '🔇' : '🔊';
+audio.setBgmEnabled(Boolean(userProfile.bgmEnabled));
+updateBgmToggleUI();
+audio.syncBgm(state.phase === 'menu');
+const _unlockBgmOnGesture = () => {
+  if (state.phase === 'menu') audio.unlockBgm();
+};
+window.addEventListener('pointerdown', _unlockBgmOnGesture, { passive: true });
+window.addEventListener('keydown', _unlockBgmOnGesture, { passive: true });
 state.camMode = userProfile.camMode === 'wide' ? 'wide' : 'hero';
 applyGraphicsQuality(userProfile.gfxQuality || 'high');
 applyCosmeticsToPlayer(p1);
@@ -11779,6 +14585,12 @@ document.getElementById('btnOpenGuideFromSettings')?.addEventListener('click', (
 const confirmNick = () => {
   state.isCreatingChar = false;
   userProfile.charLocked = true;
+  const _starterCid = normalizeCharId(userProfile.charId, userProfile.isFemale);
+  userProfile.charId = _starterCid;
+  if (!Array.isArray(userProfile.ownedChars) || !userProfile.ownedChars.length) userProfile.ownedChars = [_starterCid];
+  if (!userProfile.ownedChars.includes(_starterCid)) userProfile.ownedChars.unshift(_starterCid);
+  if (_draftSkinColor) userProfile.skinColor = _draftSkinColor;
+  if (_draftHairColor) userProfile.hairColor = _draftHairColor;
   applyNickname(nickModalInput?.value || '플레이어');
   updateLockedCharBadge();
   nickModal?.classList.add('hidden');
@@ -11870,7 +14682,7 @@ if (!userProfile.nickname) {
   document.getElementById('topRightHudBar')?.classList.add('hidden');
   if (typeof p2 !== 'undefined' && p2.root) { p2.root.visible = false; if (p2.groundRing) p2.groundRing.visible = false; }
   if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = false;
-  selectCharacterPreset(userProfile.charId || 'minjun', true);
+  selectCharacterPreset(normalizeCharId(userProfile.charId, userProfile.isFemale), true);
   nickModal?.classList.remove('hidden');
 } else if (pendingInviteRoom) {
   const roomToJoin = pendingInviteRoom;
@@ -11908,3 +14720,17 @@ userProfile.useGlbAvatar = false;
 
 updateHud();
 requestAnimationFrame(animate);
+
+
+// Tactile arcade UI button click SFX across Lobby, Shop, Equipment, Settings & HUD (skips in-match shot pad)
+document.addEventListener('click', (e) => {
+  const btn = e.target && e.target.closest ? e.target.closest('button, [role="button"], .cursor-pointer') : null;
+  if (!btn || btn.disabled) return;
+  if (btn.closest('#touchControls')) return;
+  if (btn.id === 'btnMute') return;
+  const id = btn.id || '';
+  const txt = (btn.textContent || '').trim();
+  const isBack = id.includes('Close') || txt.startsWith('←') || txt === '닫기' || txt === '취소';
+  const isConfirm = btn.classList.contains('arcade-btn') || id.includes('Start') || id.includes('Play') || id.includes('Apply') || id.includes('Save') || txt.includes('장착') || txt.includes('구매');
+  audio.playUiClick(isBack ? 'back' : (isConfirm ? 'confirm' : 'tap'));
+}, true);
