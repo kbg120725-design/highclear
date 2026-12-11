@@ -3887,16 +3887,17 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null, modelKey 
   // Normalize new characters' narrower rest-pose arms (Sijun ~14.5°, Siyeon ~17°) to match Taeo/Taehee (~45° A-pose)
   // so every badminton idle, ready stance, smash, drive, lunge & racket angle aligns identically!
   if (isTripoRig && (resolvedModelKey === 'male2' || resolvedModelKey === 'female2')) {
-    const abductRad = resolvedModelKey === 'male2' ? -0.5585 : -0.4538;
+    const abductRad = resolvedModelKey === 'male2' ? -0.5585 : -0.4067;
     const zAxis = new THREE.Vector3(0, 0, 1);
     const applyPreAbduct = (bone, rad) => {
       if (!bone || !bone.parent) return;
+      const origQ = bone.quaternion.clone();
       const pq = new THREE.Quaternion();
       bone.parent.getWorldQuaternion(pq);
       const localPQ = rootWorldInv.clone().multiply(pq).normalize();
       const localPInv = localPQ.clone().invert();
       const qPre = new THREE.Quaternion().setFromAxisAngle(zAxis, rad);
-      bone.quaternion.copy(localPInv).multiply(qPre).multiply(localPQ).multiply(bone.quaternion).normalize();
+      bone.quaternion.copy(localPInv).multiply(qPre).multiply(localPQ).multiply(origQ).normalize();
     };
     applyPreAbduct(cb.rArm, abductRad);
     applyPreAbduct(cb.lArm, -abductRad);
@@ -3969,8 +3970,8 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null, modelKey 
 const GLB_AVATAR_SOURCES = {
   male:    ['./player_male.glb?v=20261209g'],
   female:  ['./player_female.glb?v=20261209g'],
-  male2:   ['./player_male2.glb?v=20261211a'],
-  female2: ['./player_female2.glb?v=20261211a'],
+  male2:   ['./player_male2.glb?v=20261211d'],
+  female2: ['./player_female2.glb?v=20261211d'],
 };
 const _glbTemplateCache = { male: null, female: null, male2: null, female2: null };
 const _glbLoadingState = { male: false, female: false, male2: false, female2: false };
