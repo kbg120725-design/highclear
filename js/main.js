@@ -7,7 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './audio.js?v=20261209y';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261209p';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261211a';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -2448,7 +2448,7 @@ function createPlayer(id, z) {
   root.add(rig.group);
 
   return {
-    id, isFemale, root, groundRing, groundRingOuter, rig,
+    id, isFemale, charId: isFemale ? 'taehee' : 'taeo', modelKey: isFemale ? 'female' : 'male', root, groundRing, groundRingOuter, rig,
     customModel: null, customMixer: null, customRacket: null,
     x: 0, y: 0, z, vx: 0, vy: 0, vz: 0, prevVx: 0, prevVz: 0,
     leanX: 0, leanZ: 0, landSquash: 0,
@@ -2653,7 +2653,21 @@ function disposeTripoGearGroup(grp) {
 }
 
 
-const _tripoUvMaskCache = { male: null, female: null };
+function normalizeCharId(charId, isFemale = false) {
+  if (charId === 'sijun') return 'sijun';
+  if (charId === 'siyeon') return 'siyeon';
+  if (charId === 'taehee' || charId === 'seoyeon' || charId === 'jia') return 'taehee';
+  if (charId === 'taeo' || charId === 'minjun') return 'taeo';
+  return isFemale ? 'taehee' : 'taeo';
+}
+function getModelKeyFromCharId(charId, isFemale = false) {
+  const cid = normalizeCharId(charId, isFemale);
+  if (cid === 'sijun') return 'male2';
+  if (cid === 'siyeon') return 'female2';
+  return cid === 'taehee' ? 'female' : 'male';
+}
+
+const _tripoUvMaskCache = { male: null, female: null, male2: null, female2: null };
 const _tripoDynTexCache = new Map();
 
 function hexToRgbArr(hex) {
@@ -2663,8 +2677,10 @@ function hexToRgbArr(hex) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-function buildTripoUvRegionMask(sceneRoot, isFemale) {
-  const gKey = isFemale ? 'female' : 'male';
+function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
+  const gKey = typeof modelKeyOrFem === 'string' ? modelKeyOrFem : (modelKeyOrFem ? 'female' : 'male');
+  const isFemale = (gKey === 'female' || gKey === 'female2');
+  const isV2 = (gKey === 'male2' || gKey === 'female2');
   if (_tripoUvMaskCache[gKey]) return _tripoUvMaskCache[gKey];
   let mesh = null;
   sceneRoot.traverse((o) => { if (!mesh && o.isMesh && o.geometry && o.material?.map?.image) mesh = o; });
@@ -2741,11 +2757,28 @@ function buildTripoUvRegionMask(sceneRoot, isFemale) {
     const luma = 0.299 * r + 0.587 * g + 0.114 * b;
     const wy = posYMap[i] * 0.0001, wx = posXMap[i] * 0.0001, wz = posZMap[i] * 0.0001;
 
-    // 4 = HAIR (vivid hair + male back-of-head dome coverage + female sideburn/temple locks; excludes face/ears!)
-    if (!isFemale) {
+    // 4 = HAIR (per-model dedicated hair mask: male/female vivid hair vs male2/female2 dark charcoal hair!)
+    if (gKey === 'male2') {
+      const isEar2 = (wy >= 0.740 && wy <= 0.815 && wz > -0.025 && wz < 0.025 && Math.abs(wx) > 0.068);
+      const inFace2 = (wy >= 0.720 && wy <= 0.848 && wz > 0.028 && Math.abs(wx) < 0.068);
+      const isHairDark2 = !isEar2 && !inFace2 && wy > 0.760 && luma < 138 && sat < 0.32;
+      const isHairCrown2 = !isEar2 && wy > 0.862;
+      if (isHairDark2 || isHairCrown2) {
+        region[i] = 4;
+        continue;
+      }
+    } else if (gKey === 'female2') {
+      const isEarF2 = (wy >= 0.742 && wy <= 0.812 && wz > -0.015 && wz < 0.032 && Math.abs(wx) > 0.064 && luma > 115 && sat > 0.22);
+      const inFaceF2 = (wy >= 0.725 && wy <= 0.848 && wz > 0.048 && Math.abs(wx) < 0.062);
+      const isHairDarkF2 = !isEarF2 && !inFaceF2 && wy > 0.600 && luma < 142 && sat < 0.32;
+      const isHairCrownF2 = !isEarF2 && (wy > 0.865 || (wy > 0.610 && wz < -0.035));
+      if (isHairDarkF2 || isHairCrownF2) {
+        region[i] = 4;
+        continue;
+      }
+    } else if (!isFemale) {
       const isMaleEar = (wy >= 0.740 && wy <= 0.808 && wz > -0.022 && wz < 0.028 && Math.abs(wx) > 0.068);
       const isMaleHairColor = !isMaleEar && (wy > 0.820 || (wy > 0.762 && wz < 0.014)) && r > 120 && (r - g) > 58 && (r - b) > 92 && sat > 0.45;
-      // Tripo male GLB painted his back-of-head dome & upper crown pale/skin-toned; cover full top crown (wy > 0.878, strictly above forehead), side dome above ears, & back dome (wz < 0.008) so he is NEVER bald and NEVER bleeds onto forehead!
       const isMaleCrownTop = !isMaleEar && (wy > 0.878);
       const isMaleSideDome = !isMaleEar && (wy > 0.815 && wz < 0.024 && Math.abs(wx) > 0.052);
       const isMaleBackHeadDome = !isMaleEar && (wy > 0.740 && wy <= 0.985 && wz < 0.008 && Math.abs(wx) < 0.112);
@@ -2754,7 +2787,6 @@ function buildTripoUvRegionMask(sceneRoot, isFemale) {
         continue;
       }
     } else {
-      // Female GLB hair: vivid rose-pink (b > g + 8, r - g > 88, sat > 0.42) PLUS pale specular hair dome strictly behind face & above forehead (zero cheek/forehead bleed, zero side-of-head brown patch!)
       const isFemEar = (wy >= 0.742 && wy <= 0.805 && wz > -0.015 && wz < 0.028 && Math.abs(wx) > 0.068 && (r - g) < 88);
       const isFemHairPink = (r > 110 && (r - g) > 88 && (b - g) > 8 && sat > 0.42);
       const isFemHairDome = !isFemEar && (wy > 0.862 || (wy > 0.792 && wz < 0.032) || (wy > 0.804 && Math.abs(wx) > 0.060) || (wy > 0.650 && wz < -0.025));
@@ -2763,8 +2795,24 @@ function buildTripoUvRegionMask(sceneRoot, isFemale) {
         continue;
       }
     }
-    // 1 = SHIRT (dedicated gender-specific torso & short-sleeve bounds so female bare arms NEVER get painted like a tattoo!)
-    if (isFemale) {
+    // 1 = SHIRT (dedicated per-model torso & short-sleeve bounds so bare arms NEVER get painted!)
+    if (gKey === 'male2') {
+      const inM2ShirtX = Math.abs(wx) < 0.162 && (Math.abs(wx) < 0.112 || wy >= 0.540);
+      if (wy >= 0.425 && wy <= 0.720 && inM2ShirtX && sat < 0.16 && luma > 118) {
+        region[i] = 1;
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.425) / 0.295) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.162) / 0.324) * 255)));
+        continue;
+      }
+    } else if (gKey === 'female2') {
+      const inF2ShirtX = Math.abs(wx) < 0.145 && (Math.abs(wx) < 0.102 || wy >= 0.585);
+      if (wy >= 0.500 && wy <= 0.718 && inF2ShirtX && sat < 0.16 && luma > 115) {
+        region[i] = 1;
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.500) / 0.218) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.145) / 0.290) * 255)));
+        continue;
+      }
+    } else if (isFemale) {
       const inFemShirtX = Math.abs(wx) < 0.148 && (Math.abs(wx) < 0.104 || wy >= 0.545);
       if (wy >= 0.440 && wy <= 0.675 && inFemShirtX && sat < 0.13 && luma > 125) {
         region[i] = 1;
@@ -2778,8 +2826,22 @@ function buildTripoUvRegionMask(sceneRoot, isFemale) {
       normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.16) / 0.32) * 255)));
       continue;
     }
-    // 2 = SHORTS / SKORT (dedicated female pleated skort bounds capturing sunlit pleats cleanly vs male athletic shorts)
-    if (isFemale) {
+    // 2 = SHORTS / SKORT (dedicated per-model bounds)
+    if (gKey === 'male2') {
+      if (wy >= 0.270 && wy <= 0.442 && Math.abs(wx) < 0.125 && mx < 115 && sat < 0.32) {
+        region[i] = 2;
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.270) / 0.172) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.125) / 0.250) * 255)));
+        continue;
+      }
+    } else if (gKey === 'female2') {
+      if (wy >= 0.335 && wy <= 0.522 && Math.abs(wx) < 0.125 && mx < 135 && sat < 0.28) {
+        region[i] = 2;
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.335) / 0.187) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.125) / 0.250) * 255)));
+        continue;
+      }
+    } else if (isFemale) {
       if (wy >= 0.325 && wy <= 0.462 && Math.abs(wx) < 0.125 && mx < 138 && sat < 0.26) {
         region[i] = 2;
         normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.325) / 0.137) * 255)));
@@ -2799,10 +2861,11 @@ function buildTripoUvRegionMask(sceneRoot, isFemale) {
       continue;
     }
     // 5 = SKIN (face, neck, arms, hands, legs) — exclude eyes/brows/sclera/lips ONLY on the face so shadowed arms/legs stay 100% covered!
-    const inFaceArea = (wy > 0.715 && wy < 0.855 && wz > 0.025 && Math.abs(wx) < 0.072);
+    const faceMinZ = gKey === 'female2' ? 0.040 : (gKey === 'male2' ? 0.020 : 0.025);
+    const inFaceArea = (wy > 0.715 && wy < 0.858 && wz > faceMinZ && Math.abs(wx) < 0.072);
     const isEyeSclera = inFaceArea && (sat < 0.16 && luma > 160);
-    const isDarkFeature = inFaceArea && (luma < 86);
-    const isInnerLip = (wy > 0.70 && wy < 0.765 && wz > 0.048 && Math.abs(wx) < 0.04 && (r - g) > 40 && luma < 130);
+    const isDarkFeature = inFaceArea && (luma < (isV2 ? 94 : 86));
+    const isInnerLip = (wy > 0.70 && wy < 0.775 && wz > (gKey === 'female2' ? 0.055 : 0.046) && Math.abs(wx) < 0.04 && (r - g) > 40 && luma < 130);
     if (!isEyeSclera && !isDarkFeature && !isInnerLip) {
       region[i] = 5;
       continue;
@@ -2909,8 +2972,9 @@ function applyTripoDynamicTexture(p, gear) {
   const g = gear || p._lastGearSet;
   if (!g) return;
   const isFem = Boolean(p.isFemale);
-  const gKey = isFem ? 'female' : 'male';
-  const mask = _tripoUvMaskCache[gKey] || buildTripoUvRegionMask(p.customModel, isFem);
+  const gKey = p.modelKey || getModelKeyFromCharId(g.charId || p.charId, isFem);
+  const isV2 = (gKey === 'male2' || gKey === 'female2');
+  const mask = _tripoUvMaskCache[gKey] || buildTripoUvRegionMask(p.customModel, gKey);
   if (!mask) return;
 
   const outId = g.outfit || 'default';
@@ -2978,13 +3042,14 @@ function applyTripoDynamicTexture(p, gear) {
       if (reg === 1 && outId !== 'default') {
         // AUTHENTIC 2026 BADMINTON COLLECTION RENDERER (9 real Yonex-inspired designs + Rider/Victor/Casual!)
         const shade = Math.max(0.42, Math.min(1.12, (0.299 * br + 0.587 * bg + 0.114 * bb) / 212));
-        const torsoYMin = isFem ? 0.446 : 0.435;
-        const torsoYMax = isFem ? 0.675 : 0.695;
-        const torsoZMid = isFem ? 0.040 : -0.008;
+        const torsoYMin = gKey === 'female2' ? 0.506 : (gKey === 'male2' ? 0.428 : (isFem ? 0.446 : 0.435));
+        const torsoYMax = gKey === 'female2' ? 0.714 : (gKey === 'male2' ? 0.718 : (isFem ? 0.675 : 0.695));
+        const torsoZMid = gKey === 'female2' ? 0.019 : (gKey === 'male2' ? -0.016 : (isFem ? 0.040 : -0.008));
+        const torsoHalfW = gKey === 'female2' ? 0.102 : (gKey === 'male2' ? 0.112 : 0.128);
         const ny = Math.max(0, Math.min(1, (wy - torsoYMin) / (torsoYMax - torsoYMin))); // 0=hem, 1=collar
-        const ax = Math.min(1, Math.abs(wx) / 0.128); // 0=center, 1=side flank
-        const sx = wx / 0.128; // signed: +X is character's LEFT, -X is character's RIGHT!
-        const isSleeve = Math.abs(wx) > (isFem ? 0.102 : 0.128);
+        const ax = Math.min(1, Math.abs(wx) / torsoHalfW); // 0=center, 1=side flank
+        const sx = wx / torsoHalfW; // signed: +X is character's LEFT, -X is character's RIGHT!
+        const isSleeve = Math.abs(wx) > (gKey === 'female2' ? 0.100 : (gKey === 'male2' ? 0.112 : (isFem ? 0.102 : 0.128)));
         const isFront = wz >= torsoZMid;
 
         let r = topC1[0], gg = topC1[1], b = topC1[2];
@@ -3268,7 +3333,7 @@ function applyTripoDynamicTexture(p, gear) {
         // SHOES: High-detail multi-zone Yonex badminton court shoe renderer!
         const shadeSh = Math.max(0.38, Math.min(1.16, (0.299 * br + 0.587 * bg + 0.114 * bb) / 205));
         const ny = normY[i] / 255;
-        const fz = wz - (isFem ? 0.032 : -0.005); // + = toe/forefoot, - = heel
+        const fz = wz - (gKey === 'female2' ? 0.010 : (gKey === 'male2' ? -0.020 : (isFem ? 0.032 : -0.005))); // + = toe/forefoot, - = heel
         const sideX = Math.abs(Math.abs(wx) - 0.068);
         let sr = shoeC1[0], sg = shoeC1[1], sb = shoeC1[2];
 
@@ -3318,18 +3383,20 @@ function applyTripoDynamicTexture(p, gear) {
         dst[p4 + 3] = 255;
       } else if (reg === 4) {
         if (dyeHair && hairC1) {
-          // HAIR DYE: recolor hair preserving 3D strand highlights (hairstyle shape unchanged!)
-          const lumaH = (0.299 * br + 0.587 * bg + 0.114 * bb) / 160;
-          const hi = Math.max(0, Math.min(1, (lumaH - 0.70) * 2.2));
-          const hr = (hairC1[0] * (1 - hi) + hairC2[0] * hi) * Math.max(0.34, Math.min(1.20, lumaH));
-          const hg = (hairC1[1] * (1 - hi) + hairC2[1] * hi) * Math.max(0.34, Math.min(1.20, lumaH));
-          const hb = (hairC1[2] * (1 - hi) + hairC2[2] * hi) * Math.max(0.34, Math.min(1.20, lumaH));
+          // HAIR DYE: recolor hair preserving 3D strand highlights (normalized for dark charcoal male2/female2 hair too!)
+          const lumaDiv = isV2 ? 76 : 160;
+          const lumaH = (0.299 * br + 0.587 * bg + 0.114 * bb) / lumaDiv;
+          const hi = Math.max(0, Math.min(1, (lumaH - (isV2 ? 0.88 : 0.70)) * 2.0));
+          const shadeH = Math.max(isV2 ? 0.44 : 0.34, Math.min(1.22, lumaH));
+          const hr = (hairC1[0] * (1 - hi) + hairC2[0] * hi) * shadeH;
+          const hg = (hairC1[1] * (1 - hi) + hairC2[1] * hi) * shadeH;
+          const hb = (hairC1[2] * (1 - hi) + hairC2[2] * hi) * shadeH;
           dst[p4]     = Math.min(255, Math.round(hr));
           dst[p4 + 1] = Math.min(255, Math.round(hg));
           dst[p4 + 2] = Math.min(255, Math.round(hb));
           dst[p4 + 3] = 255;
-        } else if (!isFem && ((br - bg) < 75 || (br - bb) < 105 || br > 195)) {
-          // Male original orange hair on back-of-head dome (fixes Tripo's bald-looking back of head!)
+        } else if (gKey === 'male' && ((br - bg) < 75 || (br - bb) < 105 || br > 195)) {
+          // Male1 (Taeo) original orange hair on back-of-head dome (never applied to Sijun/male2!)
           const lumaH = Math.max(0.38, Math.min(1.12, (0.299 * br + 0.587 * bg + 0.114 * bb) / 168));
           dst[p4]     = Math.min(255, Math.round(218 * lumaH));
           dst[p4 + 1] = Math.min(255, Math.round(108 * lumaH));
@@ -3338,26 +3405,28 @@ function applyTripoDynamicTexture(p, gear) {
         } else {
           dst[p4] = br; dst[p4 + 1] = bg; dst[p4 + 2] = bb; dst[p4 + 3] = 255;
         }
-      } else if (reg === 5 || (hasArmSlv && reg === 1 && Math.abs(wx) > (isFem ? 0.145 : 0.168))) {
+      } else if (reg === 5 || (hasArmSlv && reg === 1 && Math.abs(wx) > (isV2 ? 0.126 : (isFem ? 0.145 : 0.168)))) {
         // SKIN REGION: First check skin-tight spandex Sleeves / Long-Sleeves / Long-Pants!
         const luma01 = (0.299 * br + 0.587 * bg + 0.114 * bb) / 255;
         const absX = Math.abs(wx);
 
-        // Exact bone-axis projection for BOTH arms (measured from player_male.glb & player_female.glb rest pose!)
+        // Exact bone-axis projection for BOTH arms (measured from all 4 Tripo GLB rest poses!)
         // Guarantees razor-sharp perpendicular wrist & bicep cuffs — ZERO paint on hands or fingers!
-        const shX = isFem ? 0.0766 : 0.1035;
-        const shY = isFem ? 0.6306 : 0.6384;
-        const shZ = isFem ? 0.0096 : -0.0211;
-        const hdX = isFem ? 0.2237 : 0.2504;
-        const hdY = isFem ? 0.4737 : 0.5002;
-        const hdZ = isFem ? 0.0193 : -0.0117;
+        const shX = gKey === 'male2' ? 0.0958 : (gKey === 'female2' ? 0.0843 : (isFem ? 0.0766 : 0.1035));
+        const shY = gKey === 'male2' ? 0.6607 : (gKey === 'female2' ? 0.6649 : (isFem ? 0.6306 : 0.6384));
+        const shZ = gKey === 'male2' ? -0.0287 : (gKey === 'female2' ? 0.0019 : (isFem ? 0.0096 : -0.0211));
+        const hdX = gKey === 'male2' ? 0.1546 : (gKey === 'female2' ? 0.1516 : (isFem ? 0.2237 : 0.2504));
+        const hdY = gKey === 'male2' ? 0.4320 : (gKey === 'female2' ? 0.4448 : (isFem ? 0.4737 : 0.5002));
+        const hdZ = gKey === 'male2' ? -0.0184 : (gKey === 'female2' ? 0.0095 : (isFem ? 0.0193 : -0.0117));
         const aDx = hdX - shX, aDy = hdY - shY, aDz = hdZ - shZ;
         const aLen2 = aDx * aDx + aDy * aDy + aDz * aDz;
         const pDx = absX - shX, pDy = wy - shY, pDz = wz - shZ;
         const tArm = (pDx * aDx + pDy * aDy + pDz * aDz) / aLen2; // 0.0=shoulder, 0.50=elbow, 1.0=exact wrist joint!
         // Perpendicular distance from arm centerline (ensures torso/head skin is never touched)
         const armPerp2 = (pDx - tArm * aDx) ** 2 + (pDy - tArm * aDy) ** 2 + (pDz - tArm * aDz) ** 2;
-        const isArmSkin = absX > (isFem ? 0.095 : 0.118) && wy > 0.34 && wy < 0.68 && armPerp2 < 0.0110;
+        const minArmX = gKey === 'male2' ? 0.102 : (gKey === 'female2' ? 0.095 : (isFem ? 0.095 : 0.118));
+        const maxPerp2 = isV2 ? 0.0056 : 0.0110;
+        const isArmSkin = absX > minArmX && wy > 0.34 && wy < 0.68 && armPerp2 < maxPerp2;
 
         // A) LONG-SLEEVE TOP (hoodie / sweatshirt / tracksuit sleeves stopping cleanly at wrist!)
         const inLongSleeveZone = isLongSleeve && outId !== 'default' && isArmSkin && tArm >= 0.18 && tArm <= 0.95;
@@ -3367,9 +3436,9 @@ function applyTripoDynamicTexture(p, gear) {
         // C) LONG PANTS (denim / jogger / tracksuit covering both legs down to ankle!)
         const inLongPantsZone = isLongPants && outId !== 'default' && wy >= 0.092 && wy <= 0.32 && absX < 0.135;
         // D) PRO ATHLETIC LEG SLEEVE / KNEE BRACE / FULL TIGHTS (calibrated to exact GLB knee & ankle joints!)
-        const kneeY = isFem ? 0.243 : 0.247;
-        const ankleTopY = isFem ? 0.108 : 0.102;
-        const legZCenter = isFem ? 0.022 : -0.010;
+        const kneeY = gKey === 'female2' ? 0.255 : (gKey === 'male2' ? 0.243 : (isFem ? 0.243 : 0.247));
+        const ankleTopY = gKey === 'female2' ? 0.108 : (gKey === 'male2' ? 0.105 : (isFem ? 0.108 : 0.102));
+        const legZCenter = gKey === 'female2' ? 0.013 : (gKey === 'male2' ? -0.017 : (isFem ? 0.022 : -0.010));
         let inLegSleeveZone = false;
         if (hasLegSlv && !inLongPantsZone && absX < 0.135) {
           if (legStyle === 'calf') inLegSleeveZone = (wy >= ankleTopY && wy <= kneeY - 0.028);
@@ -3506,6 +3575,7 @@ function syncTripoGearAttachments(p, gear) {
 
   const cb = p.customBones;
   const isFem = Boolean(p.isFemale);
+  const gKey = p.modelKey || getModelKeyFromCharId(g.charId || p.charId, isFem);
   const isLeft = p.handedness === 'left';
   const rkFore = isLeft ? cb.lFore : cb.rFore;
   const rkArm  = isLeft ? cb.lArm  : cb.rArm;
@@ -3530,10 +3600,11 @@ function syncTripoGearAttachments(p, gear) {
     const wbMat = new THREE.MeshStandardMaterial({ map: wbTex, roughness: 0.78, metalness: 0.05 });
     const trimMat = new THREE.MeshStandardMaterial({ color: wbItem.c2 || '#f8fafc', roughness: 0.45, metalness: 0.25 });
     const cuff = new THREE.Mesh(new THREE.CylinderGeometry(rArmRad * 0.96, rArmRad * 1.05, 0.038, 20), wbMat);
-    cuff.position.y = 0.088;
+    const wbY = gKey === 'male2' ? 0.096 : 0.088;
+    cuff.position.y = wbY;
     wg.add(cuff);
     const ring1 = new THREE.Mesh(new THREE.TorusGeometry(rArmRad * 1.01, 0.0022, 8, 22), trimMat);
-    ring1.rotation.x = Math.PI * 0.5; ring1.position.y = 0.088;
+    ring1.rotation.x = Math.PI * 0.5; ring1.position.y = wbY;
     wg.add(ring1);
     reg(rkFore, wg);
   }
@@ -3558,10 +3629,10 @@ function syncTripoGearAttachments(p, gear) {
         roughness: 0.08, metalness: 0.92, transparent: true, opacity: 0.92, side: THREE.DoubleSide
       });
 
-      const eyeY = isFem ? 0.062 : 0.066;
-      const frontZ = isFem ? 0.138 : 0.106;
-      const bendR = isFem ? 0.092 : 0.084;
-      const halfW = isFem ? 0.072 : 0.066;
+      const eyeY = gKey === 'male2' ? 0.078 : (gKey === 'female2' ? 0.074 : (isFem ? 0.062 : 0.066));
+      const frontZ = gKey === 'male2' ? 0.124 : (gKey === 'female2' ? 0.136 : (isFem ? 0.138 : 0.106));
+      const bendR = (gKey === 'male2' || gKey === 'female2') ? 0.088 : (isFem ? 0.092 : 0.084);
+      const halfW = (gKey === 'male2' || gKey === 'female2') ? 0.072 : (isFem ? 0.072 : 0.066);
       const lensH = isFem ? 0.032 : 0.030;
 
       const buildCurvedShield = (zOff, scaleX, scaleY, mat) => {
@@ -3645,7 +3716,7 @@ function syncTripoGearAttachments(p, gear) {
       // Champion 24K Metallic Golden Crown with Jewel Accents
       const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.22, roughness: 0.22, metalness: 0.92 });
       const gemMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, emissive: 0xbe123c, emissiveIntensity: 0.4, roughness: 0.15, metalness: 0.5 });
-      const crownBaseY = isFem ? 0.238 : 0.230;
+      const crownBaseY = (gKey === 'male2' || gKey === 'female2') ? 0.230 : (isFem ? 0.238 : 0.230);
       const baseRing = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.052, 0.024, 24, 1, true), goldMat);
       baseRing.material.side = THREE.DoubleSide;
       baseRing.position.set(0, crownBaseY, 0.008);
@@ -3676,18 +3747,21 @@ function syncTripoGearAttachments(p, gear) {
       ];
       const hbGeo = new THREE.LatheGeometry(hbProf, 48);
       const band = new THREE.Mesh(hbGeo, hbMat);
-      const hbRx = isFem ? 0.104 : 0.095;
-      const hbRz = isFem ? 0.114 : 0.103;
+      const hbRx = gKey === 'male2' ? 0.108 : (gKey === 'female2' ? 0.096 : (isFem ? 0.104 : 0.095));
+      const hbRz = gKey === 'male2' ? 0.110 : (gKey === 'female2' ? 0.140 : (isFem ? 0.114 : 0.103));
+      const hbY  = gKey === 'male2' ? 0.110 : (gKey === 'female2' ? 0.108 : (isFem ? 0.106 : 0.104));
+      const hbZ  = gKey === 'male2' ? 0.022 : (gKey === 'female2' ? -0.010 : (isFem ? 0.018 : 0.002));
+      const hbRxRot = gKey === 'male2' ? -0.12 : (gKey === 'female2' ? -0.16 : (isFem ? -0.17 : -0.13));
       band.scale.set(hbRx, 1.0, hbRz);
-      band.position.set(0, isFem ? 0.106 : 0.104, isFem ? 0.018 : 0.002);
-      band.rotation.x = isFem ? -0.17 : -0.13;
+      band.position.set(0, hbY, hbZ);
+      band.rotation.x = hbRxRot;
       hg.add(band);
     }
     reg(cb.head, hg);
   }
 }
 
-function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
+function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null, modelKey = null) {
   if (p.customModel) p.root.remove(p.customModel);
   p.rig.group.visible = false;
   const m = clonedScene;
@@ -3767,6 +3841,8 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
   m.scale.setScalar(scale);
   m.position.y = Number.isFinite(-minY * scale) ? Math.max(-5, Math.min(5, -minY * scale)) : 0;
   p.root.add(m);
+  const resolvedModelKey = modelKey || p.modelKey || (p.isFemale ? 'female' : 'male');
+  p.modelKey = resolvedModelKey;
   p.customModel = m;
   p.customBones = cb;
   p.customIsTripo = isTripoRig;
@@ -3779,6 +3855,24 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
   p.root.updateMatrixWorld(true);
   p.root.getWorldQuaternion(rootWorldQ);
   const rootWorldInv = rootWorldQ.clone().invert();
+  // Normalize new characters' narrower rest-pose arms (Sijun ~14.5°, Siyeon ~17°) to match Taeo/Taehee (~45° A-pose)
+  // so every badminton idle, ready stance, smash, drive, lunge & racket angle aligns identically!
+  if (isTripoRig && (resolvedModelKey === 'male2' || resolvedModelKey === 'female2')) {
+    const abductRad = resolvedModelKey === 'male2' ? -0.5585 : -0.4538;
+    const zAxis = new THREE.Vector3(0, 0, 1);
+    const applyPreAbduct = (bone, rad) => {
+      if (!bone || !bone.parent) return;
+      const pq = new THREE.Quaternion();
+      bone.parent.getWorldQuaternion(pq);
+      const localPQ = rootWorldInv.clone().multiply(pq).normalize();
+      const localPInv = localPQ.clone().invert();
+      const qPre = new THREE.Quaternion().setFromAxisAngle(zAxis, rad);
+      bone.quaternion.copy(localPInv).multiply(qPre).multiply(localPQ).multiply(bone.quaternion).normalize();
+    };
+    applyPreAbduct(cb.rArm, abductRad);
+    applyPreAbduct(cb.lArm, -abductRad);
+    p.root.updateMatrixWorld(true);
+  }
   const tmpPQ = new THREE.Quaternion();
   Object.entries(cb).forEach(([k, bone]) => {
     if (!bone) return;
@@ -3843,10 +3937,15 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null) {
 // Production .GLB 3D Humanoid Avatar Loader:
 // Priority 1: Local GitHub Pages files (./player_male.glb, ./player_female.glb)
 // Priority 2: Official Three.js CDN rigged 3D humanoid models (Xbot.glb / Michelle.glb)
-const GLB_AVATAR_SOURCES = { male: ['./player_male.glb?v=20261209g'], female: ['./player_female.glb?v=20261209g'] };
-const _glbTemplateCache = { male: null, female: null };
-const _glbLoadingState = { male: false, female: false };
-const _glbPendingPlayers = { male: new Set(), female: new Set() };
+const GLB_AVATAR_SOURCES = {
+  male:    ['./player_male.glb?v=20261209g'],
+  female:  ['./player_female.glb?v=20261209g'],
+  male2:   ['./player_male2.glb?v=20261211a'],
+  female2: ['./player_female2.glb?v=20261211a'],
+};
+const _glbTemplateCache = { male: null, female: null, male2: null, female2: null };
+const _glbLoadingState = { male: false, female: false, male2: false, female2: false };
+const _glbPendingPlayers = { male: new Set(), female: new Set(), male2: new Set(), female2: new Set() };
 
 function detachCustomGlbFromPlayer(p) {
   if (!p) return;
@@ -3883,13 +3982,14 @@ function preloadGlbTemplate(gKey) {
       _glbLoadingState[gKey] = false;
       if (!gltf || !gltf.scene) return;
       _glbTemplateCache[gKey] = gltf.scene;
-      try { buildTripoUvRegionMask(gltf.scene, gKey === 'female'); } catch (_) {}
+      try { buildTripoUvRegionMask(gltf.scene, gKey); } catch (_) {}
       _glbPendingPlayers[gKey].forEach((pl) => {
         if (!pl || pl._isUserLocalFileGlb) return;
-        const wantKey = pl.isFemale ? 'female' : 'male';
+        const wantKey = pl.modelKey || getModelKeyFromCharId(pl.charId, pl.isFemale);
         if (wantKey !== gKey) return;
         const cloned = SkeletonUtils.clone(_glbTemplateCache[gKey]);
-        bindHumanGltfScene(pl, cloned, `✨ ${pl.id}P 3D ${pl.isFemale ? '여자' : '남자'} 캐릭터 적용 완료!`, null);
+        const cName = (CHAR_PRESETS[pl.charId] && CHAR_PRESETS[pl.charId].name) || (pl.isFemale ? '여자' : '남자');
+        bindHumanGltfScene(pl, cloned, `✨ ${pl.id}P 3D ${cName} 캐릭터 적용 완료!`, null, gKey);
         pl._glbGenderKey = gKey;
       });
       _glbPendingPlayers[gKey].clear();
@@ -3907,13 +4007,14 @@ function preloadGlbTemplate(gKey) {
 }
 function loadGlbAvatarForPlayer(p) {
   if (!p || p._isUserLocalFileGlb) return;
-  const gKey = p.isFemale ? 'female' : 'male';
+  const gKey = p.modelKey || getModelKeyFromCharId(p.charId, p.isFemale);
   const urls = GLB_AVATAR_SOURCES[gKey];
   if (!urls || !urls.length) return;
   if (_glbTemplateCache[gKey]) {
     if (p._glbGenderKey === gKey && p.customModel) return;
     const cloned = SkeletonUtils.clone(_glbTemplateCache[gKey]);
-    bindHumanGltfScene(p, cloned, `✨ ${p.id}P 3D ${p.isFemale ? '여자' : '남자'} 캐릭터 적용 완료!`, null);
+    const cName = (CHAR_PRESETS[p.charId] && CHAR_PRESETS[p.charId].name) || (p.isFemale ? '여자' : '남자');
+    bindHumanGltfScene(p, cloned, `✨ ${p.id}P 3D ${cName} 캐릭터 적용 완료!`, null, gKey);
     p._glbGenderKey = gKey;
     return;
   }
@@ -3926,10 +4027,10 @@ function loadDefaultHumanAvatars() {
   if (p1) loadGlbAvatarForPlayer(p1);
   if (p2) loadGlbAvatarForPlayer(p2);
 }
-// Lazy-preload ONLY the player's saved gender on boot (prevents mobile OOM/freeze from decoding both GLBs at once!)
+// Lazy-preload ONLY the player's saved character model on boot (prevents mobile OOM/freeze!)
 try {
   const _savedBoot = JSON.parse(window.localStorage?.getItem(PROFILE_KEY) || '{}');
-  preloadGlbTemplate(_savedBoot.isFemale ? 'female' : 'male');
+  preloadGlbTemplate(getModelKeyFromCharId(_savedBoot.charId, Boolean(_savedBoot.isFemale)));
 } catch (_) {
   preloadGlbTemplate('male');
 }
@@ -7560,7 +7661,7 @@ function buildLocalP2PProfilePayload() {
     n: getDisplayNickname(),
     r: getRankTier(userProfile.wins),
     fem: Boolean(userProfile.isFemale),
-    ch: userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun'),
+    ch: normalizeCharId(userProfile.charId, userProfile.isFemale),
     rk: getActiveP2PRacketId(),
     out: getActiveP2POutfitId(),
     sh: userProfile.equippedShoe || 'default',
@@ -7789,10 +7890,12 @@ function applyHostLobbyLayoutAndSync() {
     if (mP2.id !== 'host' && mP2._conn?.open && p1Prof) safeP2PSend(mP2._conn, p1Prof);
     const applyProfHost = (tp, pf) => {
       if (!pf) return;
-      if (typeof pf.fem === 'boolean' && tp.isFemale !== pf.fem) swapPlayerCharacter(tp, pf.fem);
+      const wantCh = normalizeCharId(pf.ch, typeof pf.fem === 'boolean' ? pf.fem : tp.isFemale);
+      const wantMk = getModelKeyFromCharId(wantCh, typeof pf.fem === 'boolean' ? pf.fem : tp.isFemale);
+      if (tp.modelKey !== wantMk || tp.charId !== wantCh) swapPlayerCharacter(tp, Boolean(CHAR_PRESETS[wantCh]?.isFemale ?? pf.fem), wantCh);
       if (pf.rk && RACKETS[pf.rk]) applyRacketToPlayer(tp, pf.rk);
       applyGearSetToPlayer(tp, {
-        charId: pf.ch || (tp.isFemale ? 'seoyeon' : 'minjun'),
+        charId: wantCh,
         outfit: pf.out || 'default', shoe: pf.sh || 'default', acc: pf.ac || 'no_band',
         sleeve: pf.sl || 'none', legsleeve: pf.lg || 'none', wrist: pf.wr || 'none', stencil: pf.st || 'none', grip: pf.gr || 'default',
         hair: pf.hr || (tp.isFemale ? 'ponytail' : 'twoblock'), backName: pf.n || 'PLAYER',
@@ -8383,7 +8486,7 @@ function sendP2PProfile(conn) {
     n: getDisplayNickname(),
     r: getRankTier(userProfile.wins),
     fem: Boolean(userProfile.isFemale),
-    ch: userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun'),
+    ch: normalizeCharId(userProfile.charId, userProfile.isFemale),
     rk: getActiveP2PRacketId(),
     out: getActiveP2POutfitId(),
     sh: userProfile.equippedShoe || 'default',
@@ -8394,6 +8497,8 @@ function sendP2PProfile(conn) {
     st: userProfile.equippedStencil || 'none',
     gr: userProfile.equippedGrip || 'default',
     hr: userProfile.equippedHair || (userProfile.isFemale ? 'ponytail' : 'twoblock'),
+    sk: userProfile.skinColor || 'orig',
+    hc: userProfile.hairColor || 'orig',
     hd: userProfile.handedness || 'right',
     wp: userProfile.winPoints || state.winPoints || 11,
     fx: userProfile.fxSkin || 'default', tl: userProfile.equippedTitle || 'rookie',
@@ -8528,10 +8633,12 @@ function setupConn(conn) {
       const nm = String(msg.n || (slot === 1 ? '1P' : '2P')).trim().slice(0, 10);
       if (slot === 1) { state.p2pHostProfileCache = { ...msg }; state.specP1Name = nm; state.specP1Title = String(msg.tl || 'rookie'); }
       else { state.p2pGuestProfileCache = { ...msg }; state.specP2Name = nm; state.specP2Title = String(msg.tl || 'rookie'); }
-      if (typeof msg.fem === 'boolean' && targetP.isFemale !== msg.fem) swapPlayerCharacter(targetP, msg.fem);
+      const wantChSpec = normalizeCharId(msg.ch, typeof msg.fem === 'boolean' ? msg.fem : targetP.isFemale);
+      const wantMkSpec = getModelKeyFromCharId(wantChSpec, typeof msg.fem === 'boolean' ? msg.fem : targetP.isFemale);
+      if (targetP.modelKey !== wantMkSpec || targetP.charId !== wantChSpec) swapPlayerCharacter(targetP, Boolean(CHAR_PRESETS[wantChSpec]?.isFemale ?? msg.fem), wantChSpec);
       if (msg.rk && RACKETS[msg.rk]) applyRacketToPlayer(targetP, msg.rk);
       applyGearSetToPlayer(targetP, {
-        charId: msg.ch || (targetP.isFemale ? 'seoyeon' : 'minjun'),
+        charId: wantChSpec,
         outfit: msg.out || 'default',
         shoe: msg.sh || 'default',
         acc: msg.ac || 'no_band',
@@ -8567,10 +8674,12 @@ function setupConn(conn) {
         startMatch('p2p');
       }
       try {
-      if (typeof msg.fem === 'boolean' && remoteP.isFemale !== msg.fem) swapPlayerCharacter(remoteP, msg.fem);
+      const wantRemCh = normalizeCharId(msg.ch, typeof msg.fem === 'boolean' ? msg.fem : remoteP.isFemale);
+      const wantRemMk = getModelKeyFromCharId(wantRemCh, typeof msg.fem === 'boolean' ? msg.fem : remoteP.isFemale);
+      if (remoteP.modelKey !== wantRemMk || remoteP.charId !== wantRemCh) swapPlayerCharacter(remoteP, Boolean(CHAR_PRESETS[wantRemCh]?.isFemale ?? msg.fem), wantRemCh);
       if (msg.rk && RACKETS[msg.rk]) applyRacketToPlayer(remoteP, msg.rk);
       applyGearSetToPlayer(remoteP, {
-        charId: msg.ch || (remoteP.isFemale ? 'seoyeon' : 'minjun'),
+        charId: wantRemCh,
         outfit: msg.out || 'default',
         shoe: msg.sh || 'default',
         acc: msg.ac || 'no_band',
@@ -8584,7 +8693,9 @@ function setupConn(conn) {
       });
       if (msg.hd === 'left' || msg.hd === 'right') applyHandednessToPlayer(remoteP, msg.hd);
       // Apply local player's full 7-slot gear + P2P free-pick racket & outfit!
-      if (myP.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(myP, Boolean(userProfile.isFemale));
+      const myCidP2p = normalizeCharId(userProfile.charId, userProfile.isFemale);
+      const myMkP2p = getModelKeyFromCharId(myCidP2p, userProfile.isFemale);
+      if (myP.modelKey !== myMkP2p || myP.charId !== myCidP2p) swapPlayerCharacter(myP, Boolean(userProfile.isFemale), myCidP2p);
       applyRacketToPlayer(myP, getActiveP2PRacketId());
       applyGearSetToPlayer(myP, getLocalGearSet(getActiveP2POutfitId()));
       applyHandednessToPlayer(myP, userProfile.handedness || 'right');
@@ -8612,10 +8723,12 @@ function setupConn(conn) {
         const nm = String(pData.n || fallbackName).trim().slice(0, 10);
         if (targetP.id === 1) { state.specP1Name = nm; state.specP1Title = String(pData.tl || 'rookie'); state.p2pP1FxSkin = String(pData.fx || 'default'); }
         else { state.specP2Name = nm; state.specP2Title = String(pData.tl || 'rookie'); state.p2pP2FxSkin = String(pData.fx || 'default'); }
-        if (typeof pData.fem === 'boolean' && targetP.isFemale !== pData.fem) swapPlayerCharacter(targetP, pData.fem);
+        const spCh = normalizeCharId(pData.ch, typeof pData.fem === 'boolean' ? pData.fem : targetP.isFemale);
+        const spMk = getModelKeyFromCharId(spCh, typeof pData.fem === 'boolean' ? pData.fem : targetP.isFemale);
+        if (targetP.modelKey !== spMk || targetP.charId !== spCh) swapPlayerCharacter(targetP, Boolean(CHAR_PRESETS[spCh]?.isFemale ?? pData.fem), spCh);
         if (pData.rk && RACKETS[pData.rk]) applyRacketToPlayer(targetP, pData.rk);
         applyGearSetToPlayer(targetP, {
-          charId: pData.ch || (targetP.isFemale ? 'seoyeon' : 'minjun'),
+          charId: spCh,
           outfit: pData.out || 'default',
           shoe: pData.sh || 'default',
           acc: pData.ac || 'no_band',
@@ -9482,6 +9595,7 @@ function updateHud() {
 const PROFILE_KEY = 'highclear_profile_v1';
 const userProfile = {
   nickname: '',
+  charId: 'taeo', ownedChars: ['taeo'],
   isFemale: false, racketId: 'starter', handedness: 'right',
   aiDiff: 'normal', winPoints: 11, muted: false, bgmEnabled: false, camMode: 'hero',
   gfxQuality: 'high', tutorialDone: false,
@@ -9522,6 +9636,37 @@ let activeStoryRegion = null;
 
 
 function makeShopItemSVG(tab, item) {
+  if (tab === 'character') {
+    const isFem = Boolean(item.isFemale);
+    const isV2 = item.modelKey === 'male2' || item.modelKey === 'female2';
+    const hairCol = isV2 ? '#23262f' : (isFem ? '#f43f5e' : '#f97316');
+    const hairHi  = isV2 ? '#475569' : (isFem ? '#fda4af' : '#fdba74');
+    const skinCol = isFem ? '#ffd7be' : '#f5c7a3';
+    const bgA = item.c2 || '#38bdf8';
+    const bgB = item.c3 || '#0f172a';
+    const uid = `ch_${item.id}`;
+    const ponytail = isFem
+      ? `<path d="${isV2 ? 'M54 24 Q66 28 63 45 Q57 42 54 32 Z' : 'M53 26 Q65 30 62 46 Q56 42 53 33 Z'}" fill="${hairCol}" stroke="#0f172a" stroke-width="1.6"/>`
+      : '';
+    const hairTop = isFem
+      ? `<path d="M24 31 Q24 14 40 13 Q56 14 56 31 Q51 23 40 24 Q29 23 24 31 Z" fill="${hairCol}" stroke="#0f172a" stroke-width="1.8"/>`
+      : (isV2
+        ? `<path d="M25 30 Q24 14 40 13 Q56 14 55 30 Q50 22 42 25 Q35 20 25 30 Z" fill="${hairCol}" stroke="#0f172a" stroke-width="1.8"/>`
+        : `<path d="M24 31 Q23 13 40 12 Q57 13 56 31 Q51 22 44 26 Q38 19 32 26 Q28 22 24 31 Z" fill="${hairCol}" stroke="#0f172a" stroke-width="1.8"/>`);
+    return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+      <defs><linearGradient id="${uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bgA}"/><stop offset="100%" stop-color="${bgB}"/></linearGradient></defs>
+      <circle cx="40" cy="36" r="30" fill="url(#${uid})" stroke="#0f172a" stroke-width="2.4"/>
+      <path d="M18 62 Q23 46 40 46 Q57 46 62 62 Z" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+      <path d="M33 46 L40 53 L47 46" fill="none" stroke="${bgA}" stroke-width="2.6" stroke-linecap="round"/>
+      ${ponytail}
+      <circle cx="40" cy="31" r="14.5" fill="${skinCol}" stroke="#0f172a" stroke-width="2"/>
+      ${hairTop}
+      <path d="M31 18 Q40 15 49 18" fill="none" stroke="${hairHi}" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+      <circle cx="34.5" cy="32.5" r="2.1" fill="#0f172a"/><circle cx="45.5" cy="32.5" r="2.1" fill="#0f172a"/>
+      <circle cx="33.8" cy="31.7" r="0.7" fill="#ffffff"/><circle cx="44.8" cy="31.7" r="0.7" fill="#ffffff"/>
+      <path d="M36.5 38 Q40 41 43.5 38" fill="none" stroke="#9a3412" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>`;
+  }
   if (tab === 'stencil') {
     const ink = item.ink || '#94a3b8';
     let mark = '';
@@ -9906,7 +10051,7 @@ let activeShopTab = 'outfit';
 function getLocalGearSet(overrideOutfitId) {
   return {
     backName: userProfile.nickname || '',
-    charId: userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun'),
+    charId: normalizeCharId(userProfile.charId, userProfile.isFemale),
     outfit: overrideOutfitId || userProfile.equippedOutfit || 'default',
     shoe: userProfile.equippedShoe || 'default',
     acc: userProfile.equippedAcc || 'no_band',
@@ -10580,7 +10725,7 @@ function applyGearSetToPlayer(p, gear) {
   if (p && p.customIsTripo && p.customModel) syncTripoGearAttachments(p, gear);
   if (!p || !p.rig || !p.rig.mats || !gear) return;
   const m = p.rig.mats;
-  const cp = CHAR_PRESETS[gear.charId || (p.isFemale ? 'seoyeon' : 'minjun')] || CHAR_PRESETS.minjun;
+  const cp = CHAR_PRESETS[normalizeCharId(gear.charId, p.isFemale)] || CHAR_PRESETS.taeo;
   if (m.hairMat) {
     const chosenHairId = gear.hair || (p.isFemale ? 'ponytail' : 'twoblock');
     const hItem = (SHOP_ITEMS.hair || []).find((x) => x.id === chosenHairId);
@@ -11244,7 +11389,8 @@ function startStoryStage(idx) {
   applyCourtTheme(st.theme || 'green');
   const rv = STORY_RIVAL_LOADOUTS[idx];
   if (rv) {
-    if (p2.isFemale !== rv.fem) swapPlayerCharacter(p2, rv.fem);
+    const rvMk = getModelKeyFromCharId(rv.charId, rv.fem);
+    if (p2.modelKey !== rvMk || p2.isFemale !== rv.fem) swapPlayerCharacter(p2, rv.fem, rv.charId);
     applyRacketToPlayer(p2, rv.racket);
     applyGearSetToPlayer(p2, rv);
   }
@@ -11544,7 +11690,11 @@ function renderShopSheet() {
   if (!userProfile.ownedStencils) userProfile.ownedStencils = ['none'];
   if (!userProfile.ownedGrips) userProfile.ownedGrips = ['default'];
   if (!userProfile.ownedHairs) userProfile.ownedHairs = ['twoblock', 'ponytail'];
+  const _curNormChar = normalizeCharId(userProfile.charId, userProfile.isFemale);
+  if (!Array.isArray(userProfile.ownedChars) || !userProfile.ownedChars.length) userProfile.ownedChars = [_curNormChar];
+  if (!userProfile.ownedChars.includes(_curNormChar)) userProfile.ownedChars.push(_curNormChar);
   const ownedMap = {
+    character: userProfile.ownedChars,
     outfit: userProfile.ownedOutfits || ['default'],
     shoe: userProfile.ownedShoes || ['default'],
     racket: userProfile.ownedRackets || ['bs12', 'arc11pro'],
@@ -11558,6 +11708,7 @@ function renderShopSheet() {
     fx: userProfile.ownedFx || ['default'],
   };
   const eqMap = {
+    character: _curNormChar,
     outfit: userProfile.equippedOutfit || 'default',
     shoe: userProfile.equippedShoe || 'default',
     racket: selectedRacketId,
@@ -11596,7 +11747,7 @@ function renderShopSheet() {
       applyShopPreview(shopKey, item);
       renderShopSheet();
     };
-    const bCol = item.brand === 'AEROX' ? 'bg-sky-500/25 text-sky-300 border-sky-400/50' : (item.brand === 'VECTRA' ? 'bg-emerald-500/25 text-emerald-300 border-emerald-400/50' : (item.brand === 'ENERCORE' ? 'bg-rose-500/25 text-rose-300 border-rose-400/50' : (item.brand === 'Z-GUARD' ? 'bg-violet-500/25 text-violet-300 border-violet-400/50' : (item.brand === 'STRIDER' ? 'bg-red-500/25 text-red-300 border-red-400/50' : (item.brand === 'TECHPRO' ? 'bg-cyan-500/25 text-cyan-300 border-cyan-400/50' : 'bg-amber-500/25 text-amber-300 border-amber-400/50')))));
+    const bCol = item.brand === 'NEW' ? 'bg-fuchsia-500/25 text-fuchsia-200 border-fuchsia-400/60' : (item.brand === 'CLASSIC' ? 'bg-sky-500/25 text-sky-200 border-sky-400/50' : (item.brand === 'AEROX' ? 'bg-sky-500/25 text-sky-300 border-sky-400/50' : (item.brand === 'VECTRA' ? 'bg-emerald-500/25 text-emerald-300 border-emerald-400/50' : (item.brand === 'ENERCORE' ? 'bg-rose-500/25 text-rose-300 border-rose-400/50' : (item.brand === 'Z-GUARD' ? 'bg-violet-500/25 text-violet-300 border-violet-400/50' : (item.brand === 'STRIDER' ? 'bg-red-500/25 text-red-300 border-red-400/50' : (item.brand === 'TECHPRO' ? 'bg-cyan-500/25 text-cyan-300 border-cyan-400/50' : 'bg-amber-500/25 text-amber-300 border-amber-400/50')))))));
     card.innerHTML = `
       <div class="w-full flex items-center justify-between">
         <span class="px-1.5 py-0.5 rounded text-[9px] font-black border ${bCol}">${item.brand || 'PRO'}</span>
@@ -11639,7 +11790,18 @@ function renderShopSheet() {
         audio.playWin();
         showCallout(`🛍️ [${item.name}] 구매 완료!`, 'bg-emerald-400 border-slate-950 text-slate-950');
       }
-      if (shopKey === 'outfit') userProfile.equippedOutfit = item.id;
+      if (shopKey === 'character') {
+        const cpPick = CHAR_PRESETS[item.id] || CHAR_PRESETS.taeo;
+        userProfile.charId = cpPick.id;
+        userProfile.isFemale = cpPick.isFemale;
+        userProfile.equippedHair = cpPick.isFemale ? 'ponytail' : 'twoblock';
+        shopPreviewState = null;
+        document.getElementById('btnShopResetPreview')?.classList.add('hidden');
+        swapPlayerCharacter(p1, cpPick.isFemale, cpPick.id);
+        updateLockedCharBadge();
+        updateHomeSummary();
+        renderColorPalettePanel('equip');
+      } else if (shopKey === 'outfit') userProfile.equippedOutfit = item.id;
       else if (activeShopTab === 'shoe') userProfile.equippedShoe = item.id;
       else if (activeShopTab === 'acc') userProfile.equippedAcc = item.id;
       else if (activeShopTab === 'sleeve') userProfile.equippedSleeve = item.id;
@@ -11665,8 +11827,9 @@ function renderShopSheet() {
 
 let activeEquipSlot = 'racket';
 function renderEquipSheet() {
-  const cp = CHAR_PRESETS[userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun')] || CHAR_PRESETS.minjun;
-  const emojiMap = { minjun: '👦', seoyeon: '👧', taeo: '👦', taehee: '👧', jia: '👧' };
+  const _eqNormCid = normalizeCharId(userProfile.charId, userProfile.isFemale);
+  const cp = CHAR_PRESETS[_eqNormCid] || CHAR_PRESETS.taeo;
+  const emojiMap = { minjun: '👦', seoyeon: '👧', taeo: '👦', taehee: '👧', sijun: '🧑', siyeon: '👩', jia: '👧' };
   document.getElementById('equipCharAvatar').textContent = emojiMap[cp.id] || '👦';
   document.getElementById('equipCharName').textContent = `${getDisplayNickname()} (${cp.name})`;
   const _eqR = getRankInfo(userProfile.trophies || 0);
@@ -11702,10 +11865,12 @@ function renderEquipSheet() {
   const _dotSk = document.getElementById('slotDotSkin');
   const _dotHr = document.getElementById('slotDotHair');
   if (_dotSk) _dotSk.style.background = _eqSkinPal.hex;
-  if (_dotHr) _dotHr.style.background = _eqHairPal.isOriginal ? (userProfile.isFemale ? '#f43f5e' : '#f97316') : _eqHairPal.hex;
+  const _origHairDotHex = (userProfile.charId === 'sijun' || userProfile.charId === 'siyeon') ? '#262930' : (userProfile.isFemale ? '#f43f5e' : '#f97316');
+  if (_dotHr) _dotHr.style.background = _eqHairPal.isOriginal ? _origHairDotHex : _eqHairPal.hex;
   document.getElementById('slotImgRacket').innerHTML = makeShopItemSVG('racket', eqRkItem);
   document.getElementById('slotNameRacket').textContent = rkSpec.short;
   document.getElementById('slotBalRacket').textContent = rkSpec.balance;
+  const _snCh = document.getElementById('slotNameChar'); if (_snCh) _snCh.textContent = cp.name;
   const _snSt = document.getElementById('slotNameStencil'); if (_snSt) _snSt.textContent = eqSt.name;
   const _snGr = document.getElementById('slotNameGrip'); if (_snGr) _snGr.textContent = eqGr.name;
 
@@ -11738,8 +11903,11 @@ function renderEquipSheet() {
   }
   if (bag) bag.classList.remove('hidden');
   if (palPanel) palPanel.classList.add('hidden');
-  const labelMap = { outfit: '유니폼', shoe: '배드민턴화', racket: '라켓', stencil: '거트 스텐실', grip: '그립 컬러', acc: '헤어밴드', sleeve: '암 슬리브', legsleeve: '레그 슬리브', wrist: '손목 보호대', hair: '헤어스타일' };
+  const labelMap = { character: '캐릭터', outfit: '유니폼', shoe: '배드민턴화', racket: '라켓', stencil: '거트 스텐실', grip: '그립 컬러', acc: '헤어밴드', sleeve: '암 슬리브', legsleeve: '레그 슬리브', wrist: '손목 보호대', hair: '헤어스타일' };
+  if (!Array.isArray(userProfile.ownedChars) || !userProfile.ownedChars.length) userProfile.ownedChars = [_eqNormCid];
+  if (!userProfile.ownedChars.includes(_eqNormCid)) userProfile.ownedChars.push(_eqNormCid);
   const ownedMap = {
+    character: userProfile.ownedChars,
     outfit: userProfile.ownedOutfits || ['default'],
     shoe: userProfile.ownedShoes || ['default'],
     racket: userProfile.ownedRackets || ['bs12', 'arc11pro'],
@@ -11752,6 +11920,7 @@ function renderEquipSheet() {
     hair: userProfile.ownedHairs || ['twoblock', 'ponytail'],
   };
   const curIdMap = {
+    character: _eqNormCid,
     outfit: userProfile.equippedOutfit || 'default',
     shoe: userProfile.equippedShoe || 'default',
     racket: selectedRacketId,
@@ -11780,7 +11949,15 @@ function renderEquipSheet() {
     btn.innerHTML = `<div class="scale-75 -my-2">${makeShopItemSVG(activeEquipSlot, it)}</div><div class="text-[10px] font-bold text-white truncate w-full">${it.name}</div><div class="text-[9px] font-black ${isEq ? 'text-emerald-300' : 'text-slate-400'}">${isEq ? '✓ 장착 중' : '장착'}</div>`;
     btn.onclick = () => {
       audio.ensure();
-      if (activeEquipSlot === 'outfit') userProfile.equippedOutfit = it.id;
+      if (activeEquipSlot === 'character') {
+        const cpPick = CHAR_PRESETS[it.id] || CHAR_PRESETS.taeo;
+        userProfile.charId = cpPick.id;
+        userProfile.isFemale = cpPick.isFemale;
+        userProfile.equippedHair = cpPick.isFemale ? 'ponytail' : 'twoblock';
+        swapPlayerCharacter(p1, cpPick.isFemale, cpPick.id);
+        updateLockedCharBadge();
+        updateHomeSummary();
+      } else if (activeEquipSlot === 'outfit') userProfile.equippedOutfit = it.id;
       else if (activeEquipSlot === 'shoe') userProfile.equippedShoe = it.id;
       else if (activeEquipSlot === 'acc') userProfile.equippedAcc = it.id;
       else if (activeEquipSlot === 'sleeve') userProfile.equippedSleeve = it.id;
@@ -11869,6 +12046,12 @@ function loadProfile() {
       const parsed = JSON.parse(raw);
       Object.assign(userProfile, parsed);
       if (typeof parsed.trophies !== 'number') userProfile.trophies = (userProfile.wins || 0) * 25;
+      userProfile.charId = normalizeCharId(userProfile.charId, userProfile.isFemale);
+      userProfile.isFemale = Boolean(CHAR_PRESETS[userProfile.charId]?.isFemale ?? userProfile.isFemale);
+      const validCharIds = new Set((SHOP_ITEMS.character || []).map((x) => x.id));
+      if (!Array.isArray(userProfile.ownedChars)) userProfile.ownedChars = [userProfile.charId];
+      userProfile.ownedChars = [...new Set(userProfile.ownedChars.map((id) => normalizeCharId(id, false)).filter((id) => validCharIds.has(id)))];
+      if (!userProfile.ownedChars.includes(userProfile.charId)) userProfile.ownedChars.unshift(userProfile.charId);
       if (!Array.isArray(userProfile.ownedOutfits)) userProfile.ownedOutfits = ['default'];
       if (!Array.isArray(userProfile.ownedShoes)) userProfile.ownedShoes = ['default'];
       if (!Array.isArray(userProfile.ownedRackets)) userProfile.ownedRackets = ['bs12', 'arc11pro'];
@@ -12420,7 +12603,9 @@ function startMatch(mode = state.mode) {
     applyGearSetToPlayer(myP2p, getLocalGearSet(getActiveP2POutfitId()));
   } else {
     // Restore clean profile gear on p1 and strip any leftover P2P friend gear from p2!
-    if (p1.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale));
+    const _mCid = normalizeCharId(userProfile.charId, userProfile.isFemale);
+    const _mKey = getModelKeyFromCharId(_mCid, userProfile.isFemale);
+    if (p1.modelKey !== _mKey || p1.charId !== _mCid) swapPlayerCharacter(p1, Boolean(userProfile.isFemale), _mCid);
     applyRacketToPlayer(p1, selectedRacketId);
     applyCosmeticsToPlayer(p1);
     applyGearSetToPlayer(p2, { charId: p2.isFemale ? 'seoyeon' : 'minjun', outfit: 'default', shoe: 'default', acc: 'no_band', sleeve: 'none', legsleeve: 'none', wrist: 'default' });
@@ -12748,7 +12933,14 @@ function applyShopPreview(tab, item) {
   }
   shopPreviewState = { tab, item };
   const gear = getLocalGearSet();
-  if (tab === 'racket') {
+  if (tab === 'character') {
+    const cpPrev = CHAR_PRESETS[item.id] || CHAR_PRESETS.taeo;
+    gear.charId = cpPrev.id;
+    if (p1.modelKey !== cpPrev.modelKey || p1.charId !== cpPrev.id) {
+      swapPlayerCharacter(p1, cpPrev.isFemale, cpPrev.id);
+    }
+    applyGearSetToPlayer(p1, gear);
+  } else if (tab === 'racket') {
     applyRacketToPlayer(p1, item.id);
   } else {
     gear[tab] = item.id;
@@ -12761,6 +12953,11 @@ function applyShopPreview(tab, item) {
 
 function clearShopPreview() {
   shopPreviewState = null;
+  const _restCid = normalizeCharId(userProfile.charId, userProfile.isFemale);
+  const _restMk = getModelKeyFromCharId(_restCid, userProfile.isFemale);
+  if (p1 && (p1.modelKey !== _restMk || p1.charId !== _restCid)) {
+    swapPlayerCharacter(p1, Boolean(userProfile.isFemale), _restCid);
+  }
   applyRacketToPlayer(p1, selectedRacketId);
   applyCosmeticsToPlayer(p1);
   const pill = document.getElementById('shopPreviewPill');
@@ -12828,7 +13025,7 @@ function showLobbyScreen(view = 'home') {
   if (view === 'equip') renderEquipSheet();
   if (view === 'missions') renderMissionSheet();
   if (view === 'settings' || view === 'home') renderTrophyCabinet();
-  if (view === 'home') { if (p1 && p1.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale)); applyRacketToPlayer(p1, selectedRacketId); applyCosmeticsToPlayer(p1); }
+  if (view === 'home') { const _hCid = normalizeCharId(userProfile.charId, userProfile.isFemale); const _hMk = getModelKeyFromCharId(_hCid, userProfile.isFemale); if (p1 && (p1.modelKey !== _hMk || p1.charId !== _hCid)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale), _hCid); applyRacketToPlayer(p1, selectedRacketId); applyCosmeticsToPlayer(p1); }
   updateMissionBadgeDot();
   updateHomeSummary();
   if (typeof applyOutfitNamecardFrame === 'function') applyOutfitNamecardFrame();
@@ -12939,7 +13136,11 @@ document.getElementById('btnImportSaveCode')?.addEventListener('click', () => {
     if (!Array.isArray(userProfile.ownedRackets)) userProfile.ownedRackets = ['starter'];
     if (!Array.isArray(userProfile.ownedFx)) userProfile.ownedFx = ['default'];
     if (userProfile.racketId && RACKETS[userProfile.racketId]) selectedRacketId = userProfile.racketId;
-    if (p1 && p1.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale));
+    userProfile.charId = normalizeCharId(userProfile.charId, userProfile.isFemale);
+    if (!Array.isArray(userProfile.ownedChars) || !userProfile.ownedChars.length) userProfile.ownedChars = [userProfile.charId];
+    if (!userProfile.ownedChars.includes(userProfile.charId)) userProfile.ownedChars.unshift(userProfile.charId);
+    const _impMk = getModelKeyFromCharId(userProfile.charId, userProfile.isFemale);
+    if (p1 && (p1.modelKey !== _impMk || p1.charId !== userProfile.charId)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale), userProfile.charId);
     if (typeof applyRacketToPlayer === 'function') applyRacketToPlayer(p1, selectedRacketId);
     if (typeof syncStoryStarRewards === 'function') syncStoryStarRewards();
     if (typeof applyCosmeticsToPlayer === 'function') applyCosmeticsToPlayer(p1);
@@ -13213,9 +13414,13 @@ function disposeRigResources(rootGroup) {
   });
 }
 
-function swapPlayerCharacter(p, isFemale) {
+function swapPlayerCharacter(p, isFemale, charId = null) {
   const wasUserFile = Boolean(p._isUserLocalFileGlb);
-  p.isFemale = Boolean(isFemale);
+  const cid = normalizeCharId(charId || (p.id === 1 && !charId ? userProfile.charId : null), isFemale);
+  const cp = CHAR_PRESETS[cid];
+  p.charId = cid;
+  p.modelKey = getModelKeyFromCharId(cid, isFemale);
+  p.isFemale = cp ? Boolean(cp.isFemale) : Boolean(isFemale);
   if (wasUserFile) return;
   // Always detach any previous gender's GLB before rebuilding the underlying rig
   if (p.customModel) detachCustomGlbFromPlayer(p);
@@ -13236,8 +13441,9 @@ function swapPlayerCharacter(p, isFemale) {
 function updateLockedCharBadge() {
   const el = document.getElementById('homeLockedCharBadge');
   if (!el) return;
-  const cp = CHAR_PRESETS[userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun')] || CHAR_PRESETS.minjun;
-  const em = { minjun: '👦', seoyeon: '👧', taeo: '🧑', jia: '👩' }[cp.id] || '👦';
+  const cid = normalizeCharId(userProfile.charId, userProfile.isFemale);
+  const cp = CHAR_PRESETS[cid] || CHAR_PRESETS.taeo;
+  const em = { taeo: '👦', taehee: '👧', sijun: '🧑', siyeon: '👩', minjun: '👦', seoyeon: '👧', jia: '👧' }[cp.id] || '👦';
   el.innerHTML = `<span>${em}</span><span>${cp.name}</span>`;
 }
 
@@ -13270,7 +13476,8 @@ function commitDraftSkinHair(btnEl) {
   const _dotSk = document.getElementById('slotDotSkin');
   const _dotHr = document.getElementById('slotDotHair');
   if (_dotSk) _dotSk.style.background = _eqSkinPal.hex;
-  if (_dotHr) _dotHr.style.background = _eqHairPal.isOriginal ? (userProfile.isFemale ? '#f43f5e' : '#f97316') : _eqHairPal.hex;
+  const _origHairDotHex = (userProfile.charId === 'sijun' || userProfile.charId === 'siyeon') ? '#262930' : (userProfile.isFemale ? '#f43f5e' : '#f97316');
+  if (_dotHr) _dotHr.style.background = _eqHairPal.isOriginal ? _origHairDotHex : _eqHairPal.hex;
   if (btnEl) {
     const prevTxt = btnEl.dataset.origLabel || btnEl.textContent;
     btnEl.dataset.origLabel = prevTxt;
@@ -13316,7 +13523,8 @@ function renderColorPalettePanel(prefix) {
     b.title = p.name;
     const on = p.id === curHair;
     b.className = `w-7 h-7 rounded-full transition-transform ${on ? 'ring-2 ring-sky-300 ring-offset-2 ring-offset-slate-950 scale-110' : 'border border-white/30 hover:scale-105'}`;
-    b.style.background = p.isOriginal ? (userProfile.isFemale ? '#f43f5e' : '#f97316') : p.hex;
+    const _pOrigHr = (userProfile.charId === 'sijun' || userProfile.charId === 'siyeon') ? '#262930' : (userProfile.isFemale ? '#f43f5e' : '#f97316');
+    b.style.background = p.isOriginal ? _pOrigHr : p.hex;
     b.onclick = () => {
       audio.ensure();
       triggerHaptic(10);
@@ -13340,12 +13548,16 @@ document.getElementById('btnEquipApplyStyle')?.addEventListener('click', (e) => 
 
 function selectCharacterPreset(charId, forceInit = false) {
   if (userProfile.charLocked && !forceInit) return;
-  const cp = CHAR_PRESETS[charId] || CHAR_PRESETS.taeo;
+  const normId = normalizeCharId(charId, userProfile.isFemale);
+  const cp = CHAR_PRESETS[normId] || CHAR_PRESETS.taeo;
   userProfile.charId = cp.id;
   userProfile.isFemale = cp.isFemale;
+  if (!Array.isArray(userProfile.ownedChars) || !userProfile.ownedChars.length) userProfile.ownedChars = [cp.id];
+  if (!forceInit) userProfile.ownedChars = [cp.id];
+  else if (!userProfile.ownedChars.includes(cp.id)) userProfile.ownedChars.unshift(cp.id);
   if (!forceInit || !userProfile.equippedHair) userProfile.equippedHair = cp.isFemale ? 'ponytail' : 'twoblock';
-  swapPlayerCharacter(p1, cp.isFemale);
-  swapPlayerCharacter(p2, !cp.isFemale);
+  swapPlayerCharacter(p1, cp.isFemale, cp.id);
+  swapPlayerCharacter(p2, !cp.isFemale, !cp.isFemale ? 'taehee' : 'taeo');
   applyCosmeticsToPlayer(p1);
   document.querySelectorAll('.char-pick-btn').forEach((btn) => {
     const active = btn.dataset.char === cp.id;
@@ -13430,7 +13642,9 @@ document.getElementById('btnBackLobby').onclick = () => {
   document.getElementById('resultModal').classList.add('hidden');
   document.getElementById('menuModal').classList.remove('hidden');
   state.storyStageIdx = null; state.storyRivalName = ''; state.storySpeedMul = null;
-  if (p1.isFemale !== Boolean(userProfile.isFemale)) swapPlayerCharacter(p1, Boolean(userProfile.isFemale));
+  const _blCid = normalizeCharId(userProfile.charId, userProfile.isFemale);
+  const _blMk = getModelKeyFromCharId(_blCid, userProfile.isFemale);
+  if (p1.modelKey !== _blMk || p1.charId !== _blCid) swapPlayerCharacter(p1, Boolean(userProfile.isFemale), _blCid);
   applyRacketToPlayer(p1, selectedRacketId);
   applyCosmeticsToPlayer(p1);
   applyGearSetToPlayer(p2, { charId: p2.isFemale ? 'seoyeon' : 'minjun', outfit: 'default', shoe: 'default', acc: 'no_band', sleeve: 'none', legsleeve: 'none', wrist: 'default' });
@@ -14248,7 +14462,7 @@ if (userProfile.racketId && RACKETS[userProfile.racketId]) {
   renderRacketSelector();
 }
 selectHand(userProfile.handedness === 'left' ? 'left' : 'right');
-selectCharacterPreset(userProfile.charId || (userProfile.isFemale ? 'seoyeon' : 'minjun'), true);
+selectCharacterPreset(normalizeCharId(userProfile.charId, userProfile.isFemale), true);
 loadDefaultHumanAvatars();
 applyDiffSelection(userProfile.aiDiff || 'normal');
 applyPtsSelection(userProfile.winPoints || 11);
@@ -14309,6 +14523,10 @@ document.getElementById('btnOpenGuideFromSettings')?.addEventListener('click', (
 const confirmNick = () => {
   state.isCreatingChar = false;
   userProfile.charLocked = true;
+  const _starterCid = normalizeCharId(userProfile.charId, userProfile.isFemale);
+  userProfile.charId = _starterCid;
+  if (!Array.isArray(userProfile.ownedChars) || !userProfile.ownedChars.length) userProfile.ownedChars = [_starterCid];
+  if (!userProfile.ownedChars.includes(_starterCid)) userProfile.ownedChars.unshift(_starterCid);
   if (_draftSkinColor) userProfile.skinColor = _draftSkinColor;
   if (_draftHairColor) userProfile.hairColor = _draftHairColor;
   applyNickname(nickModalInput?.value || '플레이어');
@@ -14402,7 +14620,7 @@ if (!userProfile.nickname) {
   document.getElementById('topRightHudBar')?.classList.add('hidden');
   if (typeof p2 !== 'undefined' && p2.root) { p2.root.visible = false; if (p2.groundRing) p2.groundRing.visible = false; }
   if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = false;
-  selectCharacterPreset(userProfile.charId || 'minjun', true);
+  selectCharacterPreset(normalizeCharId(userProfile.charId, userProfile.isFemale), true);
   nickModal?.classList.remove('hidden');
 } else if (pendingInviteRoom) {
   const roomToJoin = pendingInviteRoom;

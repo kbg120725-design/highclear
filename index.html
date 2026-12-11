@@ -696,6 +696,7 @@
           </div>
           <!-- Perfectly Aligned Single-Row Horizontal Scrollable Gear Tabs -->
           <div class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 pb-0.5 shrink-0">
+            <button type="button" data-shop-tab="character" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">🧑 캐릭터</button>
             <button type="button" data-shop-tab="outfit" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-amber-400 text-slate-950 border-amber-300">🏆 유니폼</button>
             <button type="button" data-shop-tab="fx" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">✨ 이펙트</button>
             <button type="button" data-shop-tab="shoe" class="shop-tab-btn shrink-0 whitespace-nowrap py-1.5 px-3 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-200 border-slate-700">👟 신발</button>
@@ -814,10 +815,11 @@
             </div>
           </div>
 
-          <!-- Racket Custom Quick Switch (Stencil & Overgrip) -->
+          <!-- Character & Racket Custom Quick Switch (Character / Stencil / Overgrip) -->
           <div class="flex items-center gap-1.5 shrink-0">
-            <button id="slotBtnStencil" type="button" data-eq-slot="stencil" class="eq-slot-btn flex-1 py-1 px-2 rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 text-[10px] font-black text-rose-200 flex items-center justify-center gap-1 transition">🎨 거트 스텐실 · <span id="slotNameStencil" class="text-white truncate max-w-[74px]">기본</span></button>
-            <button id="slotBtnGrip" type="button" data-eq-slot="grip" class="eq-slot-btn flex-1 py-1 px-2 rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 text-[10px] font-black text-amber-200 flex items-center justify-center gap-1 transition">🎗️ 그립 컬러 · <span id="slotNameGrip" class="text-white truncate max-w-[74px]">기본</span></button>
+            <button id="slotBtnChar" type="button" data-eq-slot="character" class="eq-slot-btn py-1 px-2 rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 text-[10px] font-black text-sky-200 flex items-center justify-center gap-1 transition shrink-0">🧑 <span id="slotNameChar" class="text-white truncate max-w-[44px]">태오</span></button>
+            <button id="slotBtnStencil" type="button" data-eq-slot="stencil" class="eq-slot-btn flex-1 py-1 px-1.5 rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 text-[10px] font-black text-rose-200 flex items-center justify-center gap-1 transition min-w-0">🎨 스텐실 · <span id="slotNameStencil" class="text-white truncate max-w-[54px]">기본</span></button>
+            <button id="slotBtnGrip" type="button" data-eq-slot="grip" class="eq-slot-btn flex-1 py-1 px-1.5 rounded-xl bg-slate-900/90 border-2 border-slate-700 hover:border-amber-400 text-[10px] font-black text-amber-200 flex items-center justify-center gap-1 transition min-w-0">🎗️ 그립 · <span id="slotNameGrip" class="text-white truncate max-w-[54px]">기본</span></button>
           </div>
           <!-- Owned Gear Bag -->
           <div class="flex items-center justify-between shrink-0">
@@ -1103,7 +1105,7 @@
       <div class="glass w-full max-w-sm rounded-3xl p-4 text-center shadow-2xl border border-amber-400/50 space-y-2.5 max-h-[68dvh] overflow-y-auto">
         <div>
           <h2 class="brawl-title text-xl text-amber-300 leading-none">🏸 선수 생성 · 꾸미기</h2>
-          <p class="text-[10.5px] text-slate-300 mt-1">캐릭터와 피부·헤어 컬러를 선택하세요 · <span class="text-amber-300 font-black">캐릭터는 최초 1회 고정</span></p>
+          <p class="text-[10.5px] text-slate-300 mt-1">캐릭터와 피부·헤어 컬러를 선택하세요 · <span class="text-amber-300 font-black">기본 1명 무료 · 상점에서 추가 구매 가능</span></p>
         </div>
         <div class="grid grid-cols-2 gap-2">
           <button id="btnCharTaeo" type="button" data-char="taeo" class="char-pick-btn p-2 rounded-2xl bg-sky-500/35 border-2 border-sky-400 text-white flex flex-col items-center gap-0.5 transition">
@@ -1402,7 +1404,7 @@
     <div id="onlineToastBanner" class="hidden pointer-events-none fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-slate-950/95 border border-amber-400/70 text-xs font-black text-amber-200 shadow-2xl whitespace-nowrap"></div>
   </main>
 
-  <script type="module" src="./js/main.js?v=20261209ak"></script>
+  <script type="module" src="./js/main.js?v=20261211a"></script>
 
   <!-- Firebase Online Auth, Official 13-Tier Korean Badminton Rank, Auto-Matchmaking & Friend Manager -->
   <script type="module">

@@ -117,11 +117,13 @@ export const STORY_STAGES = [
 
 
 export const CHAR_PRESETS = {
-  taeo:    { id: 'taeo',    name: '태오', isFemale: false, hair: 0xf97316, skin: 0xffd4b2, defTop: 0xffffff, defSleeve: 0xf8fafc, defShorts: 0x1e293b, defShoe: 0x2563eb, defBand: 0x1d4ed8, defTrim: 0xf97316, borderCls: 'bg-sky-500/35 border-sky-400' },
-  taehee:  { id: 'taehee',  name: '태희', isFemale: true,  hair: 0xf43f5e, skin: 0xffdcc4, defTop: 0xffffff, defSleeve: 0x0f172a, defShorts: 0x1e293b, defShoe: 0xf43f5e, defBand: 0xf8fafc, defTrim: 0xfacc15, borderCls: 'bg-rose-500/35 border-rose-400' },
-  minjun:  { id: 'minjun',  name: '태오', isFemale: false, hair: 0xf97316, skin: 0xffd4b2, defTop: 0xffffff, defSleeve: 0xf8fafc, defShorts: 0x1d4ed8, defShoe: 0x2563eb, defBand: 0x1d4ed8, defTrim: 0xf97316, borderCls: 'bg-sky-500/35 border-sky-400' },
-  seoyeon: { id: 'seoyeon', name: '태희', isFemale: true,  hair: 0xf43f5e, skin: 0xffdcc4, defTop: 0xffffff, defSleeve: 0x0f172a, defShorts: 0x1e293b, defShoe: 0xf43f5e, defBand: 0xf8fafc, defTrim: 0xfacc15, borderCls: 'bg-rose-500/35 border-rose-400' },
-  jia:     { id: 'jia',     name: '태희', isFemale: true,  hair: 0x1e293b, skin: 0xffe0cc, defTop: 0xf97316, defSleeve: 0xf8fafc, defShorts: 0x0f172a, defShoe: 0xf97316, defBand: 0xf97316, defTrim: 0xfacc15, borderCls: 'bg-orange-500/35 border-orange-400' },
+  taeo:    { id: 'taeo',    modelKey: 'male',    name: '태오', isFemale: false, hair: 0xf97316, skin: 0xffd4b2, defTop: 0xffffff, defSleeve: 0xf8fafc, defShorts: 0x1e293b, defShoe: 0x2563eb, defBand: 0x1d4ed8, defTrim: 0xf97316, borderCls: 'bg-sky-500/35 border-sky-400' },
+  taehee:  { id: 'taehee',  modelKey: 'female',  name: '태희', isFemale: true,  hair: 0xf43f5e, skin: 0xffdcc4, defTop: 0xffffff, defSleeve: 0x0f172a, defShorts: 0x1e293b, defShoe: 0xf43f5e, defBand: 0xf8fafc, defTrim: 0xfacc15, borderCls: 'bg-rose-500/35 border-rose-400' },
+  sijun:   { id: 'sijun',   modelKey: 'male2',   name: '시준', isFemale: false, hair: 0x262930, skin: 0xf4c4a2, defTop: 0xffffff, defSleeve: 0xf8fafc, defShorts: 0x1e293b, defShoe: 0x0ea5e9, defBand: 0x0f172a, defTrim: 0x38bdf8, borderCls: 'bg-indigo-500/35 border-indigo-400' },
+  siyeon:  { id: 'siyeon',  modelKey: 'female2', name: '시연', isFemale: true,  hair: 0x24262e, skin: 0xf6cab0, defTop: 0xffffff, defSleeve: 0x0f172a, defShorts: 0x1e293b, defShoe: 0xec4899, defBand: 0xf8fafc, defTrim: 0xf472b6, borderCls: 'bg-fuchsia-500/35 border-fuchsia-400' },
+  minjun:  { id: 'taeo',    modelKey: 'male',    name: '태오', isFemale: false, hair: 0xf97316, skin: 0xffd4b2, defTop: 0xffffff, defSleeve: 0xf8fafc, defShorts: 0x1d4ed8, defShoe: 0x2563eb, defBand: 0x1d4ed8, defTrim: 0xf97316, borderCls: 'bg-sky-500/35 border-sky-400' },
+  seoyeon: { id: 'taehee',  modelKey: 'female',  name: '태희', isFemale: true,  hair: 0xf43f5e, skin: 0xffdcc4, defTop: 0xffffff, defSleeve: 0x0f172a, defShorts: 0x1e293b, defShoe: 0xf43f5e, defBand: 0xf8fafc, defTrim: 0xfacc15, borderCls: 'bg-rose-500/35 border-rose-400' },
+  jia:     { id: 'taehee',  modelKey: 'female',  name: '태희', isFemale: true,  hair: 0x1e293b, skin: 0xffe0cc, defTop: 0xf97316, defSleeve: 0xf8fafc, defShorts: 0x0f172a, defShoe: 0xf97316, defBand: 0xf97316, defTrim: 0xfacc15, borderCls: 'bg-orange-500/35 border-orange-400' },
 };
 
 export const SKIN_PALETTES = [
@@ -147,6 +149,12 @@ export const HAIR_PALETTES = [
 
 
 export const SHOP_ITEMS = {
+  character: [
+    { id: 'taeo',   brand: 'CLASSIC', name: '태오 (남)', price: 1500, isFemale: false, modelKey: 'male',    c1: '#f97316', c2: '#38bdf8', c3: '#1e3a8a', desc: '오리지널 남성 캐릭터 · 파워 스매시 폼' },
+    { id: 'taehee', brand: 'CLASSIC', name: '태희 (여)', price: 1500, isFemale: true,  modelKey: 'female',  c1: '#f43f5e', c2: '#fb7185', c3: '#881337', desc: '오리지널 여성 캐릭터 · 풋워크 런지 폼' },
+    { id: 'sijun',  brand: 'NEW',     name: '시준 (남)', price: 2000, isFemale: false, modelKey: 'male2',   c1: '#334155', c2: '#38bdf8', c3: '#0f172a', desc: '신규 에이스 남성 캐릭터 · 깔끔한 흑발 스포티 폼' },
+    { id: 'siyeon', brand: 'NEW',     name: '시연 (여)', price: 2000, isFemale: true,  modelKey: 'female2', c1: '#334155', c2: '#ec4899', c3: '#1e1b4b', desc: '신규 에이스 여성 캐릭터 · 날렵한 포니테일 폼' },
+  ],
   outfit: [
     { id: 'default',        brand: 'BASIC',    wear: 'plain',           wearLabel: '👕 기본복',      name: '기본 무지 화이트티 & 블랙 쇼츠',     price: 0,    c1: '#ffffff', c2: '#111827', c3: '#e2e8f0', top: 0xffffff, sleeve: 0xffffff, shorts: 0x111827, trim: 0xe2e8f0 },
     { id: 'kor_red',        brand: 'STRIDER',  wear: 'grad_red',        wearLabel: '🏆 클래식',      name: '스트라이더 ST-10 레드 그라데이션',    price: 350,  c1: '#111827', c2: '#dc2626', c3: '#f8fafc', top: 0x111827, sleeve: 0x111827, shorts: 0x0f172a, trim: 0xef4444 },
