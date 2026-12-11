@@ -1527,11 +1527,125 @@
     let internalAutoMatchClick = false;
     let isSyncingDom = false;
 
+    let cachedGameNick = "";
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function extractNickFromBadgeText(txt) {
+      const s = String(txt || "").trim();
+      if (!s.includes("·")) return "";
+      const parts = s.split("·");
+      const tail = parts[parts.length - 1].trim();
+      if (!tail || tail === "플레이어") return "";
+      return tail;
+    }
+
+    function readLocalGameNickname(excludeRealName = "") {
+      const realName = String(excludeRealName || "").trim();
+      const explicitNick = String(localStorage.getItem("hc_custom_nickname") || "").trim();
+      if (explicitNick && explicitNick !== "플레이어") return explicitNick;
+
+      const isUsable = (val) => {
+        const v = String(val || "").trim();
+        if (!v || v === "플레이어") return false;
+        if (realName && v === realName) return false;
+        return true;
+      };
+
+      const setInputVal = document.getElementById("settingsNickInput")?.value;
+      if (isUsable(setInputVal)) return setInputVal.trim();
+
+      const modalInputVal = document.getElementById("nickModalInput")?.value;
+      if (isUsable(modalInputVal)) return modalInputVal.trim();
+
+      const eqName = document.getElementById("equipCharName")?.textContent;
+      if (isUsable(eqName)) return eqName.trim();
+
+      if (isUsable(cachedGameNick)) return cachedGameNick;
+
+      // main.js가 localStorage에 저장한 게임 닉네임 자동 탐색
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k || k === "hc_custom_nickname") continue;
+          const raw = localStorage.getItem(k);
+          if (!raw) continue;
+          if (raw.startsWith("{") && raw.endsWith("}")) {
+            try {
+              const obj = JSON.parse(raw);
+              const cand = obj?.nickname || obj?.nick || obj?.playerName || obj?.profile?.nickname || obj?.profile?.nick;
+              if (isUsable(cand)) return String(cand).trim();
+            } catch (e) {}
+          } else if (/nick/i.test(k) && isUsable(raw)) {
+            return raw.trim();
+          }
+        }
+      } catch (e) {}
+
+      return "";
+    }
+
+    function getActiveNickname() {
+      const realName = auth.currentUser?.displayName || "";
+      const localNick = readLocalGameNickname(realName);
+      if (localNick) return localNick;
+
+      if (window.currentUserData) {
+        const dbNick = String(window.currentUserData.nickname || "").trim();
+        if (dbNick && dbNick !== "플레이어") {
+          if (window.currentUserData.customNickname || !realName || dbNick !== realName) {
+            return dbNick;
+          }
+        }
+      }
+      return "플레이어";
+    }
+
+    async function syncCustomNicknameToOnline(rawNick, isExplicit = false) {
+      const clean = String(rawNick || "").trim().slice(0, 10);
+      if (!clean) return;
+      const realName = auth.currentUser?.displayName || "";
+      if (!isExplicit && realName && clean === realName) return;
+
+      cachedGameNick = clean;
+      if (isExplicit) {
+        try { localStorage.setItem("hc_custom_nickname", clean); } catch (e) {}
+      }
+
+      if (window.currentUserData) {
+        const changed = window.currentUserData.nickname !== clean || !window.currentUserData.customNickname;
+        window.currentUserData.nickname = clean;
+        window.currentUserData.customNickname = true;
+        renderStatusBar(window.currentUserData);
+
+        if (changed && auth.currentUser) {
+          try {
+            await updateDoc(doc(db, "users", auth.currentUser.uid), {
+              nickname: clean,
+              customNickname: true
+            });
+          } catch (e) {
+            console.warn("Nickname sync skipped:", e);
+          }
+        }
+      } else {
+        syncOfficialRankUI();
+      }
+    }
+
     function getOfficialState() {
+      const nick = getActiveNickname();
       if (window.currentUserData) {
         return {
           loggedIn: true,
-          nickname: window.currentUserData.nickname || "플레이어",
+          nickname: nick,
           rp: Math.max(0, Number(window.currentUserData.rankScore) || 0),
           wins: Math.max(0, Number(window.currentUserData.wins) || 0),
           losses: Math.max(0, Number(window.currentUserData.losses) || 0)
@@ -1539,7 +1653,7 @@
       }
       return {
         loggedIn: false,
-        nickname: "플레이어",
+        nickname: nick,
         rp: 0,
         wins: 0,
         losses: 0
@@ -1637,10 +1751,11 @@
       const statusEl = document.getElementById("user-status-bar");
       if (!statusEl || !userData) return;
       const info = getTierInfo(userData.rankScore || 0);
+      const displayNick = escapeHtml(getActiveNickname());
       statusEl.innerHTML = `
         <div class="flex items-center gap-1.5 min-w-0">
           <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
-          <span class="text-white font-black text-[11px] truncate max-w-[60px]">${userData.nickname}</span>
+          <span class="text-white font-black text-[11px] truncate max-w-[84px]">${displayNick}</span>
           <span class="h-6 px-2 rounded-lg border text-[10px] font-black inline-flex items-center shrink-0 ${info.tier.pillClass}">${info.tier.name} ${info.rp}RP</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
@@ -1913,7 +2028,7 @@
         }
       }, 1000);
 
-      const myNickname = window.currentUserData.nickname || "플레이어";
+      const myNickname = getActiveNickname();
       const myFriendCode = window.currentUserData.friendCode || "HC-0000";
 
       try {
@@ -2157,7 +2272,7 @@
       try {
         await addDoc(collection(db, "match_invites"), {
           fromUid: auth.currentUser.uid,
-          fromNickname: window.currentUserData.nickname || "플레이어",
+          fromNickname: getActiveNickname(),
           toUid,
           roomCode: code,
           status: "pending",
@@ -2308,18 +2423,70 @@
       obs.observe(resultModalEl, { attributes: true, attributeFilter: ["class"] });
     }
 
+    // 설정창 / 선수 생성 모달에서 닉네임 저장 시 상단 바 & Firestore에 즉시 반영
+    document.getElementById("btnSaveNick")?.addEventListener("click", () => {
+      const v = document.getElementById("settingsNickInput")?.value?.trim();
+      if (v) syncCustomNicknameToOnline(v, true);
+    });
+    document.getElementById("btnConfirmNick")?.addEventListener("click", () => {
+      const v = document.getElementById("nickModalInput")?.value?.trim();
+      if (v) syncCustomNicknameToOnline(v, true);
+    });
+
+    // main.js가 게임 닉네임을 DOM(#equipCharName / #homeRankBadge)에 채우는 즉시 감지
+    function captureGameNicknameFromDom() {
+      const realName = auth.currentUser?.displayName || "";
+      const found = readLocalGameNickname(realName);
+      if (found && found !== "플레이어") {
+        cachedGameNick = found;
+        if (window.currentUserData && (!window.currentUserData.customNickname || window.currentUserData.nickname !== found)) {
+          syncCustomNicknameToOnline(found, false);
+        } else {
+          syncOfficialRankUI();
+        }
+      }
+    }
+
+    const equipNameEl = document.getElementById("equipCharName");
+    if (equipNameEl) {
+      new MutationObserver(() => {
+        const t = equipNameEl.textContent?.trim() || "";
+        const realName = auth.currentUser?.displayName || "";
+        if (t && t !== "플레이어" && (!realName || t !== realName)) {
+          cachedGameNick = t;
+          if (window.currentUserData) syncCustomNicknameToOnline(t, false);
+          else syncOfficialRankUI();
+        }
+      }).observe(equipNameEl, { childList: true, characterData: true, subtree: true });
+    }
+
     // main.js가 AI/스토리 후 로컬 RP로 로비·설정 텍스트를 덮어쓸 때 공식 랭크전 등급으로 자동 복원
     ["homeRankBadge", "homeRecordText", "settingsRankTier", "equipCharTier"].forEach((id) => {
       const el = document.getElementById(id);
       if (!el) return;
       const mo = new MutationObserver(() => {
-        if (!isSyncingDom) syncOfficialRankUI();
+        if (isSyncingDom) return;
+        if (id === "homeRankBadge") {
+          const parsedNick = extractNickFromBadgeText(el.textContent);
+          const realName = auth.currentUser?.displayName || "";
+          if (parsedNick && (!realName || parsedNick !== realName)) {
+            cachedGameNick = parsedNick;
+            if (window.currentUserData && (!window.currentUserData.customNickname || window.currentUserData.nickname === "플레이어")) {
+              syncCustomNicknameToOnline(parsedNick, false);
+              return;
+            }
+          }
+        }
+        syncOfficialRankUI();
       });
       mo.observe(el, { childList: true, characterData: true, subtree: true });
     });
 
-    // 초기 진입 시 1회 동기화
-    setTimeout(syncOfficialRankUI, 250);
+    // 초기 진입 시 main.js 로딩 타이밍에 맞춰 게임 닉네임·등급 동기화
+    [200, 600, 1400].forEach((ms) => setTimeout(() => {
+      captureGameNicknameFromDom();
+      syncOfficialRankUI();
+    }, ms));
 
     onAuthStateChanged(auth, async (user) => {
       const statusEl = document.getElementById("user-status-bar");
@@ -2329,12 +2496,17 @@
         try {
           const userRef = doc(db, "users", user.uid);
           const snap = await getDoc(userRef);
+          const realName = String(user.displayName || "").trim();
+          const localGameNick = readLocalGameNickname(realName);
           let userData;
 
           if (!snap.exists()) {
+            // 구글 실명(user.displayName) 대신 게임 내 닉네임만 사용
+            const initialNick = localGameNick || "플레이어";
             userData = {
               uid: user.uid,
-              nickname: user.displayName || "플레이어",
+              nickname: initialNick,
+              customNickname: Boolean(localGameNick),
               friendCode: generateFriendCode(),
               rankScore: 0,
               wins: 0,
@@ -2345,24 +2517,45 @@
             await setDoc(userRef, userData);
           } else {
             userData = snap.data();
+            const updates = {};
+
             // 구 1000점 테스트 계정을 한국 배드민턴 13단계(지역 E조 0 RP)로 자동 전환
             if (!userData.tierSystemV2) {
               userData.rankScore = 0;
               userData.wins = 0;
               userData.losses = 0;
               userData.tierSystemV2 = true;
-              await updateDoc(userRef, {
-                rankScore: 0,
-                wins: 0,
-                losses: 0,
-                tierSystemV2: true
-              });
+              updates.rankScore = 0;
+              updates.wins = 0;
+              updates.losses = 0;
+              updates.tierSystemV2 = true;
+            }
+
+            // 기존에 구글 실명이 저장되어 있었다면 게임 내 닉네임으로 자동 교체
+            const hasGoogleRealName = !userData.customNickname && realName && userData.nickname === realName;
+            if (hasGoogleRealName) {
+              const safeNick = localGameNick || "플레이어";
+              userData.nickname = safeNick;
+              userData.customNickname = Boolean(localGameNick);
+              updates.nickname = safeNick;
+              updates.customNickname = Boolean(localGameNick);
+            } else if (localGameNick && (!userData.customNickname || userData.nickname === "플레이어")) {
+              userData.nickname = localGameNick;
+              userData.customNickname = true;
+              updates.nickname = localGameNick;
+              updates.customNickname = true;
+            }
+
+            if (Object.keys(updates).length > 0) {
+              await updateDoc(userRef, updates);
             }
           }
 
           window.currentUserData = userData;
           renderStatusBar(userData);
           listenIncomingInvites(user.uid);
+          // main.js가 뒤늦게 닉네임을 로드했을 경우 한 번 더 확인
+          setTimeout(captureGameNicknameFromDom, 500);
         } catch (err) {
           statusEl.innerHTML = `<span class="text-rose-300 text-[10px]">⚠️ DB 저장 오류: ${err.message}</span>`;
         }
