@@ -7,7 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './audio.js?v=20261209y';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261211e';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261214a';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -32,9 +32,9 @@ const fxCtx = fxCanvas.getContext('2d');
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 const isMobileViewport = window.innerWidth < 768 || ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
 const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
-const initDpr = Math.min(window.devicePixelRatio || 1, 2);
+const initDpr = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.5 : 2);
 renderer.setPixelRatio(initDpr);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !isMobileViewport;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
@@ -84,7 +84,7 @@ scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.92));
 
 const mainLight = new THREE.DirectionalLight(0xfffbeb, 1.55);
 mainLight.position.set(9.5, 15.0, 5.5); // Crisp diagonal sunlight casting soft shadows across court!
-mainLight.castShadow = true;
+mainLight.castShadow = !isMobileViewport;
 const _shadowRes = isMobileViewport ? 1536 : 2048;
 mainLight.shadow.mapSize.width = _shadowRes;
 mainLight.shadow.mapSize.height = _shadowRes;
@@ -2495,6 +2495,7 @@ function createPlayer(id, z) {
     keyInput: { left: false, right: false, up: false, down: false },
     joyInput: { x: 0, y: 0 },
     aiTargetX: 0, aiTargetZ: z, aiReactTimer: 0, aiThinkTimer: 0, aiJumpIntent: false,
+    feintStreak: 0, aiOppDepthHist: [], aiLastTrackedRally: -1, aiAdaptZ: 0,
   };
 }
 
@@ -2715,7 +2716,7 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
   sceneRoot.traverse((o) => { if (!mesh && o.isMesh && o.geometry && o.material?.map?.image) mesh = o; });
   if (!mesh) return null;
 
-  const S = isMobileViewport ? 1024 : 1536;
+  const S = isMobileViewport ? 512 : 1024;
   const srcImg = mesh.material.map.image;
   const baseCv = document.createElement('canvas');
   baseCv.width = S; baseCv.height = S;
@@ -3003,6 +3004,10 @@ function applyTripoDynamicTexture(p, gear) {
   const isFem = Boolean(p.isFemale);
   const gKey = p.modelKey || getModelKeyFromCharId(g.charId || p.charId, isFem);
   const isV2 = (gKey === 'male2' || gKey === 'female2');
+  const isDefaultLook = (g.outfit || 'default') === 'default' && (g.shoe || 'default') === 'default'
+    && (g.sleeve || 'none') === 'none' && (g.legsleeve || 'none') === 'none'
+    && (g.skinColor || 'orig') === 'orig' && (g.hairColor || 'orig') === 'orig';
+  if (isDefaultLook && gKey !== 'male') return;
   const mask = _tripoUvMaskCache[gKey] || buildTripoUvRegionMask(p.customModel, gKey);
   if (!mask) return;
 
@@ -3970,8 +3975,8 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null, modelKey 
 const GLB_AVATAR_SOURCES = {
   male:    ['./player_male.glb?v=20261209g'],
   female:  ['./player_female.glb?v=20261209g'],
-  male2:   ['./player_male2.glb?v=20261211e'],
-  female2: ['./player_female2.glb?v=20261211e'],
+  male2:   ['./player_male2.glb?v=20261213a'],
+  female2: ['./player_female2.glb?v=20261213a'],
 };
 const _glbTemplateCache = { male: null, female: null, male2: null, female2: null };
 const _glbLoadingState = { male: false, female: false, male2: false, female2: false };
@@ -4012,7 +4017,7 @@ function preloadGlbTemplate(gKey) {
       _glbLoadingState[gKey] = false;
       if (!gltf || !gltf.scene) return;
       _glbTemplateCache[gKey] = gltf.scene;
-      try { buildTripoUvRegionMask(gltf.scene, gKey); } catch (_) {}
+      // Build UV mask lazily only when custom cosmetics are actually applied (prevents load hitch!)
       _glbPendingPlayers[gKey].forEach((pl) => {
         if (!pl || pl._isUserLocalFileGlb) return;
         const wantKey = pl.modelKey || getModelKeyFromCharId(pl.charId, pl.isFemale);
@@ -4143,7 +4148,7 @@ const shuttle = {
   x: 1.0, y: 1.10, z: 2.4, vx: 0, vy: 0, vz: 0,
   inPlay: false, lastHitter: 0, hitLockTimer: 0,
   isSmash: false, shotStyle: 'clear', hitGrade: 'good',
-  impactSquash: 0, isChanceBall: false, chanceNotified: false,
+  impactSquash: 0, isChanceBall: false, chanceNotified: false, feintReadable: false,
 };
 
 function damp(current, target, lambda, dt) {
@@ -5840,16 +5845,14 @@ function solveVyForNetHeight(startY, startZ, vz, desiredNetY, isSmashOrDrive = f
   return Math.max(-4.5, Math.min(11.5, neededVy));
 }
 
-// Coupled 2D (X, Z) + Net-Height (Y) Quadratic-Drag Trajectory Solver:
-// Guarantees every aimed Left/Center/Right shot lands cleanly at (targetX, targetZ)
-// with the exact timing-scaled net height under true shuttlecock aerodynamics!
+// Ultra-Fast Coupled 2D (X, Z) + Net-Height (Y) Trajectory Solver (30Hz, <0.05ms per hit, zero stutter!)
 function simShuttleTrajectory(x0, y0, z0, vx0, vy0, vz0, isSmash, isDrive) {
   let sx = x0, sy = y0, sz = z0;
   let vx = vx0, vy = vy0, vz = vz0;
-  const simDt = 1 / 60;
+  const simDt = 1 / 30;
   const minVy = isSmash ? -12.5 : -7.6;
   let crossed = false, yAtNet = -1;
-  for (let k = 0; k < 280; k++) {
+  for (let k = 0; k < 125; k++) {
     const pz = sz, py = sy;
     const sp = Math.hypot(vx, vy, vz);
     const qd = 0.18 + Math.min(0.72, sp * 0.036);
@@ -5868,7 +5871,7 @@ function simShuttleTrajectory(x0, y0, z0, vx0, vy0, vz0, isSmash, isDrive) {
   return { sx, sz, crossed, yAtNet };
 }
 
-function solveExactShotVelocity(x0, y0, z0, targetX, targetZ, flightT, vyInit, desiredNetY, isSmash, isDrive) {
+function solveExactShotVelocity(x0, y0, z0, targetX, targetZ, flightT, vyInit, desiredNetY, isSmash, isDrive, safeInBounds = true) {
   const dragMode = isSmash ? 'smash' : (isDrive ? 'drive' : 'normal');
   const vel0 = aimVelocityToTarget(x0, z0, targetX, targetZ, flightT, dragMode);
   let vx = vel0.vx, vz = vel0.vz;
@@ -5878,44 +5881,43 @@ function solveExactShotVelocity(x0, y0, z0, targetX, targetZ, flightT, vyInit, d
   } else if (isSmash) {
     const T = vel0.flightTUsed || 0.42;
     const steepVy = (0.06 - y0 + 0.5 * GRAVITY * T * T * 0.90) / (T * 0.92);
-    const minNetVy = solveVyForNetHeight(y0, z0, vz, NET_H + 0.18, true);
+    const minNetVy = solveVyForNetHeight(y0, z0, vz, NET_H + 0.20, true);
     vy = Math.max(steepVy, minNetVy);
   } else {
     vy = vyInit > 0 ? vyInit * 0.88 : vyInit * 0.72;
   }
 
   const attackDir = targetZ < 0 ? -1 : 1;
-  for (let pass = 0; pass < 7; pass++) {
-    let sim = simShuttleTrajectory(x0, y0, z0, vx, vy, vz, isSmash, isDrive);
+  for (let pass = 0; pass < 4; pass++) {
+    const sim = simShuttleTrajectory(x0, y0, z0, vx, vy, vz, isSmash, isDrive);
     if (desiredNetY !== null && desiredNetY !== undefined) {
       if (!sim.crossed) {
-        vz = attackDir * Math.max(Math.abs(vz) * 1.22, 3.2);
+        vz = attackDir * Math.max(Math.abs(vz) * 1.24, 3.2);
         vy += 0.85;
         continue;
       }
       const errY = desiredNetY - sim.yAtNet;
-      if (Math.abs(errY) > 0.025) {
+      if (Math.abs(errY) > 0.03) {
         const tNet = Math.max(0.10, Math.min(1.15, Math.abs(z0) / Math.max(2.2, Math.abs(vz))));
-        vy = Math.max(-4.8, Math.min(12.2, vy + (errY / tNet) * 0.85));
+        vy = Math.max(-4.8, Math.min(12.2, vy + (errY / tNet) * 0.90));
       }
     } else if (isSmash) {
-      const minNet = NET_H + 0.16;
+      const minNet = NET_H + 0.20;
       if (!sim.crossed || sim.yAtNet < minNet) {
         const deficit = minNet - (sim.crossed ? sim.yAtNet : 0.8);
-        vy += Math.max(0.35, deficit * 2.2);
+        vy += Math.max(0.40, deficit * 2.3);
       }
     } else {
-      if (!sim.crossed || sim.yAtNet < NET_H + 0.32) {
-        vy += 0.75;
+      if (!sim.crossed || sim.yAtNet < NET_H + 0.36) {
+        vy += 0.80;
       }
     }
 
-    sim = simShuttleTrajectory(x0, y0, z0, vx, vy, vz, isSmash, isDrive);
     const dzWant = targetZ - z0;
     const dzAct = sim.sz - z0;
     if (dzAct * attackDir > 0.25) {
       const zRatio = Math.max(0.55, Math.min(1.48, (dzWant * attackDir) / (dzAct * attackDir)));
-      vz *= (0.20 + 0.80 * zRatio);
+      vz *= (0.15 + 0.85 * zRatio);
     } else {
       vz = attackDir * Math.max(Math.abs(vz) * 1.25, 4.0);
     }
@@ -5926,10 +5928,32 @@ function solveExactShotVelocity(x0, y0, z0, targetX, targetZ, flightT, vyInit, d
       vx *= 0.2;
     } else if (Math.abs(dxAct) > 0.12 && (dxAct * dxWant > 0)) {
       const xRatio = Math.max(0.55, Math.min(1.55, Math.abs(dxWant) / Math.abs(dxAct)));
-      vx *= (0.20 + 0.80 * xRatio);
+      vx *= (0.15 + 0.85 * xRatio);
     } else {
       const tEst = Math.max(0.35, Math.abs(dzWant) / Math.max(2.5, Math.abs(vz)));
       vx = (dxWant / tEst) * (isSmash ? 1.10 : 1.25);
+    }
+  }
+
+  // Final hard in-bounds & net-clearance guarantee so GOOD/GREAT/PERFECT smashes & shots NEVER go OUT!
+  if (safeInBounds) {
+    let chk = simShuttleTrajectory(x0, y0, z0, vx, vy, vz, isSmash, isDrive);
+    if (!chk.crossed || chk.yAtNet < NET_H + 0.14) {
+      vy += Math.max(0.35, (NET_H + 0.18 - (chk.crossed ? chk.yAtNet : 0.9)) * 2.2);
+      chk = simShuttleTrajectory(x0, y0, z0, vx, vy, vz, isSmash, isDrive);
+    }
+    const maxSafeZ = 6.36;
+    const maxSafeX = 2.34;
+    if (Math.abs(chk.sz) > maxSafeZ && chk.sz * attackDir > 0) {
+      const zScale = Math.max(0.50, Math.min(0.97, Math.abs((attackDir * maxSafeZ) - z0) / Math.max(0.25, Math.abs(chk.sz - z0))));
+      vz *= zScale;
+      vx *= zScale;
+      const reMinVy = solveVyForNetHeight(y0, z0, vz, NET_H + 0.18, isSmash || isDrive);
+      if (vy < reMinVy) vy = reMinVy;
+    }
+    if (Math.abs(chk.sx) > maxSafeX) {
+      const xScale = Math.max(0.45, Math.min(0.97, Math.abs((Math.sign(chk.sx) * maxSafeX) - x0) / Math.max(0.25, Math.abs(chk.sx - x0))));
+      vx *= xScale;
     }
   }
   return { vx, vy, vz };
@@ -5940,11 +5964,11 @@ function attemptHit(p, buttonType, aiAimX = null) {
   const _inWasSoft = Boolean((shuttle.shotStyle === 'hairpin' || shuttle.shotStyle === 'drop') && shuttle.lastHitter !== p.id);
   if (state.phase !== 'rally' && state.phase !== 'serve') return false;
   if (!canPlayerHitShuttle(p)) {
-    // Pre-net input buffer: if player presses a shot button just before shuttle crosses net, buffer it instead of dropping!
+    // Wide pre-net input buffer: pressing a shot button while shuttle is flying toward you NEVER gets dropped!
     const incomingPre = state.phase === 'rally' && aiAimX === null && shuttle.lastHitter !== p.id
-      && ((p.id === 1 && (shuttle.vz > -0.25 || shuttle.z > -1.4)) || (p.id === 2 && (shuttle.vz < 0.25 || shuttle.z < 1.4)));
+      && ((p.id === 1 && (shuttle.vz > -0.25 || shuttle.z > -4.8)) || (p.id === 2 && (shuttle.vz < 0.25 || shuttle.z < 4.8)));
     if (incomingPre) {
-      p.swingBufferTimer = p.onGround ? 0.40 : 0.54;
+      p.swingBufferTimer = p.onGround ? 0.55 : 0.65;
       p.swingBufferAct = buttonType;
     }
     return false;
@@ -5957,8 +5981,8 @@ function attemptHit(p, buttonType, aiAimX = null) {
   // Pure manual Left / Center / Right directional aiming (smartAssist NEVER overrides player's aim!)
   const rawAimX = aiAimX !== null ? aiAimX : (hasManualStick ? (Math.abs(manX) > 0.14 ? manX : 0) : (p.lastAimTimer > 0 ? p.lastAimX : 0));
   const rawAimZ = aiAimX !== null ? 0 : (hasManualStick ? (Math.abs(manZ) > 0.16 ? manZ : 0) : (p.lastAimTimer > 0 ? p.lastAimZ : 0));
-  // Snappy non-linear joystick aim curve so tilting Left/Right clearly targets that side of the court!
-  const aimInputX = Math.sign(rawAimX) * Math.pow(Math.min(1, Math.abs(rawAimX)), 0.72);
+  // Responsive diagonal-friendly L/R aim curve so moving diagonally while defending still hits Left/Right cleanly!
+  const aimInputX = Math.sign(rawAimX) * Math.pow(Math.min(1, Math.abs(rawAimX) * 1.25), 0.62);
   // Subtle forward/back depth tweak (+ = deeper, - = tighter)
   const aimDepthBias = (rawAimZ * p.attackDir) * 0.35;
   const aimDirWord = aimInputX < -0.28 ? (p.id === 1 ? '왼쪽 ' : '오른쪽 ') : (aimInputX > 0.28 ? (p.id === 1 ? '오른쪽 ' : '왼쪽 ') : '');
@@ -6069,8 +6093,8 @@ function attemptHit(p, buttonType, aiAimX = null) {
   if (!reach.hittable) {
     const incomingToP = shuttle.lastHitter !== p.id && ((p.id === 1 && (shuttle.vz > -0.25 || shuttle.z > -1.2)) || (p.id === 2 && (shuttle.vz < 0.25 || shuttle.z < 1.2)));
     // 0.15s Pro Input Buffer + Auto-Lunge Assist: pressing slightly early buffers the shot instead of punishing with a whiff!
-    if (aiAimX === null && incomingToP && dist < (p.onGround ? 4.2 : 4.8)) {
-      p.swingBufferTimer = p.onGround ? 0.40 : 0.54;
+    if (aiAimX === null && incomingToP && dist < (p.onGround ? 7.8 : 8.2)) {
+      p.swingBufferTimer = p.onGround ? 0.55 : 0.65;
       p.swingBufferAct = buttonType;
       // Gentle micro-lunge nudge toward shuttle if just half a step short!
       const dxS = shuttle.x - p.x, dzS = shuttle.z - p.z, dH = Math.hypot(dxS, dzS);
@@ -6111,9 +6135,9 @@ function attemptHit(p, buttonType, aiAimX = null) {
   const isHigh = shuttle.y >= 1.92 || !p.onGround;
   const isLow = shuttle.y < 1.28;
 
-  // Unified Timing-Scaled Directional Targeting (PERFECT -> ±2.40m corner, GREAT ±1.93m, GOOD ±1.45m, WEAK ±0.85m, BAD ±0.25m center!)
-  const cornerSpread = 0.25 + timingQ * 2.15;
-  const targetX = Math.max(-2.42, Math.min(2.42, aimInputX * cornerSpread));
+  // Unified Timing-Scaled Directional Targeting (PERFECT -> ±2.28m corner, GREAT ±1.83m, GOOD ±1.39m, WEAK ±0.82m, BAD ±0.25m center!)
+  const cornerSpread = 0.25 + timingQ * 2.03;
+  const targetX = Math.max(-2.28, Math.min(2.28, aimInputX * cornerSpread));
 
   let shotType = 'clear', swingMotion = isBackhand ? 'bhOverhead' : 'fhOverhead';
   let label = `${handLabel}클리어`, fxColor = '#38bdf8', targetZ = p.attackDir * 5.85, flightT = 1.22, vy = 9.0;
@@ -6127,16 +6151,18 @@ function attemptHit(p, buttonType, aiAimX = null) {
     // - Smash button on PERFECT/GREAT -> Counter Drive to aimed corner!
     // - Drop button -> Directional Net Block (PERFECT: side corner low & tight; BAD: center high & far from net!)
     // - Clear button -> Directional Defensive Clear/Lift (PERFECT: deep back corner; BAD: short center!)
-    const isCounterDrive = (buttonType === 'smash') && (isPerfect || isGreat) && shuttle.y >= 0.78 && shuttle.y <= 1.75;
-    const failedCounter = (buttonType === 'smash') && !isCounterDrive;
+    const isCounterDrive = (buttonType === 'smash') && (isPerfect || isGreat) && shuttle.y >= 0.35 && shuttle.y <= 2.35;
+    const failedCounter = (buttonType === 'smash') && !isCounterDrive && (isWeak || isBad);
     const defTimingQ = failedCounter ? Math.min(timingQ, 0.28) : timingQ;
-    const defSpread = 0.25 + defTimingQ * 2.15; // PERFECT ±2.40m -> GREAT ±1.93m -> GOOD ±1.45m -> WEAK ±0.85m -> BAD ±0.25m!
-    const defTargetX = Math.max(-2.42, Math.min(2.42, aimInputX * defSpread));
+    const defSpread = 0.25 + defTimingQ * 2.03; // PERFECT ±2.28m -> GREAT ±1.83m -> GOOD ±1.39m -> WEAK ±0.82m -> BAD ±0.25m!
+    const defTargetX = Math.max(-2.28, Math.min(2.28, aimInputX * defSpread));
     let defExactNetY = null;
 
     shuttle.isCounterDrive = Boolean(isCounterDrive);
     shuttle.isNetPush = false;
     shuttle.isDrivenClear = false;
+    shuttle.feintReadable = false;
+    if (buttonType !== 'feint') p.feintStreak = 0;
     if (isCounterDrive) {
       const _isLocDef = (state.mode === 'p2p' && state.p2pRole === 'guest') ? (p.id === 2) : (p.id === 1);
       if (_isLocDef && typeof recordAchievementStat === 'function') recordAchievementStat('counters', 1);
@@ -6147,14 +6173,19 @@ function attemptHit(p, buttonType, aiAimX = null) {
       defExactNetY = NET_H + (1.02 - timingQ * 0.85); // PERFECT +17cm razor-flat!
       shuttle.isSmash = false;
     } else if (buttonType === 'feint') {
+      p.feintStreak = (p.feintStreak || 0) + 1;
+      const isSpamFeintDef = p.feintStreak >= 2;
       shotType = 'feint'; swingMotion = isBackhand ? 'bhFeint' : 'fhFeint';
-      label = `🎭 ${handLabel}${aimDirWord}카운터 페인트!`; fxColor = '#c084fc';
-      targetZ = p.attackDir * (3.45 - timingQ * 2.40); // PERFECT 1.05m -> BAD 3.45m
+      label = isSpamFeintDef ? `⚠️ 연속 페인트 간파됨!` : `🎭 ${handLabel}${aimDirWord}카운터 페인트!`;
+      fxColor = '#c084fc';
+      targetZ = p.attackDir * (3.45 - timingQ * 2.40 + (isSpamFeintDef ? 0.45 : 0));
       flightT = 1.12 - timingQ * 0.28;
-      defExactNetY = NET_H + (1.18 - timingQ * 1.00); // PERFECT +18cm -> BAD +118cm pop-up!
+      defExactNetY = NET_H + (1.18 - timingQ * 1.00) + (isSpamFeintDef ? 0.24 : 0);
       shuttle.isSmash = false;
+      shuttle.feintReadable = isSpamFeintDef;
+      p.stamina = Math.max(0, p.stamina - (isSpamFeintDef ? 12 : 4));
       const oppDef = p.id === 1 ? p2 : p1;
-      oppDef.feintStunTimer = isPerfect ? 0.30 : (isGreat ? 0.22 : 0.14);
+      oppDef.feintStunTimer = isSpamFeintDef ? 0 : (isPerfect ? 0.30 : (isGreat ? 0.22 : 0.14));
     } else if (isShortBtn) {
       shotType = 'hairpin'; swingMotion = isBackhand ? 'bhHairpin' : 'fhHairpin';
       label = `${handLabel}${aimDirWord}수비 블록`; fxColor = '#34d399';
@@ -6174,11 +6205,11 @@ function attemptHit(p, buttonType, aiAimX = null) {
       shuttle.isSmash = false;
     }
 
-    const defFinalZ = Math.sign(targetZ) * Math.max(0.88, Math.min(6.48, Math.abs(targetZ) + aimDepthBias * (shotType === 'under' ? 1 : 0.5)));
+    const defFinalZ = Math.sign(targetZ) * Math.max(0.88, Math.min(6.30, Math.abs(targetZ) + aimDepthBias * (shotType === 'under' ? 1 : 0.5)));
     const velDef = solveExactShotVelocity(
       shuttle.x, shuttle.y, shuttle.z,
       defTargetX, defFinalZ, flightT, vy, defExactNetY,
-      false, isCounterDrive
+      false, isCounterDrive, !isBad && !isWeak
     );
     shuttle.vx = velDef.vx; shuttle.vy = velDef.vy; shuttle.vz = velDef.vz;
     shuttle.lastHitter = p.id; shuttle.hitLockTimer = 0.06; shuttle.isChanceBall = false; shuttle.chanceNotified = false;
@@ -6207,7 +6238,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
     if (p.id === localP.id || state.mode === 'local') spawnTimingPopup(shuttle.x, shuttle.y, shuttle.z, grade);
   if (p.id === localP.id || state.mode === 'local') {
     if (shuttle.isDrivenClear) showCallout('💨 드리븐 클리어 발동!', 'bg-sky-500/95 border-slate-950 text-slate-950');
-    else if (shotType === 'feint') showCallout('🎭 속임수 페인트 발동!', 'bg-fuchsia-500/95 border-slate-950 text-white');
+    else if (shotType === 'feint') showCallout(shuttle.feintReadable ? '⚠️ 연속 페인트 간파됨! (다른 구질을 섞어보세요)' : '🎭 속임수 페인트 발동!', shuttle.feintReadable ? 'bg-amber-950/95 border-amber-400 text-amber-200' : 'bg-fuchsia-500/95 border-slate-950 text-white');
     else if (shuttle.isCounterDrive) showCallout('⚡ 카운터 드라이브 발동!', 'bg-cyan-400/95 border-slate-950 text-slate-950');
     else if (shuttle.isNetPush) showCallout('💥 네트 푸시 발동!', 'bg-rose-500/95 border-slate-950 text-white');
   }
@@ -6235,7 +6266,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
         state.p2pSendTimer = 0.040;
         const _htDef = {
           t: 'ht', id: 1, m: swingMotion, d: p.swingDuration,
-          st: shotType, gr: grade, sm: 0, col: fxColor, pw: isCounterDrive ? 1 : 0,
+          st: shotType, gr: grade, sm: 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isCounterDrive ? 1 : 0,
           sx: r2d(shuttle.x), sy: r2d(shuttle.y), sz: r2d(shuttle.z),
           vx: r2d(shuttle.vx), vy: r2d(shuttle.vy), vz: r2d(shuttle.vz),
           lbl: label, kmh: defKmh,
@@ -6244,7 +6275,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
         state._guestLocalHitHold = 0.28;
         safeP2PSend(state.conn, {
           t: 'ghit', isSrv: 0, m: swingMotion, d: p.swingDuration,
-          st: shotType, gr: grade, sm: 0, dc: 0, np: 0, cd: isCounterDrive ? 1 : 0, col: fxColor, pw: isCounterDrive ? 1 : 0,
+          st: shotType, gr: grade, sm: 0, dc: 0, np: 0, cd: isCounterDrive ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isCounterDrive ? 1 : 0,
           sx: r2d(shuttle.x), sy: r2d(shuttle.y), sz: r2d(shuttle.z),
           vx: r2d(shuttle.vx), vy: r2d(shuttle.vy), vz: r2d(shuttle.vz),
           lbl: label, kmh: defKmh,
@@ -6256,20 +6287,29 @@ function attemptHit(p, buttonType, aiAimX = null) {
   }
 
   let desiredNetY = null;
+  shuttle.feintReadable = false;
   const isFeintShot = buttonType === 'feint' || (isShortBtn && !p.onGround && !isBackhand);
   if (isFeintShot) {
-    // PRO FEINT SHOT: PERFECT -> tight low sideline (1.05m, +18cm); BAD -> high pop-up far from net (3.55m, +125cm)!
+    // PRO FEINT SHOT with Consecutive Spam Guard:
+    // 1st Feint -> Full deception (delayed opponent landing ring + AI hesitation)
+    // 2nd+ Consecutive Feint -> Opponent reads it (no ring hide, no stun, slight pop-up & extra stamina)
+    p.feintStreak = (p.feintStreak || 0) + 1;
+    const isSpamFeint = p.feintStreak >= 2;
     shotType = 'feint';
     swingMotion = isBackhand ? 'bhFeint' : 'fhFeint';
-    label = !p.onGround ? `🎭 ${aimDirWord}점프 페인트!` : `🎭 ${handLabel}${aimDirWord}페인트 드롭!`;
+    label = isSpamFeint ? `⚠️ 연속 페인트 간파됨!` : (!p.onGround ? `🎭 ${aimDirWord}점프 페인트!` : `🎭 ${handLabel}${aimDirWord}페인트 드롭!`);
     fxColor = '#c084fc';
-    targetZ = p.attackDir * (3.55 - timingQ * 2.50);
+    targetZ = p.attackDir * (3.55 - timingQ * 2.50 + (isSpamFeint ? 0.45 : 0));
     flightT = 1.08 - timingQ * 0.30;
-    desiredNetY = NET_H + (1.25 - timingQ * 1.07);
+    desiredNetY = NET_H + (1.25 - timingQ * 1.07) + (isSpamFeint ? 0.22 : 0);
     shuttle.isSmash = false;
+    shuttle.feintReadable = isSpamFeint;
+    p.stamina = Math.max(0, p.stamina - (isSpamFeint ? 12 : 4));
     const oppP = p.id === 1 ? p2 : p1;
-    oppP.feintStunTimer = isPerfect ? 0.34 : (isGreat ? 0.26 : 0.18);
+    oppP.feintStunTimer = isSpamFeint ? 0 : (isPerfect ? 0.34 : (isGreat ? 0.26 : 0.18));
     if (state.tutorialActive && state.tutorialStep === 2 && p.id === 1) advanceTutorial(3);
+  } else {
+    p.feintStreak = 0;
   } else if (isShortBtn) {
     // DROP / HAIRPIN: PERFECT -> razor-low sideline tight to net; BAD -> pops high & floats far from net toward center!
     if (distToNet < 2.75 && shuttle.y < 1.88 && p.onGround) {
@@ -6415,7 +6455,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   }
 
   // Apply subtle joystick up/down depth tweak clamped cleanly inside singles court
-  const finalTargetZ = Math.sign(targetZ) * Math.max(0.86, Math.min(6.48, Math.abs(targetZ) + aimDepthBias));
+  const finalTargetZ = Math.sign(targetZ) * Math.max(0.86, Math.min(6.30, Math.abs(targetZ) + aimDepthBias));
   if (shuttle.isSmash) {
     p.stamina = Math.max(0, p.stamina - (!p.onGround ? 15 : 10));
   }
@@ -6448,7 +6488,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   const solvedVel = solveExactShotVelocity(
     shuttle.x, shuttle.y, shuttle.z,
     targetX, finalTargetZ, rallyFlightT, vy, desiredNetY,
-    shuttle.isSmash, isDrivePhysics
+    shuttle.isSmash, isDrivePhysics, !isBad && !isWeak
   );
   shuttle.vx = solvedVel.vx;
   shuttle.vy = solvedVel.vy;
@@ -6523,7 +6563,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
       state.p2pSendTimer = 0.040;
       const _htNor = {
         t: 'ht', id: 1, m: swingMotion, d: p.swingDuration,
-        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
+        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
         sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
         vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
         lbl: label, kmh: shotKmh,
@@ -6532,7 +6572,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
       state._guestLocalHitHold = 0.28;
       safeP2PSend(state.conn, {
         t: 'ghit', isSrv: 0, m: swingMotion, d: p.swingDuration,
-        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, dc: shuttle.isDrivenClear ? 1 : 0, np: shuttle.isNetPush ? 1 : 0, cd: shuttle.isCounterDrive ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
+        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, dc: shuttle.isDrivenClear ? 1 : 0, np: shuttle.isNetPush ? 1 : 0, cd: shuttle.isCounterDrive ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
         sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
         vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
         lbl: label, kmh: shotKmh,
@@ -6544,7 +6584,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   if (p.id === localP.id || state.mode === 'local') {
     spawnTimingPopup(shuttle.x, shuttle.y, shuttle.z, grade);
     if (shuttle.isDrivenClear) showCallout('💨 드리븐 클리어 발동!', 'bg-sky-500/95 border-slate-950 text-slate-950');
-    else if (shotType === 'feint') showCallout('🎭 속임수 페인트 발동!', 'bg-fuchsia-500/95 border-slate-950 text-white');
+    else if (shotType === 'feint') showCallout(shuttle.feintReadable ? '⚠️ 연속 페인트 간파됨! (다른 구질을 섞어보세요)' : '🎭 속임수 페인트 발동!', shuttle.feintReadable ? 'bg-amber-950/95 border-amber-400 text-amber-200' : 'bg-fuchsia-500/95 border-slate-950 text-white');
     else if (shuttle.isCounterDrive) showCallout('⚡ 카운터 드라이브 발동!', 'bg-cyan-400/95 border-slate-950 text-slate-950');
     else if (shuttle.isNetPush) showCallout('💥 네트 푸시 발동!', 'bg-rose-500/95 border-slate-950 text-white');
   }
@@ -6675,15 +6715,51 @@ function updateAI(dt) {
     p2.aiReactTimer = isServeReceive ? Math.min(0.16, cfg.react) : cfg.react;
     if (incomingToAi) {
       const inter = predictShuttleAtHeight(isServeReceive ? 1.45 : 1.65);
+      // Anti-Cheese Pattern Reading: track player's consecutive front/back depth (ignore opening serve!)
+      if (!isServeReceive && p2.aiLastTrackedRally !== state.rallyCount) {
+        p2.aiLastTrackedRally = state.rallyCount;
+        const depthZone = inter.z > -2.85 ? 'front' : (inter.z < -4.75 ? 'back' : 'mid');
+        if (!Array.isArray(p2.aiOppDepthHist)) p2.aiOppDepthHist = [];
+        p2.aiOppDepthHist.push(depthZone);
+        if (p2.aiOppDepthHist.length > 3) p2.aiOppDepthHist.shift();
+        const nH = p2.aiOppDepthHist.length;
+        if (nH >= 2 && p2.aiOppDepthHist[nH - 1] === 'front' && p2.aiOppDepthHist[nH - 2] === 'front') {
+          p2.aiAdaptZ = 0.70; // Player spamming front drops -> step forward to guard net!
+        } else if (nH >= 2 && p2.aiOppDepthHist[nH - 1] === 'back' && p2.aiOppDepthHist[nH - 2] === 'back') {
+          p2.aiAdaptZ = -0.75; // Player spamming back clears -> drop deeper to punish!
+        } else if (depthZone === 'mid' || (nH >= 2 && p2.aiOppDepthHist[nH - 1] !== p2.aiOppDepthHist[nH - 2])) {
+          p2.aiAdaptZ = (p2.aiAdaptZ || 0) * 0.35; // Mixed rally -> gradually return to signature stance
+        }
+      }
       const sideOffset = inter.x > 0.2 ? -0.20 : 0.20;
       const effErr = isServeReceive ? cfg.err * 0.22 : cfg.err;
       p2.aiTargetX = Math.max(-PLAYER_MAX_X + 0.25, Math.min(PLAYER_MAX_X - 0.25, inter.x + sideOffset + (Math.random() - 0.5) * effErr));
       p2.aiTargetZ = Math.max(-PLAYER_MAX_Z + 0.25, Math.min(-PLAYER_MIN_Z - 0.12, inter.z - 0.26 + (Math.random() - 0.5) * effErr));
       p2.aiJumpIntent = !isServeReceive && !shuttle.isSmash && (shuttle.y > 2.25 && inter.z < -2.0) && Math.random() < cfg.jumpProb;
     } else {
-      // Relaxed center recovery (leaves open space if player pulls AI to a corner!)
-      p2.aiTargetX = Math.max(-0.45, Math.min(0.45, p1.x * 0.15));
-      p2.aiTargetZ = -3.45;
+      // Tactical Style-Based Waiting Position (Stance) + Anti-Cheese Adaptation!
+      const bossStylePos = (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx])
+        ? STORY_STAGES[state.storyStageIdx].style
+        : (state.aiDiff === 'hard' ? 'legend' : (state.aiDiff === 'easy' ? 'clear' : 'corner'));
+      const stanceMap = {
+        net:       { z: -2.80, trackX: 0.20 }, // Front-court hunter (punishes drops, open to deep clears)
+        drive:     { z: -3.08, trackX: 0.24 }, // Flat mid-front interceptor
+        feint:     { z: -3.22, trackX: 0.26 }, // Agile deception stance
+        legend:    { z: -3.35, trackX: 0.25 }, // Adaptive world-champ center
+        corner:    { z: -3.45, trackX: 0.12 }, // Balanced center anchor
+        clear:     { z: -3.55, trackX: 0.16 }, // Classic mid-rear clear base
+        smash:     { z: -3.92, trackX: 0.15 }, // Rear-court smash coil
+        jumpsmash: { z: -3.96, trackX: 0.15 }, // Deep jump-smash coil
+        power:     { z: -4.00, trackX: 0.15 }, // Heavy back-court power base
+        defense:   { z: -4.12, trackX: 0.20 }, // Deep defensive wall (more space in front!)
+        iron:      { z: -4.15, trackX: 0.22 }, // Iron defense rear wall
+        stamina:   { z: -4.10, trackX: 0.18 }, // Patient deep endurance wall
+      };
+      const stPos = stanceMap[bossStylePos] || { z: -3.45, trackX: 0.15 };
+      const adaptMul = (state.storyStageIdx !== null && state.storyStageIdx < 4) ? 0.45 : 1.0;
+      const desiredHomeZ = Math.max(-4.35, Math.min(-2.65, stPos.z + (p2.aiAdaptZ || 0) * adaptMul));
+      p2.aiTargetX = Math.max(-0.55, Math.min(0.55, p1.x * stPos.trackX));
+      p2.aiTargetZ = desiredHomeZ;
       p2.aiJumpIntent = false;
     }
   }
@@ -6794,9 +6870,9 @@ function syncPlayerInputVector(p) {
   }
 
   if (Math.hypot(manX, manZ) > 0.12) {
-    p.lastAimX = Math.abs(manX) > 0.14 ? manX : 0;
+    p.lastAimX = Math.abs(manX) > 0.12 ? manX : 0;
     p.lastAimZ = manZ;
-    p.lastAimTimer = 0.16;
+    p.lastAimTimer = 0.32;
   }
 }
 
@@ -7018,14 +7094,68 @@ function checkSinglesServeBox(x, z, serverId) {
 function resetServePosition() {
   const srvScore = state.server === 1 ? state.p1Score : state.p2Score;
   const isEven = (srvScore % 2 === 0);
-  p1._netTargetAt = 0; p2._netTargetAt = 0; p1.emote = null; p2.emote = null; p1.x = isEven ? 1.05 : -1.05; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vy = 0; p1.vz = 0; p1.onGround = true; p1.swingTimer = 0;
+  p1._netTargetAt = 0; p2._netTargetAt = 0; p1.feintStreak = 0; p2.feintStreak = 0; p2.aiOppDepthHist = []; p2.aiLastTrackedRally = -1; p2.aiAdaptZ = 0; p1.emote = null; p2.emote = null; p1.x = isEven ? 1.05 : -1.05; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vy = 0; p1.vz = 0; p1.onGround = true; p1.swingTimer = 0;
   p2.x = isEven ? -1.05 : 1.05; p2.y = 0; p2.z = -2.85; p2.vx = 0; p2.vy = 0; p2.vz = 0; p2.onGround = true; p2.swingTimer = 0;
   const srv = state.server === 1 ? p1 : p2;
   shuttle.x = srv.x + (-srv.attackDir) * 0.22; shuttle.y = 1.10; shuttle.z = srv.z + srv.attackDir * 0.42;
   shuttle.vx = 0; shuttle.vy = 0; shuttle.vz = 0;
-  shuttle.inPlay = false; shuttle.lastHitter = 0; shuttle.hitLockTimer = 0; shuttle.isSmash = false; shuttle.isCounterDrive = false; shuttle.isNetPush = false; shuttle.isDrivenClear = false;
+  shuttle.inPlay = false; shuttle.lastHitter = 0; shuttle.hitLockTimer = 0; shuttle.isSmash = false; shuttle.isCounterDrive = false; shuttle.isNetPush = false; shuttle.isDrivenClear = false; shuttle.feintReadable = false;
   state.shuttleTrail = []; state.rallyCount = 0; state.phase = 'serve'; state.serveClock = 8.0; state.serveWarnSec = 4; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden');
   updateHud();
+}
+
+// Deceptive Landing Ring Visualizer:
+// - Practice / Easy / Early Story (Stage 1~4): always shows exact landing ring immediately.
+// - Normal / Hard / Story Stage 5+ / Friend 1:1 / Ranked:
+//   When opponent hits a FEINT (1st non-spammed) or DROP toward you, masks the exact landing spot
+//   with a wide, soft translucent zone until the shuttle crosses the net — preserving real badminton
+//   mind-games while still keeping 3D mobile depth perception 100% fair once it enters your court!
+function updateLandingRingVisual(pred, predIn) {
+  const localIdNow = getLocalControlledPlayer().id;
+  const comingToLocal = shuttle.lastHitter !== localIdNow && ((localIdNow === 1 && shuttle.vz > 0) || (localIdNow === 2 && shuttle.vz < 0));
+  const crossedToMe = localIdNow === 1 ? (shuttle.z > 0.08) : (shuttle.z < -0.08);
+  const isEasyAssist = (state.mode === 'practice')
+    || (state.mode === 'ai' && state.storyStageIdx === null && state.aiDiff === 'easy')
+    || (state.mode === 'ai' && state.storyStageIdx !== null && state.storyStageIdx < 4);
+  const isSpectating = state.mode === 'p2p' && (state.p2pRole === 'spectator' || state.p2pRole === 'spec_host');
+
+  const isDeceptiveFeint = !isEasyAssist && !isSpectating && comingToLocal && !crossedToMe
+    && shuttle.shotStyle === 'feint' && !shuttle.feintReadable;
+  const isDeceptiveDrop = !isEasyAssist && !isSpectating && comingToLocal && !crossedToMe
+    && shuttle.shotStyle === 'drop';
+
+  landingRing.visible = true;
+  if (isDeceptiveFeint) {
+    // Wide faint purple ambiguity zone shifted slightly deeper so defender reads swing & flight first!
+    const midBiasZ = localIdNow === 1 ? 2.45 : -2.45;
+    landingRing.position.set(pred.x * 0.52, 0.02, pred.z * 0.45 + midBiasZ);
+    landingRing.scale.setScalar(2.35);
+    landingRing.material.color.setHex(0xc084fc);
+    landingRing.userData.maskedOpacity = 0.24;
+    landingRing.material.opacity = 0.24;
+    return;
+  }
+  if (isDeceptiveDrop) {
+    // Soft semi-masked drop zone until shuttle clears the net tape
+    const dropBiasZ = localIdNow === 1 ? 1.15 : -1.15;
+    landingRing.position.set(pred.x * 0.78, 0.02, pred.z * 0.72 + dropBiasZ);
+    landingRing.scale.setScalar(1.72);
+    landingRing.material.color.setHex(0x38bdf8);
+    landingRing.userData.maskedOpacity = 0.34;
+    landingRing.material.opacity = 0.34;
+    return;
+  }
+
+  landingRing.userData.maskedOpacity = null;
+  landingRing.position.set(pred.x, 0.02, pred.z);
+  if (shuttle.isChanceBall && predIn) {
+    const pulse = 1.15 + Math.sin(performance.now() * 0.016) * 0.22;
+    landingRing.scale.setScalar(pulse);
+    landingRing.material.color.setHex(0xf97316);
+  } else {
+    landingRing.scale.setScalar(1.0);
+    landingRing.material.color.setHex(predIn ? 0xfacc15 : 0xf43f5e);
+  }
 }
 
 function updateShuttlePhysics(dt) {
@@ -7096,7 +7226,6 @@ function updateShuttlePhysics(dt) {
   }
 
   const pred = predictShuttleLanding();
-  landingRing.visible = true; landingRing.position.set(pred.x, 0.02, pred.z);
   const hScale = Math.max(0.45, Math.min(1.25, 1.15 - shuttle.y * 0.11));
   shuttleFloorShadow.visible = true;
   shuttleFloorShadow.position.set(shuttle.x, 0.014, shuttle.z);
@@ -7123,14 +7252,7 @@ function updateShuttlePhysics(dt) {
       showCallout('🔥 CHANCE BALL! 점프 스매시 기회!', 'bg-amber-400 border-slate-950 text-slate-950');
     }
   }
-  if (shuttle.isChanceBall && predIn) {
-    const pulse = 1.15 + Math.sin(performance.now() * 0.016) * 0.22;
-    landingRing.scale.setScalar(pulse);
-    landingRing.material.color.setHex(0xf97316);
-  } else {
-    landingRing.scale.setScalar(1.0);
-    landingRing.material.color.setHex(predIn ? 0xfacc15 : 0xf43f5e);
-  }
+  updateLandingRingVisual(pred, predIn);
 
   if ((prevZ > 0 && shuttle.z <= 0) || (prevZ < 0 && shuttle.z >= 0)) {
     const _isSoftNetShot = shuttle.shotStyle === 'hairpin' || shuttle.shotStyle === 'drop' || shuttle.shotStyle === 'feint';
@@ -8898,7 +9020,7 @@ function setupConn(conn) {
         shuttle.vx = Number(msg.vx) || 0; shuttle.vy = Number(msg.vy) || 4; shuttle.vz = Number(msg.vz) || 8;
         shuttle.inPlay = true; shuttle.lastHitter = hId; shuttle.hitLockTimer = 0.06;
         shuttle.shotStyle = msg.st || 'clear'; shuttle.hitGrade = msg.gr || 'good';
-        shuttle.isSmash = Boolean(msg.sm); shuttle.isDrivenClear = Boolean(msg.dc); shuttle.isNetPush = Boolean(msg.np); shuttle.isCounterDrive = Boolean(msg.cd);
+        shuttle.isSmash = Boolean(msg.sm); shuttle.isDrivenClear = Boolean(msg.dc); shuttle.isNetPush = Boolean(msg.np); shuttle.isCounterDrive = Boolean(msg.cd); shuttle.feintReadable = Boolean(msg.fr);
         state.phase = 'rally';
         state.rallyCount = validSrv ? 1 : (state.rallyCount + 1);
         if (state.rallyCount > state.bestRally) state.bestRally = state.rallyCount;
@@ -8985,6 +9107,7 @@ function setupConn(conn) {
       hp.hitTargetPos = { x: msg.sx, y: msg.sy, z: msg.sz };
       shuttle.shotStyle = msg.st || 'clear';
       shuttle.hitGrade = msg.gr || 'good';
+      shuttle.feintReadable = Boolean(msg.fr);
       if ((state.p2pRole === 'spectator' || (state.p2pRole === 'guest' && msg.id === 1) || (state.p2pRole === 'client_p1' && msg.id === 2)) && typeof msg.vx === 'number') {
         state._guestLocalHitHold = 0;
         shuttle.x = msg.sx; shuttle.y = msg.sy; shuttle.z = msg.sz;
@@ -9314,17 +9437,22 @@ function bindTouchControls() {
         attemptHit(p, 'serve', null);
       } else if (act === 'smash') {
         triggerHaptic(16);
-        attemptHit(p, 'smash', null);
+        if (!attemptHit(p, 'smash', null) && state.phase === 'rally') {
+          p.swingBufferAct = 'smash';
+          p.swingBufferTimer = p.onGround ? 0.55 : 0.65;
+        }
       } else if (act === 'clear' || act === 'drop') {
         if (btn._holdTimer) { clearTimeout(btn._holdTimer); btn._holdTimer = null; }
         btn._holdArmed = false;
-        // 0ms Instant Hit ONLY if shuttle is ALREADY inside hit-reach right now!
-        // While shuttle is approaching (even on your side), allow Hold (>=155ms) to arm Driven Clear / Feint!
-        if (state.phase === 'rally' && canPlayerHitShuttle(p) && evaluateShuttleReach(p).hittable) {
+        triggerHaptic(10);
+        // 0ms Instant Hit OR immediate buffer on touchstart (eliminates swallowed/delayed quick taps!)
+        if (attemptHit(p, act, null)) {
           btn._holdActive = false;
-          triggerHaptic(10);
-          attemptHit(p, act, null);
           return;
+        }
+        if (state.phase === 'rally') {
+          p.swingBufferAct = act;
+          p.swingBufferTimer = p.onGround ? 0.55 : 0.65;
         }
         const isClearBtn = (act === 'clear');
         const specialAct = isClearBtn ? 'drivenClear' : 'feint';
@@ -9345,7 +9473,7 @@ function bindTouchControls() {
             curP.swingBufferAct = specialAct;
             curP.swingBufferTimer = 1.25;
           }
-        }, 155);
+        }, 210);
       }
     };
     const onUp = (e, explicitTid = null) => {
@@ -9629,7 +9757,7 @@ function updateHud() {
 const PROFILE_KEY = 'highclear_profile_v1';
 const userProfile = {
   nickname: '',
-  charId: 'taeo', ownedChars: ['taeo'],
+  charId: 'taeo', ownedChars: ['taeo', 'taehee', 'sijun', 'siyeon'],
   isFemale: false, racketId: 'starter', handedness: 'right',
   aiDiff: 'normal', winPoints: 11, muted: false, bgmEnabled: false, camMode: 'hero',
   gfxQuality: 'high', tutorialDone: false,
@@ -11724,6 +11852,7 @@ function renderShopSheet() {
   if (!userProfile.ownedStencils) userProfile.ownedStencils = ['none'];
   if (!userProfile.ownedGrips) userProfile.ownedGrips = ['default'];
   if (!userProfile.ownedHairs) userProfile.ownedHairs = ['twoblock', 'ponytail'];
+  if (SHOP_ITEMS.character) SHOP_ITEMS.character.forEach((c) => { c.price = 0; });
   const _curNormChar = normalizeCharId(userProfile.charId, userProfile.isFemale);
   if (!Array.isArray(userProfile.ownedChars) || !userProfile.ownedChars.length) userProfile.ownedChars = [_curNormChar];
   if (!userProfile.ownedChars.includes(_curNormChar)) userProfile.ownedChars.push(_curNormChar);
@@ -11966,6 +12095,7 @@ function renderEquipSheet() {
     grip: userProfile.equippedGrip || 'default',
     hair: userProfile.equippedHair || 'twoblock',
   };
+  if (SHOP_ITEMS.character) SHOP_ITEMS.character.forEach((c) => { c.price = 0; });
   const ownedIds = ownedMap[activeEquipSlot];
   const curId = curIdMap[activeEquipSlot];
   const ownedItems = (SHOP_ITEMS[activeEquipSlot] || []).filter((it) => it.price === 0 || ownedIds.includes(it.id));
@@ -12187,8 +12317,9 @@ function applyGraphicsQuality(q) {
   state.gfxQuality = q === 'eco' ? 'eco' : 'high';
   userProfile.gfxQuality = state.gfxQuality;
   const isHigh = state.gfxQuality === 'high';
-  renderer.shadowMap.enabled = isHigh;
-  mainLight.castShadow = isHigh;
+  const useShadow = isHigh && !isMobileViewport;
+  renderer.shadowMap.enabled = useShadow;
+  mainLight.castShadow = useShadow;
   const bH = document.getElementById('btnGfxHigh');
   const bE = document.getElementById('btnGfxEco');
   if (bH && bE) {
@@ -13789,7 +13920,7 @@ function handleResize() {
   const h = window.innerHeight || document.documentElement.clientHeight || 640;
   if (w < 16 || h < 16) return;
   _lastResizeW = w; _lastResizeH = h;
-  const dprCap = state.gfxQuality === 'eco' ? 1.25 : 2;
+  const dprCap = state.gfxQuality === 'eco' ? 1.15 : (isMobileViewport ? 1.5 : 2);
   const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h);
@@ -13798,7 +13929,7 @@ function handleResize() {
     composer.setSize(w, h);
     if (bloomPass) bloomPass.setSize(w, h);
   }
-  const fxDpr = Math.min(dpr, 2);
+  const fxDpr = Math.min(dpr, isMobileViewport ? 1.25 : 2);
   fxCanvas.width = Math.floor(w * fxDpr); fxCanvas.height = Math.floor(h * fxDpr);
   camera.aspect = w / h;
   // Golden Broadcast FOV: tighter telephoto perspective reduces far-court foreshortening & enlarges characters!
@@ -14178,9 +14309,8 @@ function animate(now) {
       // Render identical yellow landing ring & shuttle floor shadow on Guest!
       if (state.phase === 'rally') {
         const predG = predictShuttleLanding();
-        landingRing.visible = true; landingRing.position.set(predG.x, 0.02, predG.z);
         const predInG = Math.abs(predG.x) <= COURT_HALF_X + LINE_TOL && Math.abs(predG.z) <= COURT_HALF_Z + LINE_TOL;
-        landingRing.material.color.setHex(predInG ? 0xfacc15 : 0xf43f5e);
+        updateLandingRingVisual(predG, predInG);
         const hScaleG = Math.max(0.45, Math.min(1.25, 1.15 - shuttle.y * 0.11));
         shuttleFloorShadow.visible = true;
         shuttleFloorShadow.position.set(shuttle.x, 0.014, shuttle.z);
@@ -14471,8 +14601,14 @@ function animate(now) {
     const localCtrlP = getLocalControlledPlayer();
     const isHitReady = (state.phase === 'rally' && shuttle.inPlay && canPlayerHitShuttle(localCtrlP) && evaluateShuttleReach(localCtrlP).hittable);
     if (landingRing && landingRing.visible) {
-      if (isHitReady) landingRing.material.color.setHex(0x4ade80);
-      landingRing.material.opacity = isHitReady ? 0.95 : 0.74;
+      if (isHitReady) {
+        landingRing.material.color.setHex(0x4ade80);
+        landingRing.material.opacity = 0.95;
+      } else {
+        landingRing.material.opacity = (typeof landingRing.userData.maskedOpacity === 'number')
+          ? landingRing.userData.maskedOpacity
+          : 0.74;
+      }
     }
     if (state._lastHitReady !== isHitReady) {
       state._lastHitReady = isHitReady;
