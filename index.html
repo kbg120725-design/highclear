@@ -579,7 +579,7 @@
           <!-- Compact Glossy Title Lockup (Clean, No Debug Text, Maximum 3D Character Visibility!) -->
           <div class="text-center pt-0.5 pointer-events-none select-none">
             <div id="modelBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/75 border border-amber-400/65 backdrop-blur-md text-amber-300 text-[10px] font-extrabold tracking-wide shadow mb-0.5">
-              <span>🏆 1:1 단식 배드민턴 · v12.22</span>
+              <span>🏆 1:1 단식 배드민턴 · v12.23</span>
             </div>
             <h1 class="hc-logo-text text-[36px] sm:text-[44px] leading-none">하이클리어!</h1>
             <p class="stroke-sm text-[11px] sm:text-xs font-bold text-slate-100/95 mt-0.5 tracking-tight">
@@ -619,6 +619,16 @@
               </button>
             </div>
           </div>
+
+          <!-- 학교스포츠클럽대회 (School Sports Club Weekly Tournament Banner) -->
+          <button id="btnOpenSchoolClub" type="button" class="hc-btn-3d w-full h-[38px] rounded-[12px] px-3 bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 shadow-[0_3px_0_#312e81,0_6px_12px_rgba(0,0,0,0.42)] flex items-center justify-between gap-2 text-left">
+            <span class="relative z-10 inline-flex items-center gap-1.5 min-w-0">
+              <span class="text-sm leading-none">🏫</span>
+              <span class="text-[12px] font-black text-white tracking-tight shrink-0">학교스포츠클럽대회</span>
+              <span id="homeSchoolBadgeText" class="px-1.5 py-0.5 rounded-md bg-slate-950/65 border border-amber-300/60 text-[10px] font-black text-amber-200 truncate">학교 등록</span>
+            </span>
+            <span id="homeSchoolRightHint" class="relative z-10 text-[10px] font-black text-sky-100 shrink-0 whitespace-nowrap">주간 랭킹 ▸</span>
+          </button>
 
           <!-- Row 2~4: Uniform 3x2 Action Grid (ALL 6 Buttons Identical Width, Height, Font & Sizing!) -->
           <div class="grid grid-cols-2 gap-2">
@@ -1476,6 +1486,90 @@
       </div>
     </div>
 
+    <!-- 학교스포츠클럽대회 (Weekly School Sports Club Tournament Modal) -->
+    <div id="schoolClubModal" class="hidden fixed inset-0 z-50 bg-slate-950/82 backdrop-blur-md flex items-center justify-center p-3.5">
+      <div class="glass w-full max-w-md rounded-3xl p-4 sm:p-5 shadow-2xl border-2 border-violet-400/55 space-y-3 max-h-[88dvh] flex flex-col">
+        <div class="flex items-center justify-between gap-2 shrink-0">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <h2 class="brawl-title text-xl text-amber-300 leading-none">🏫 학교스포츠클럽대회</h2>
+            </div>
+            <p id="schoolWeekLabel" class="text-[11px] font-bold text-sky-200 mt-1">주간 대항전 · 매주 월요일 0시 초기화</p>
+          </div>
+          <button id="btnCloseSchoolModal" type="button" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200">✕ 닫기</button>
+        </div>
+
+        <!-- My School Status OR Registration Form -->
+        <div id="schoolMyCard" class="rounded-2xl bg-slate-900/90 border border-violet-400/45 p-3 space-y-2 shrink-0">
+          <!-- Unregistered View -->
+          <div id="schoolRegBox" class="space-y-2">
+            <div class="text-xs font-black text-amber-200">🎓 내 출신·소속 학교를 등록하고 주간 점수를 올려보세요!</div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <select id="schoolRegionSelect" class="bg-slate-950 border border-slate-700 focus:border-violet-400 rounded-xl px-2.5 py-2 text-xs font-bold text-white focus:outline-none">
+                <option value="서울">서울</option>
+                <option value="경기">경기</option>
+                <option value="인천">인천</option>
+                <option value="충남" selected>충남</option>
+                <option value="충북">충북</option>
+                <option value="대전">대전</option>
+                <option value="세종">세종</option>
+                <option value="강원">강원</option>
+                <option value="부산">부산</option>
+                <option value="대구">대구</option>
+                <option value="울산">울산</option>
+                <option value="광주">광주</option>
+                <option value="전북">전북</option>
+                <option value="전남">전남</option>
+                <option value="경북">경북</option>
+                <option value="경남">경남</option>
+                <option value="제주">제주</option>
+              </select>
+              <select id="schoolLevelSelect" class="bg-slate-950 border border-slate-700 focus:border-violet-400 rounded-xl px-2.5 py-2 text-xs font-bold text-white focus:outline-none">
+                <option value="초">초등학교</option>
+                <option value="중" selected>중학교</option>
+                <option value="고">고등학교</option>
+                <option value="대">대학교</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <input id="schoolNameInput" type="text" maxlength="16" placeholder="학교명 입력 (예: 송악중학교)" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-xl px-3 py-2 text-xs font-black text-white focus:outline-none" />
+              <button id="btnRegisterSchool" type="button" class="arcade-btn shrink-0 px-3.5 py-2 rounded-xl bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 text-xs font-black">등록</button>
+            </div>
+          </div>
+
+          <!-- Registered View -->
+          <div id="schoolJoinedBox" class="hidden space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span id="mySchoolRegionTag" class="px-1.5 py-0.5 rounded bg-violet-500/30 border border-violet-400/60 text-[10px] font-black text-violet-200">충남</span>
+                  <span id="mySchoolNameDisplay" class="text-sm font-black text-white truncate">송악중학교</span>
+                </div>
+                <div id="mySchoolMetaText" class="text-[10.5px] font-bold text-sky-300 mt-0.5">이번 주 내 기여: 0점 · 오늘 0/300점</div>
+              </div>
+              <button id="btnChangeSchool" type="button" class="shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-black text-slate-300">학교 변경</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabs: Weekly School Ranking vs My School MVP -->
+        <div class="grid grid-cols-2 gap-1.5 shrink-0">
+          <button id="btnSchoolTabRank" type="button" class="py-2 rounded-xl text-xs font-black border bg-amber-400 text-slate-950 border-amber-300 transition">🏆 주간 학교 랭킹</button>
+          <button id="btnSchoolTabMvp" type="button" class="py-2 rounded-xl text-xs font-black border bg-slate-800 text-slate-300 border-slate-700 transition">🔥 우리 학교 MVP</button>
+        </div>
+
+        <!-- Ranking List Container -->
+        <div id="schoolRankList" class="flex-1 min-h-[150px] overflow-y-auto space-y-1.5 pr-0.5">
+          <div class="text-center text-xs text-slate-400 py-8">주간 순위를 불러오는 중...</div>
+        </div>
+
+        <!-- Rules Footer -->
+        <div class="rounded-xl bg-slate-950/85 border border-slate-800 px-3 py-2 text-[10px] font-bold text-slate-300 leading-relaxed shrink-0">
+          <span class="text-amber-300">📌 점수 적립:</span> 랭크전 승+50/패+15 · 친구전 승+25/패+10 · 스토리 승+20/패+5 · AI전 승+15/패+5 <span class="text-sky-300">(1인 하루 최대 300점)</span>
+        </div>
+      </div>
+    </div>
+
     <!-- Incoming Friend Match Invite Banner -->
     <div id="incomingInviteBanner" class="hidden fixed top-14 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-md z-50 brawl-card bg-slate-950/95 border-2 border-amber-400 rounded-2xl p-3 shadow-2xl flex items-center justify-between gap-2">
       <div class="min-w-0">
@@ -1858,6 +1952,7 @@
       if (accRow) accRow.classList.remove("hidden");
       if (accInfo) accInfo.textContent = `${displayNick} · 내 친구 ID: ${userData.friendCode}`;
       syncOfficialRankUI();
+      if (typeof syncSchoolLobbyBadge === "function") syncSchoolLobbyBadge();
     }
 
     function showStatusError(msg) {
@@ -2493,16 +2588,22 @@
           // main.js가 결과 모달을 채운 직후 실행되도록 짧은 지연 적용
           setTimeout(() => {
             const titleText = document.getElementById("resultTitle")?.textContent || "";
+            const isWin = titleText.includes("승리") || titleText.includes("우승");
+            const isLoss = titleText.includes("패배");
+            const modeSnapshot = currentMatchType;
             if (currentMatchType === "ranked") {
-              if (titleText.includes("승리") || titleText.includes("우승")) {
+              if (isWin) {
                 window.updateRankScore(true);
-              } else if (titleText.includes("패배")) {
+              } else if (isLoss) {
                 window.updateRankScore(false);
               }
             } else {
               // AI 대전 / 스토리 투어 / 친구 1:1 / 연습 / PC 2인 -> 등급 점수 변동 차단
               renderResultRankCard(false, 0, false);
               syncOfficialRankUI();
+            }
+            if ((isWin || isLoss) && typeof window.addSchoolClubPoints === "function") {
+              window.addSchoolClubPoints(isWin, modeSnapshot);
             }
           }, 80);
         }
@@ -2661,6 +2762,294 @@
         bindLoginButton();
         syncOfficialRankUI();
       }
+    });
+
+    // =========================================================
+    // 🏫 학교스포츠클럽대회 (주간 학교 대항전 엔진 - 매주 월요일 0시 KST 자동 초기화)
+    // =========================================================
+    let activeSchoolTab = "rank";
+    let lastSchoolPointSyncAt = 0;
+
+    function getKstWeekInfo() {
+      const now = new Date();
+      const kst = new Date(now.getTime() + (now.getTimezoneOffset() + 540) * 60000);
+      const y = kst.getFullYear();
+      const m = String(kst.getMonth() + 1).padStart(2, "0");
+      const d = String(kst.getDate()).padStart(2, "0");
+      const todayKey = `${y}-${m}-${d}`;
+      // ISO Week (Monday = start of week)
+      const tmp = new Date(Date.UTC(kst.getFullYear(), kst.getMonth(), kst.getDate()));
+      const dayNum = tmp.getUTCDay() || 7;
+      tmp.setUTCDate(tmp.getUTCDate() + 4 - dayNum);
+      const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+      const weekNo = Math.ceil((((tmp - yearStart) / 86400000) + 1) / 7);
+      const weekKey = `${tmp.getUTCFullYear()}_W${String(weekNo).padStart(2, "0")}`;
+      return { weekKey, weekLabel: `${tmp.getUTCFullYear()}년 ${weekNo}주차 주간 대항전`, todayKey };
+    }
+
+    function normalizeSchoolId(region, name) {
+      const cleanName = String(name || "").trim().replace(/\s+/g, "");
+      return `${region}_${cleanName}`.replace(/[/.#$\[\]]/g, "");
+    }
+
+    function syncSchoolLobbyBadge() {
+      const badgeEl = document.getElementById("homeSchoolBadgeText");
+      const rightEl = document.getElementById("homeSchoolRightHint");
+      if (!badgeEl) return;
+      const ud = window.currentUserData;
+      if (ud && ud.schoolName) {
+        badgeEl.textContent = `[${ud.schoolRegion || ""}] ${ud.schoolName}`;
+        if (rightEl) rightEl.textContent = "주간 랭킹 ▸";
+      } else {
+        badgeEl.textContent = "학교 등록";
+        if (rightEl) rightEl.textContent = "참가하기 ▸";
+      }
+    }
+
+    function updateSchoolModalHeader() {
+      const { weekLabel, todayKey } = getKstWeekInfo();
+      const lbl = document.getElementById("schoolWeekLabel");
+      if (lbl) lbl.textContent = `${weekLabel} · 매주 월요일 0시 초기화`;
+
+      const ud = window.currentUserData;
+      const regBox = document.getElementById("schoolRegBox");
+      const joinedBox = document.getElementById("schoolJoinedBox");
+      if (ud && ud.schoolId && ud.schoolName) {
+        regBox?.classList.add("hidden");
+        joinedBox?.classList.remove("hidden");
+        const rTag = document.getElementById("mySchoolRegionTag");
+        const nDisp = document.getElementById("mySchoolNameDisplay");
+        const meta = document.getElementById("mySchoolMetaText");
+        if (rTag) rTag.textContent = ud.schoolRegion || "전국";
+        if (nDisp) nDisp.textContent = ud.schoolName;
+        const dailyPts = (ud.schoolDailyDate === todayKey) ? (Number(ud.schoolDailyPts) || 0) : 0;
+        if (meta) meta.textContent = `오늘 적립: ${dailyPts} / 300점`;
+      } else {
+        regBox?.classList.remove("hidden");
+        joinedBox?.classList.add("hidden");
+      }
+      syncSchoolLobbyBadge();
+    }
+
+    async function renderSchoolLeaderboard() {
+      const listEl = document.getElementById("schoolRankList");
+      if (!listEl) return;
+      const { weekKey } = getKstWeekInfo();
+      const ud = window.currentUserData;
+
+      listEl.innerHTML = `<div class="text-center text-xs text-slate-400 py-8">🔄 주간 순위를 불러오는 중...</div>`;
+
+      try {
+        if (activeSchoolTab === "rank") {
+          const snap = await getDocs(collection(db, "school_weekly", weekKey, "schools"));
+          const rows = [];
+          snap.forEach((dSnap) => {
+            const d = dSnap.data();
+            rows.push({
+              id: dSnap.id,
+              name: d.schoolName || dSnap.id,
+              region: d.region || "",
+              score: Number(d.score) || 0
+            });
+          });
+          rows.sort((a, b) => b.score - a.score);
+          const top = rows.slice(0, 20);
+          if (top.length === 0) {
+            listEl.innerHTML = `<div class="text-center text-xs text-slate-400 py-8">아직 이번 주 기록이 없습니다.<br/>첫 경기를 치르고 우리 학교를 1위로 올려보세요! 🏸</div>`;
+            return;
+          }
+          listEl.innerHTML = top.map((row, idx) => {
+            const isMine = ud && ud.schoolId === row.id;
+            const medal = idx === 0 ? "🥇" : (idx === 1 ? "🥈" : (idx === 2 ? "🥉" : `${idx + 1}위`));
+            const cardCls = isMine
+              ? "bg-violet-600/30 border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.28)]"
+              : "bg-slate-900/90 border-slate-700/80";
+            return `
+              <div class="rounded-2xl border px-3 py-2 flex items-center justify-between gap-2 ${cardCls}">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-8 text-center text-xs font-black ${idx < 3 ? "text-base" : "text-slate-400"} shrink-0">${medal}</span>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1">
+                      <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-black text-sky-300 shrink-0">${escapeHtml(row.region)}</span>
+                      <span class="text-xs font-black text-white truncate">${escapeHtml(row.name)}</span>
+                      ${isMine ? `<span class="text-[9px] font-black text-amber-300 shrink-0">(내 학교)</span>` : ""}
+                    </div>
+                  </div>
+                </div>
+                <span class="text-xs font-black text-amber-300 tabular-nums shrink-0">${row.score.toLocaleString()}점</span>
+              </div>
+            `;
+          }).join("");
+        } else {
+          if (!ud || !ud.schoolId) {
+            listEl.innerHTML = `<div class="text-center text-xs text-slate-400 py-8">먼저 위에서 우리 학교를 등록해 주세요! 🎓</div>`;
+            return;
+          }
+          const snap = await getDocs(collection(db, "school_weekly", weekKey, "schools", ud.schoolId, "members"));
+          const members = [];
+          snap.forEach((dSnap) => {
+            const d = dSnap.data();
+            members.push({
+              uid: dSnap.id,
+              nickname: d.nickname || "플레이어",
+              score: Number(d.score) || 0
+            });
+          });
+          members.sort((a, b) => b.score - a.score);
+          if (members.length === 0) {
+            listEl.innerHTML = `<div class="text-center text-xs text-slate-400 py-8">이번 주 우리 학교 첫 득점의 주인공이 되어보세요! 🔥</div>`;
+            return;
+          }
+          const myUid = auth.currentUser?.uid || "";
+          listEl.innerHTML = members.slice(0, 20).map((m, idx) => {
+            const isMe = m.uid === myUid;
+            const medal = idx === 0 ? "👑" : (idx === 1 ? "🥈" : (idx === 2 ? "🥉" : `${idx + 1}위`));
+            return `
+              <div class="rounded-2xl border px-3 py-2 flex items-center justify-between gap-2 ${isMe ? "bg-sky-500/20 border-sky-400" : "bg-slate-900/90 border-slate-700/80"}">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-8 text-center text-xs font-black ${idx < 3 ? "text-base" : "text-slate-400"} shrink-0">${medal}</span>
+                  <span class="text-xs font-black text-white truncate">${escapeHtml(m.nickname)}${isMe ? " (나)" : ""}</span>
+                </div>
+                <span class="text-xs font-black text-emerald-300 tabular-nums shrink-0">+${m.score.toLocaleString()}점</span>
+              </div>
+            `;
+          }).join("");
+        }
+      } catch (e) {
+        listEl.innerHTML = `<div class="text-center text-xs text-rose-300 py-6">순위를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</div>`;
+      }
+    }
+
+    async function handleRegisterSchool() {
+      const user = auth.currentUser;
+      if (!user || !window.currentUserData) {
+        const goLogin = confirm("학교스포츠클럽대회는 구글 로그인 후 학교를 등록할 수 있습니다!\n지금 로그인할까요?");
+        if (goLogin) window.loginWithGoogle();
+        return;
+      }
+      const region = document.getElementById("schoolRegionSelect")?.value || "충남";
+      const level = document.getElementById("schoolLevelSelect")?.value || "중";
+      let rawName = (document.getElementById("schoolNameInput")?.value || "").trim();
+      if (rawName.length < 2) {
+        alert("학교 이름을 2글자 이상 입력해 주세요. (예: 송악중학교)");
+        return;
+      }
+      // Auto-append school suffix if user typed short name like "송악"
+      if (!/(초|중|고|대|학교)$/.test(rawName)) {
+        rawName = `${rawName}${level}학교`;
+      }
+      const schoolId = normalizeSchoolId(region, rawName);
+      const { weekKey } = getKstWeekInfo();
+
+      try {
+        await updateDoc(doc(db, "users", user.uid), {
+          schoolId,
+          schoolName: rawName,
+          schoolRegion: region,
+          schoolLevel: level
+        });
+        // Ensure school appears in this week's board immediately
+        await setDoc(doc(db, "school_weekly", weekKey, "schools", schoolId), {
+          schoolName: rawName,
+          region,
+          level,
+          score: increment(0),
+          updatedAt: Date.now()
+        }, { merge: true });
+
+        window.currentUserData.schoolId = schoolId;
+        window.currentUserData.schoolName = rawName;
+        window.currentUserData.schoolRegion = region;
+        window.currentUserData.schoolLevel = level;
+        updateSchoolModalHeader();
+        renderSchoolLeaderboard();
+        showToast(`🏫 [${region}] ${rawName} 등록 완료! 경기를 즐기면 주간 점수가 올라갑니다!`, 3800);
+      } catch (e) {
+        alert("학교 등록 오류: " + (e?.message || e));
+      }
+    }
+
+    window.addSchoolClubPoints = async function (isWin, modeType) {
+      const user = auth.currentUser;
+      const ud = window.currentUserData;
+      if (!user || !ud || !ud.schoolId || !ud.schoolName) return;
+      const now = Date.now();
+      if (now - lastSchoolPointSyncAt < 4000) return;
+      lastSchoolPointSyncAt = now;
+
+      let pts = 0;
+      if (modeType === "ranked" || modeType === "ranked_done") pts = isWin ? 50 : 15;
+      else if (modeType === "friend") pts = isWin ? 25 : 10;
+      else if (modeType === "story") pts = isWin ? 20 : 5;
+      else if (modeType === "ai") pts = isWin ? 15 : 5;
+      else return; // tutorial / local excluded
+
+      const { weekKey, todayKey } = getKstWeekInfo();
+      const prevDaily = (ud.schoolDailyDate === todayKey) ? (Number(ud.schoolDailyPts) || 0) : 0;
+      const DAILY_CAP = 300;
+      const addPts = Math.min(pts, Math.max(0, DAILY_CAP - prevDaily));
+      if (addPts <= 0) {
+        showToast(`🏫 [${ud.schoolName}] 오늘 기여 한도(300점)를 모두 채웠습니다!`, 3000);
+        return;
+      }
+
+      const nextDaily = prevDaily + addPts;
+      ud.schoolDailyDate = todayKey;
+      ud.schoolDailyPts = nextDaily;
+
+      try {
+        await updateDoc(doc(db, "users", user.uid), {
+          schoolDailyDate: todayKey,
+          schoolDailyPts: nextDaily
+        });
+        await setDoc(doc(db, "school_weekly", weekKey, "schools", ud.schoolId), {
+          schoolName: ud.schoolName,
+          region: ud.schoolRegion || "",
+          level: ud.schoolLevel || "",
+          score: increment(addPts),
+          updatedAt: Date.now()
+        }, { merge: true });
+        await setDoc(doc(db, "school_weekly", weekKey, "schools", ud.schoolId, "members", user.uid), {
+          nickname: getActiveNickname(),
+          score: increment(addPts),
+          updatedAt: Date.now()
+        }, { merge: true });
+        showToast(`🏫 [${ud.schoolName}] +${addPts}점 적립! (오늘 ${nextDaily}/${DAILY_CAP}점)`, 3500);
+      } catch (e) {
+        console.warn("School club points sync skipped:", e);
+      }
+    };
+
+    window.openSchoolClubModal = function () {
+      const modal = document.getElementById("schoolClubModal");
+      if (!modal) return;
+      updateSchoolModalHeader();
+      modal.classList.remove("hidden");
+      renderSchoolLeaderboard();
+    };
+
+    document.getElementById("btnOpenSchoolClub")?.addEventListener("click", () => window.openSchoolClubModal());
+    document.getElementById("btnCloseSchoolModal")?.addEventListener("click", () => {
+      document.getElementById("schoolClubModal")?.classList.add("hidden");
+    });
+    document.getElementById("btnRegisterSchool")?.addEventListener("click", handleRegisterSchool);
+    document.getElementById("btnChangeSchool")?.addEventListener("click", () => {
+      document.getElementById("schoolRegBox")?.classList.remove("hidden");
+      document.getElementById("schoolJoinedBox")?.classList.add("hidden");
+      const inp = document.getElementById("schoolNameInput");
+      if (inp && window.currentUserData?.schoolName) inp.value = window.currentUserData.schoolName;
+    });
+    document.getElementById("btnSchoolTabRank")?.addEventListener("click", () => {
+      activeSchoolTab = "rank";
+      document.getElementById("btnSchoolTabRank").className = "py-2 rounded-xl text-xs font-black border bg-amber-400 text-slate-950 border-amber-300 transition";
+      document.getElementById("btnSchoolTabMvp").className = "py-2 rounded-xl text-xs font-black border bg-slate-800 text-slate-300 border-slate-700 transition";
+      renderSchoolLeaderboard();
+    });
+    document.getElementById("btnSchoolTabMvp")?.addEventListener("click", () => {
+      activeSchoolTab = "mvp";
+      document.getElementById("btnSchoolTabMvp").className = "py-2 rounded-xl text-xs font-black border bg-amber-400 text-slate-950 border-amber-300 transition";
+      document.getElementById("btnSchoolTabRank").className = "py-2 rounded-xl text-xs font-black border bg-slate-800 text-slate-300 border-slate-700 transition";
+      renderSchoolLeaderboard();
     });
   </script>
 </body>
