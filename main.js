@@ -6,8 +6,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BadmintonAudio } from './audio.js?v=20261209y';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261215b';
+import { BadmintonAudio } from './js/audio.js?v=20261209y';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261215d';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -13189,6 +13189,12 @@ function showLobbyScreen(view = 'home') {
     if (p1.groundRing) p1.groundRing.visible = false;
     if (p1.groundRingOuter) p1.groundRingOuter.visible = false;
     if (typeof showroomPodium !== 'undefined') showroomPodium.position.set(0, 0, 2.85);
+    if (view === 'home' && !state.isCreatingChar && typeof camera !== 'undefined') {
+      const _isp = window.innerWidth < window.innerHeight;
+      p1.root.rotation.y = 0;
+      camera.position.set(0, _isp ? 1.48 : 1.48, 2.85 + (_isp ? 5.55 : 5.45));
+      camera.lookAt(0, _isp ? 0.50 : 0.62, 2.85);
+    }
   } else {
     p1.root.rotation.y = 0;
   }
@@ -13989,6 +13995,7 @@ let _fpsEmaMs = 16.6, _lowFpsAccum = 0, _autoShadowDown = false, _autoDprDown = 
 function animate(now) {
   requestAnimationFrame(animate);
   if (document.hidden) { lastTime = now; return; }
+  if (!Number.isFinite(lastTime) || lastTime <= 0) lastTime = now;
   const frameMs = Math.max(0, Math.min(100, now - lastTime));
   const rawDt = Math.min(0.05, frameMs / 1000);
   lastTime = now;
@@ -14449,9 +14456,9 @@ function animate(now) {
         p1.root.rotation.y = state.shopSpinAngle;
         const isHomeStage = (state.lobbyView === 'home' && !state.isCreatingChar);
         const focusCat = isHomeStage ? 'home' : (state.isCreatingChar ? 'outfit' : (state.lobbyView === 'shop' ? activeShopTab : activeEquipSlot));
-        let dist = isHomeStage ? (isPortrait ? 6.45 : 5.35) : (isPortrait ? 4.65 : 3.95);
-        let camY = isHomeStage ? (isPortrait ? 1.72 : 1.56) : (isPortrait ? 1.38 : 1.32);
-        let lookY = isHomeStage ? (isPortrait ? 0.80 : 0.72) : (isPortrait ? 0.28 : 0.52);
+        let dist = isHomeStage ? (isPortrait ? 5.55 : 5.45) : (isPortrait ? 4.65 : 3.95);
+        let camY = isHomeStage ? (isPortrait ? 1.48 : 1.48) : (isPortrait ? 1.38 : 1.32);
+        let lookY = isHomeStage ? (isPortrait ? 0.50 : 0.62) : (isPortrait ? 0.28 : 0.52);
         if (focusCat === 'shoe' || focusCat === 'legsleeve') {
           dist = isPortrait ? 3.55 : 3.05;
           camY = 0.88;
@@ -14662,33 +14669,49 @@ function animate(now) {
   renderOverlayFX(rawDt);
 }
 
-// Boot-time Profile Restore & ?room=XXXX One-Tap Invite Auto-Join
-loadProfile();
-if (userProfile.racketId && RACKETS[userProfile.racketId]) {
-  selectedRacketId = userProfile.racketId;
-  applyRacketToPlayer(p1, selectedRacketId);
-  renderRacketSelector();
+// Fault-Isolated Boot Sequence: guarantees 3D canvas, HUD, coins, trophies & BGM ALWAYS initialize!
+const _bootErrors = [];
+function _safeBoot(step, fn) {
+  try { fn(); } catch (err) {
+    console.error(`[HighClear boot:${step}]`, err);
+    _bootErrors.push(`${step}:${err?.message || err}`);
+  }
 }
-selectHand(userProfile.handedness === 'left' ? 'left' : 'right');
-selectCharacterPreset(normalizeCharId(userProfile.charId, userProfile.isFemale), true);
-loadDefaultHumanAvatars();
-applyDiffSelection(userProfile.aiDiff || 'normal');
-applyPtsSelection(userProfile.winPoints || 11);
-audio.muted = Boolean(userProfile.muted);
-document.getElementById('icoMute').textContent = audio.muted ? '🔇' : '🔊';
-audio.setBgmEnabled(Boolean(userProfile.bgmEnabled));
-updateBgmToggleUI();
-audio.syncBgm(state.phase === 'menu');
+// Boot-time Profile Restore & ?room=XXXX One-Tap Invite Auto-Join
+_safeBoot('profile', () => loadProfile());
+_safeBoot('racket', () => {
+  if (userProfile.racketId && RACKETS[userProfile.racketId]) {
+    selectedRacketId = userProfile.racketId;
+    applyRacketToPlayer(p1, selectedRacketId);
+    renderRacketSelector();
+  }
+});
+_safeBoot('hand', () => selectHand(userProfile.handedness === 'left' ? 'left' : 'right'));
+_safeBoot('char', () => selectCharacterPreset(normalizeCharId(userProfile.charId, userProfile.isFemale), true));
+_safeBoot('avatars', () => loadDefaultHumanAvatars());
+_safeBoot('diff', () => applyDiffSelection(userProfile.aiDiff || 'normal'));
+_safeBoot('pts', () => applyPtsSelection(userProfile.winPoints || 11));
+_safeBoot('audio', () => {
+  audio.muted = Boolean(userProfile.muted);
+  const icoEl = document.getElementById('icoMute');
+  if (icoEl) icoEl.textContent = audio.muted ? '🔇' : '🔊';
+  if (typeof audio.setBgmEnabled === 'function') audio.setBgmEnabled(Boolean(userProfile.bgmEnabled));
+});
+_safeBoot('bgmUI', () => updateBgmToggleUI());
+_safeBoot('bgmSync', () => {
+  if (typeof audio.syncBgm === 'function') audio.syncBgm(state.phase === 'menu');
+});
 const _unlockBgmOnGesture = () => {
-  if (state.phase === 'menu') audio.unlockBgm();
+  try { if (state.phase === 'menu' && typeof audio.unlockBgm === 'function') audio.unlockBgm(); } catch (_) {}
 };
 window.addEventListener('pointerdown', _unlockBgmOnGesture, { passive: true });
 window.addEventListener('keydown', _unlockBgmOnGesture, { passive: true });
 state.camMode = userProfile.camMode === 'wide' ? 'wide' : 'hero';
-applyGraphicsQuality(userProfile.gfxQuality || 'high');
-applyCosmeticsToPlayer(p1);
-refreshProfileUI();
-updateMissionBadgeDot();
+_safeBoot('gfx', () => applyGraphicsQuality(userProfile.gfxQuality || 'high'));
+_safeBoot('resize', () => handleResize());
+_safeBoot('cosmetics', () => applyCosmeticsToPlayer(p1));
+_safeBoot('profileUI', () => refreshProfileUI());
+_safeBoot('missionDot', () => updateMissionBadgeDot());
 
 const nickModal = document.getElementById('nicknameModal');
 const nickModalInput = document.getElementById('nickModalInput');
@@ -14818,25 +14841,27 @@ if (urlRoom && /^\d{4}$/.test(urlRoom)) {
 }
 if (userProfile.nickname) userProfile.charLocked = true;
 updateLockedCharBadge();
-if (!userProfile.nickname) {
-  state.isCreatingChar = true;
-  state.shopSpinAngle = 0;
-  p1.x = 0; p1.z = 2.85; p1.root.position.set(0, 0, 2.85);
-  if (typeof showroomPodium !== 'undefined') { showroomPodium.visible = true; showroomPodium.position.set(0, 0, 2.85); }
-  document.getElementById('menuModal')?.classList.add('hidden');
-  document.getElementById('mainScoreboard')?.classList.add('hidden');
-  document.getElementById('topRightHudBar')?.classList.add('hidden');
-  if (typeof p2 !== 'undefined' && p2.root) { p2.root.visible = false; if (p2.groundRing) p2.groundRing.visible = false; }
-  if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = false;
-  selectCharacterPreset(normalizeCharId(userProfile.charId, userProfile.isFemale), true);
-  nickModal?.classList.remove('hidden');
-} else if (pendingInviteRoom) {
-  const roomToJoin = pendingInviteRoom;
-  pendingInviteRoom = null;
-  joinInviteRoomNow(roomToJoin);
-} else {
-  showLobbyScreen('home');
-}
+_safeBoot('initialView', () => {
+  if (!userProfile.nickname) {
+    state.isCreatingChar = true;
+    state.shopSpinAngle = 0;
+    p1.x = 0; p1.z = 2.85; p1.root.position.set(0, 0, 2.85);
+    if (typeof showroomPodium !== 'undefined') { showroomPodium.visible = true; showroomPodium.position.set(0, 0, 2.85); }
+    document.getElementById('menuModal')?.classList.add('hidden');
+    document.getElementById('mainScoreboard')?.classList.add('hidden');
+    document.getElementById('topRightHudBar')?.classList.add('hidden');
+    if (typeof p2 !== 'undefined' && p2.root) { p2.root.visible = false; if (p2.groundRing) p2.groundRing.visible = false; }
+    if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = false;
+    selectCharacterPreset(normalizeCharId(userProfile.charId, userProfile.isFemale), true);
+    nickModal?.classList.remove('hidden');
+  } else if (pendingInviteRoom) {
+    const roomToJoin = pendingInviteRoom;
+    pendingInviteRoom = null;
+    joinInviteRoomNow(roomToJoin);
+  } else {
+    showLobbyScreen('home');
+  }
+});
 
 // Swipe/Drag horizontally on open 3D stage to spin character 360° in Shop & Equipment Locker!
 {
@@ -14866,7 +14891,15 @@ if (!userProfile.nickname) {
 
 userProfile.useGlbAvatar = false;
 
-updateHud();
+_safeBoot('resizeFinal', () => handleResize());
+_safeBoot('hud', () => updateHud());
+_safeBoot('profileUIFinal', () => refreshProfileUI());
+_safeBoot('trophyFinal', () => renderTrophyCabinet());
+_safeBoot('bgmUIFinal', () => updateBgmToggleUI());
+if (_bootErrors.length) {
+  const mb = document.getElementById('modelBadge');
+  if (mb) mb.textContent = `⚠️ ${_bootErrors[0].slice(0, 56)}`;
+}
 requestAnimationFrame(animate);
 
 
