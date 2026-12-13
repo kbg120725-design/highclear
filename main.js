@@ -7,7 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './audio.js?v=20261209y';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261214a';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261215b';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -3965,8 +3965,6 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null, modelKey 
   }
 
   if (isTripoRig) syncTripoGearAttachments(p, p._lastGearSet || null);
-  const badge = document.getElementById('modelBadge');
-  if (badge && labelText) badge.textContent = labelText;
 }
 
 // Production .GLB 3D Humanoid Avatar Loader:
@@ -4064,7 +4062,7 @@ function loadDefaultHumanAvatars() {
 }
 // Lazy-preload ONLY the player's saved character model on boot (prevents mobile OOM/freeze!)
 try {
-  const _savedBoot = JSON.parse(window.localStorage?.getItem(PROFILE_KEY) || '{}');
+  const _savedBoot = JSON.parse(window.localStorage?.getItem('highclear_profile_v1') || '{}');
   preloadGlbTemplate(getModelKeyFromCharId(_savedBoot.charId, Boolean(_savedBoot.isFemale)));
 } catch (_) {
   preloadGlbTemplate('male');
@@ -5530,7 +5528,7 @@ function updatePlayerRigAnimation(p, dt) {
   }
 
   // Clean Straight Hero Standing Pose in Shop & Equipment Locker (ZERO sideways crouch twist, racket cleanly OUTSIDE body!)
-  if (state.phase === 'menu' && (state.lobbyView === 'shop' || state.lobbyView === 'equip' || state.isCreatingChar) && !state.fxPreviewActive && p.id === 1) {
+  if (state.phase === 'menu' && (state.lobbyView === 'home' || state.lobbyView === 'shop' || state.lobbyView === 'equip' || state.isCreatingChar) && !state.fxPreviewActive && p.id === 1) {
     const b = Math.sin(performance.now() * 0.0022) * 0.012;
     r.pelvis.position.y = damp(r.pelvis.position.y, 0.78 + b, 12, dt);
     r.pelvis.rotation.set(0, 0, 0);
@@ -6289,6 +6287,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   let desiredNetY = null;
   shuttle.feintReadable = false;
   const isFeintShot = buttonType === 'feint' || (isShortBtn && !p.onGround && !isBackhand);
+  if (!isFeintShot) p.feintStreak = 0;
   if (isFeintShot) {
     // PRO FEINT SHOT with Consecutive Spam Guard:
     // 1st Feint -> Full deception (delayed opponent landing ring + AI hesitation)
@@ -6308,8 +6307,6 @@ function attemptHit(p, buttonType, aiAimX = null) {
     const oppP = p.id === 1 ? p2 : p1;
     oppP.feintStunTimer = isSpamFeint ? 0 : (isPerfect ? 0.34 : (isGreat ? 0.26 : 0.18));
     if (state.tutorialActive && state.tutorialStep === 2 && p.id === 1) advanceTutorial(3);
-  } else {
-    p.feintStreak = 0;
   } else if (isShortBtn) {
     // DROP / HAIRPIN: PERFECT -> razor-low sideline tight to net; BAD -> pops high & floats far from net toward center!
     if (distToNet < 2.75 && shuttle.y < 1.88 && p.onGround) {
@@ -8358,6 +8355,7 @@ function launchP2PCountdown() {
   }
   if (p1.root) p1.root.visible = true;
   if (p2.root) p2.root.visible = true;
+  if (p1.groundRing) p1.groundRing.visible = true;
   if (p2.groundRing) p2.groundRing.visible = true;
   if (shuttleMesh) shuttleMesh.visible = true;
   if (typeof showroomPodium !== 'undefined') showroomPodium.visible = false;
@@ -12781,6 +12779,7 @@ function startMatch(mode = state.mode) {
   if (typeof updateTutorialButtonHighlights === 'function') updateTutorialButtonHighlights();
   const _sb = document.getElementById('mainScoreboard'); if (_sb) { _sb.classList.remove('hidden'); _sb.style.boxShadow = ''; } state.slowMoTimer = 0;
   document.getElementById('topRightHudBar')?.classList.remove('hidden');
+  if (p1 && p1.groundRing) p1.groundRing.visible = true;
   if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = true;
   if (typeof showroomPodium !== 'undefined') showroomPodium.visible = false;
   document.getElementById('tutorialOverlay')?.classList.add('hidden'); state.p1Score = 0; state.p2Score = 0; state.p1Sets = 0; state.p2Sets = 0;
@@ -12926,7 +12925,7 @@ function syncTitleNamecards() {
       : myTitle.id === 'deuce_clutch' ? 'border-violet-400'
       : myTitle.id === 'rally_wall' ? 'border-emerald-400'
       : 'border-sky-400/80';
-    homePill.className = `brawl-pill bg-slate-950/92 hover:bg-slate-900 px-3 py-1.5 rounded-xl border-2 ${borderCol} text-[11px] sm:text-xs font-black text-white flex items-center gap-1.5 max-w-[68%] transition active:scale-95`;
+    homePill.className = `lobby-mini-pill bg-slate-900/90 hover:bg-slate-800 border ${borderCol} backdrop-blur-md text-white gap-1 min-w-0 transition`;
   }
   const p1Tag = document.getElementById('p1TitleTag');
   const p2Tag = document.getElementById('p2TitleTag');
@@ -13141,21 +13140,27 @@ function showLobbyScreen(view = 'home') {
   document.getElementById('shopSheet').classList.toggle('hidden', view !== 'shop');
   document.getElementById('equipSheet').classList.toggle('hidden', view !== 'equip');
   document.getElementById('missionSheet')?.classList.toggle('hidden', view !== 'missions');
-  // Keep 3D character crystal-clear in both Shop & Equipment Locker!
+  // Option 2 Live 3D Showcase Lobby: Real-time 3D stadium + your customized 3D character on podium in Home, Shop & Equip!
   const isShowroom = (view === 'shop' || view === 'equip');
+  const isLiveStage = (view === 'home' || isShowroom);
   const posterEl = document.getElementById('lobbyPosterBg');
   if (posterEl) {
-    posterEl.classList.toggle('opacity-0', isShowroom);
-    posterEl.classList.toggle('opacity-100', !isShowroom);
+    posterEl.classList.add('opacity-0');
+    posterEl.classList.remove('opacity-100');
   }
   const mm = document.getElementById('menuModal');
   if (mm) {
+    mm.classList.remove(
+      'from-slate-950/75', 'via-slate-950/10', 'via-slate-950/30', 'to-slate-950/88',
+      'from-slate-950/60', 'via-slate-950/15', 'to-slate-950/80',
+      'from-slate-950/50', 'to-slate-950/78', 'from-slate-950/15', 'via-transparent', 'to-slate-950/75'
+    );
     if (isShowroom) {
-      mm.classList.remove('from-slate-950/75', 'via-slate-950/10', 'to-slate-950/88', 'from-slate-950/60', 'via-slate-950/15', 'to-slate-950/80');
       mm.classList.add('from-slate-950/15', 'via-transparent', 'to-slate-950/75');
+    } else if (view === 'home') {
+      mm.classList.add('from-slate-950/50', 'via-transparent', 'to-slate-950/78');
     } else {
-      mm.classList.remove('from-slate-950/15', 'via-transparent', 'to-slate-950/75');
-      mm.classList.add('from-slate-950/75', 'via-slate-950/10', 'to-slate-950/88');
+      mm.classList.add('from-slate-950/75', 'via-slate-950/30', 'to-slate-950/88');
     }
   }
   if (view !== 'shop') {
@@ -13163,24 +13168,26 @@ function showLobbyScreen(view = 'home') {
   } else {
     renderShopSheet();
   }
-  document.getElementById('mainScoreboard')?.classList.toggle('hidden', isShowroom);
-  document.getElementById('topRightHudBar')?.classList.toggle('hidden', isShowroom);
+  document.getElementById('mainScoreboard')?.classList.toggle('hidden', true);
+  document.getElementById('topRightHudBar')?.classList.toggle('hidden', true);
   if (typeof p2 !== 'undefined' && p2.root) {
-    p2.root.visible = !isShowroom;
-    if (p2.groundRing) p2.groundRing.visible = !isShowroom;
-    if (p2.groundRingOuter && isShowroom) p2.groundRingOuter.visible = false;
+    p2.root.visible = !isLiveStage;
+    if (p2.groundRing) p2.groundRing.visible = !isLiveStage;
+    if (p2.groundRingOuter && isLiveStage) p2.groundRingOuter.visible = false;
   }
-  if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = !isShowroom;
+  if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = !isLiveStage;
   if (typeof showroomPodium !== 'undefined') {
-    showroomPodium.visible = isShowroom;
-    showroomPodium.position.set(p1.x, 0, p1.z);
+    showroomPodium.visible = isLiveStage;
+    showroomPodium.position.set(0, 0, 2.85);
   }
-  if (isShowroom) {
+  if (isLiveStage) {
     state.shopSpinAngle = 0;
     state.shopSpinVel = 0;
     state.shopSpinTarget = null;
     document.querySelectorAll('.showroom-flip-btn').forEach((b) => { b.textContent = '🔄 뒤태'; });
     p1.x = 0; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vy = 0; p1.vz = 0; p1.onGround = true; p1.swingTimer = 0; p1.emote = null; p1.root.position.set(0, 0, 2.85);
+    if (p1.groundRing) p1.groundRing.visible = false;
+    if (p1.groundRingOuter) p1.groundRingOuter.visible = false;
     if (typeof showroomPodium !== 'undefined') showroomPodium.position.set(0, 0, 2.85);
   } else {
     p1.root.rotation.y = 0;
@@ -13200,9 +13207,7 @@ function updateHomeSummary() {
   const el = document.getElementById('homeSummaryText');
   if (!el) return;
   const rk = (RACKETS[selectedRacketId] || RACKETS.bs12).short;
-  const handKr = p1.handedness === 'left' ? '왼손' : '오른손';
-  const diffKr = { easy: '쉬움', normal: '보통', hard: '어려움' }[state.aiDiff];
-  el.textContent = `${rk} · ${handKr} · ${state.winPoints}점제 · AI ${diffKr}`;
+  el.textContent = `${rk} · ${state.winPoints}점제`;
 }
 
 document.getElementById('btnPlayAi').onclick = () => { audio.ensure(); state.storyStageIdx = null; state.storyRivalName = ''; state.storySpeedMul = null; state.aiDiff = userProfile.aiDiff || 'normal'; state.winPoints = userProfile.winPoints || 11; updateArenaBoardBanner('', '#f59e0b'); startMatch('ai'); };
@@ -14418,7 +14423,7 @@ function animate(now) {
       camera.position.y = damp(camera.position.y, 1.35, 4.5, rawDt);
       camera.position.z = damp(camera.position.z, zoomZ, 4.5, rawDt);
       camera.lookAt(tx, 0.06, tz);
-    } else if (state.phase === 'menu' && (state.lobbyView === 'shop' || state.lobbyView === 'equip' || state.isCreatingChar)) {
+    } else if (state.phase === 'menu' && (state.lobbyView === 'home' || state.lobbyView === 'shop' || state.lobbyView === 'equip' || state.isCreatingChar)) {
       // Crystal-Clear Showroom Camera on SAME SIDE OF NET (z = p1.z + dist -> ZERO net obstruction!)
       // Plus Smart Category Auto-Focus (Shoes/Legs -> lower body, Headband -> face/head, Others -> full body!)
       // Stand still facing camera by default; smoothly rotate ONLY when user swipes/drags!
@@ -14442,10 +14447,11 @@ function animate(now) {
         camera.lookAt(lookX, lookY, lookZ);
       } else {
         p1.root.rotation.y = state.shopSpinAngle;
-        const focusCat = state.isCreatingChar ? 'outfit' : (state.lobbyView === 'shop' ? activeShopTab : activeEquipSlot);
-        let dist = isPortrait ? 4.65 : 3.95;
-        let camY = isPortrait ? 1.38 : 1.32;
-        let lookY = isPortrait ? 0.28 : 0.52;
+        const isHomeStage = (state.lobbyView === 'home' && !state.isCreatingChar);
+        const focusCat = isHomeStage ? 'home' : (state.isCreatingChar ? 'outfit' : (state.lobbyView === 'shop' ? activeShopTab : activeEquipSlot));
+        let dist = isHomeStage ? (isPortrait ? 6.45 : 5.35) : (isPortrait ? 4.65 : 3.95);
+        let camY = isHomeStage ? (isPortrait ? 1.72 : 1.56) : (isPortrait ? 1.38 : 1.32);
+        let lookY = isHomeStage ? (isPortrait ? 0.80 : 0.72) : (isPortrait ? 0.28 : 0.52);
         if (focusCat === 'shoe' || focusCat === 'legsleeve') {
           dist = isPortrait ? 3.55 : 3.05;
           camY = 0.88;
@@ -14828,6 +14834,8 @@ if (!userProfile.nickname) {
   const roomToJoin = pendingInviteRoom;
   pendingInviteRoom = null;
   joinInviteRoomNow(roomToJoin);
+} else {
+  showLobbyScreen('home');
 }
 
 // Swipe/Drag horizontally on open 3D stage to spin character 360° in Shop & Equipment Locker!
@@ -14835,8 +14843,8 @@ if (!userProfile.nickname) {
   const mm = document.getElementById('menuModal');
   let dragLastX = 0;
   const startDrag = (x, target) => {
-    if (state.phase !== 'menu' || (state.lobbyView !== 'shop' && state.lobbyView !== 'equip' && !state.isCreatingChar)) return;
-    if (target && target.closest('button, input, select, .glass')) return;
+    if (state.phase !== 'menu' || (state.lobbyView !== 'home' && state.lobbyView !== 'shop' && state.lobbyView !== 'equip' && !state.isCreatingChar)) return;
+    if (target && target.closest('button, a, input, select, .glass, #homeLockedCharBadge')) return;
     state.isDraggingShowroom = true;
     state.shopSpinTarget = null;
     dragLastX = x;
