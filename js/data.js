@@ -150,10 +150,11 @@ export const HAIR_PALETTES = [
 
 export const SHOP_ITEMS = {
   character: [
-    { id: 'taeo',   brand: 'CLASSIC', name: '태오 (남)', price: 1500, isFemale: false, modelKey: 'male',    c1: '#f97316', c2: '#38bdf8', c3: '#1e3a8a', desc: '오리지널 남성 캐릭터 · 파워 스매시 폼' },
-    { id: 'taehee', brand: 'CLASSIC', name: '태희 (여)', price: 1500, isFemale: true,  modelKey: 'female',  c1: '#f43f5e', c2: '#fb7185', c3: '#881337', desc: '오리지널 여성 캐릭터 · 풋워크 런지 폼' },
-    { id: 'sijun',  brand: 'NEW',     name: '시준 (남)', price: 2000, isFemale: false, modelKey: 'male2',   c1: '#334155', c2: '#38bdf8', c3: '#0f172a', desc: '신규 에이스 남성 캐릭터 · 깔끔한 흑발 스포티 폼' },
-    { id: 'siyeon', brand: 'NEW',     name: '시연 (여)', price: 2000, isFemale: true,  modelKey: 'female2', c1: '#334155', c2: '#ec4899', c3: '#1e1b4b', desc: '신규 에이스 여성 캐릭터 · 날렵한 포니테일 폼' },
+    // 임시 무료 이벤트 기간 (추후 price 복구 가능: 1500 / 1500 / 2000 / 2000)
+    { id: 'taeo',   brand: 'FREE',    name: '태오 (남)', price: 0, isFemale: false, modelKey: 'male',    c1: '#f97316', c2: '#38bdf8', c3: '#1e3a8a', desc: '오리지널 남성 캐릭터 · 파워 스매시 폼' },
+    { id: 'taehee', brand: 'FREE',    name: '태희 (여)', price: 0, isFemale: true,  modelKey: 'female',  c1: '#f43f5e', c2: '#fb7185', c3: '#881337', desc: '오리지널 여성 캐릭터 · 풋워크 런지 폼' },
+    { id: 'sijun',  brand: 'NEW',     name: '시준 (남)', price: 0, isFemale: false, modelKey: 'male2',   c1: '#334155', c2: '#38bdf8', c3: '#0f172a', desc: '신규 에이스 남성 캐릭터 · 깔끔한 흑발 스포티 폼' },
+    { id: 'siyeon', brand: 'NEW',     name: '시연 (여)', price: 0, isFemale: true,  modelKey: 'female2', c1: '#334155', c2: '#ec4899', c3: '#1e1b4b', desc: '신규 에이스 여성 캐릭터 · 날렵한 포니테일 폼' },
   ],
   outfit: [
     { id: 'default',        brand: 'BASIC',    wear: 'plain',           wearLabel: '👕 기본복',      name: '기본 무지 화이트티 & 블랙 쇼츠',     price: 0,    c1: '#ffffff', c2: '#111827', c3: '#e2e8f0', top: 0xffffff, sleeve: 0xffffff, shorts: 0x111827, trim: 0xe2e8f0 },
