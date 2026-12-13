@@ -1,3 +1,4 @@
+// highclear v12.18
 // High Clear Static Game Data (Rackets, Characters, Story Stages, Shop Items, Rank Tiers, Academy)
 
 export const RACKETS = {

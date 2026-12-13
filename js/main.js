@@ -6,8 +6,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BadmintonAudio } from './audio.js?v=20261209y';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261213a';
+import { BadmintonAudio } from './js/audio.js?v=20261209y';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261215d';
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -2495,6 +2495,7 @@ function createPlayer(id, z) {
     keyInput: { left: false, right: false, up: false, down: false },
     joyInput: { x: 0, y: 0 },
     aiTargetX: 0, aiTargetZ: z, aiReactTimer: 0, aiThinkTimer: 0, aiJumpIntent: false,
+    feintStreak: 0, aiOppDepthHist: [], aiLastTrackedRally: -1, aiAdaptZ: 0,
   };
 }
 
@@ -3964,8 +3965,6 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null, modelKey 
   }
 
   if (isTripoRig) syncTripoGearAttachments(p, p._lastGearSet || null);
-  const badge = document.getElementById('modelBadge');
-  if (badge && labelText) badge.textContent = labelText;
 }
 
 // Production .GLB 3D Humanoid Avatar Loader:
@@ -4063,7 +4062,7 @@ function loadDefaultHumanAvatars() {
 }
 // Lazy-preload ONLY the player's saved character model on boot (prevents mobile OOM/freeze!)
 try {
-  const _savedBoot = JSON.parse(window.localStorage?.getItem(PROFILE_KEY) || '{}');
+  const _savedBoot = JSON.parse(window.localStorage?.getItem('highclear_profile_v1') || '{}');
   preloadGlbTemplate(getModelKeyFromCharId(_savedBoot.charId, Boolean(_savedBoot.isFemale)));
 } catch (_) {
   preloadGlbTemplate('male');
@@ -4147,7 +4146,7 @@ const shuttle = {
   x: 1.0, y: 1.10, z: 2.4, vx: 0, vy: 0, vz: 0,
   inPlay: false, lastHitter: 0, hitLockTimer: 0,
   isSmash: false, shotStyle: 'clear', hitGrade: 'good',
-  impactSquash: 0, isChanceBall: false, chanceNotified: false,
+  impactSquash: 0, isChanceBall: false, chanceNotified: false, feintReadable: false,
 };
 
 function damp(current, target, lambda, dt) {
@@ -5529,7 +5528,7 @@ function updatePlayerRigAnimation(p, dt) {
   }
 
   // Clean Straight Hero Standing Pose in Shop & Equipment Locker (ZERO sideways crouch twist, racket cleanly OUTSIDE body!)
-  if (state.phase === 'menu' && (state.lobbyView === 'shop' || state.lobbyView === 'equip' || state.isCreatingChar) && !state.fxPreviewActive && p.id === 1) {
+  if (state.phase === 'menu' && (state.lobbyView === 'home' || state.lobbyView === 'shop' || state.lobbyView === 'equip' || state.isCreatingChar) && !state.fxPreviewActive && p.id === 1) {
     const b = Math.sin(performance.now() * 0.0022) * 0.012;
     r.pelvis.position.y = damp(r.pelvis.position.y, 0.78 + b, 12, dt);
     r.pelvis.rotation.set(0, 0, 0);
@@ -6160,6 +6159,8 @@ function attemptHit(p, buttonType, aiAimX = null) {
     shuttle.isCounterDrive = Boolean(isCounterDrive);
     shuttle.isNetPush = false;
     shuttle.isDrivenClear = false;
+    shuttle.feintReadable = false;
+    if (buttonType !== 'feint') p.feintStreak = 0;
     if (isCounterDrive) {
       const _isLocDef = (state.mode === 'p2p' && state.p2pRole === 'guest') ? (p.id === 2) : (p.id === 1);
       if (_isLocDef && typeof recordAchievementStat === 'function') recordAchievementStat('counters', 1);
@@ -6170,14 +6171,19 @@ function attemptHit(p, buttonType, aiAimX = null) {
       defExactNetY = NET_H + (1.02 - timingQ * 0.85); // PERFECT +17cm razor-flat!
       shuttle.isSmash = false;
     } else if (buttonType === 'feint') {
+      p.feintStreak = (p.feintStreak || 0) + 1;
+      const isSpamFeintDef = p.feintStreak >= 2;
       shotType = 'feint'; swingMotion = isBackhand ? 'bhFeint' : 'fhFeint';
-      label = `🎭 ${handLabel}${aimDirWord}카운터 페인트!`; fxColor = '#c084fc';
-      targetZ = p.attackDir * (3.45 - timingQ * 2.40); // PERFECT 1.05m -> BAD 3.45m
+      label = isSpamFeintDef ? `⚠️ 연속 페인트 간파됨!` : `🎭 ${handLabel}${aimDirWord}카운터 페인트!`;
+      fxColor = '#c084fc';
+      targetZ = p.attackDir * (3.45 - timingQ * 2.40 + (isSpamFeintDef ? 0.45 : 0));
       flightT = 1.12 - timingQ * 0.28;
-      defExactNetY = NET_H + (1.18 - timingQ * 1.00); // PERFECT +18cm -> BAD +118cm pop-up!
+      defExactNetY = NET_H + (1.18 - timingQ * 1.00) + (isSpamFeintDef ? 0.24 : 0);
       shuttle.isSmash = false;
+      shuttle.feintReadable = isSpamFeintDef;
+      p.stamina = Math.max(0, p.stamina - (isSpamFeintDef ? 12 : 4));
       const oppDef = p.id === 1 ? p2 : p1;
-      oppDef.feintStunTimer = isPerfect ? 0.30 : (isGreat ? 0.22 : 0.14);
+      oppDef.feintStunTimer = isSpamFeintDef ? 0 : (isPerfect ? 0.30 : (isGreat ? 0.22 : 0.14));
     } else if (isShortBtn) {
       shotType = 'hairpin'; swingMotion = isBackhand ? 'bhHairpin' : 'fhHairpin';
       label = `${handLabel}${aimDirWord}수비 블록`; fxColor = '#34d399';
@@ -6230,7 +6236,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
     if (p.id === localP.id || state.mode === 'local') spawnTimingPopup(shuttle.x, shuttle.y, shuttle.z, grade);
   if (p.id === localP.id || state.mode === 'local') {
     if (shuttle.isDrivenClear) showCallout('💨 드리븐 클리어 발동!', 'bg-sky-500/95 border-slate-950 text-slate-950');
-    else if (shotType === 'feint') showCallout('🎭 속임수 페인트 발동!', 'bg-fuchsia-500/95 border-slate-950 text-white');
+    else if (shotType === 'feint') showCallout(shuttle.feintReadable ? '⚠️ 연속 페인트 간파됨! (다른 구질을 섞어보세요)' : '🎭 속임수 페인트 발동!', shuttle.feintReadable ? 'bg-amber-950/95 border-amber-400 text-amber-200' : 'bg-fuchsia-500/95 border-slate-950 text-white');
     else if (shuttle.isCounterDrive) showCallout('⚡ 카운터 드라이브 발동!', 'bg-cyan-400/95 border-slate-950 text-slate-950');
     else if (shuttle.isNetPush) showCallout('💥 네트 푸시 발동!', 'bg-rose-500/95 border-slate-950 text-white');
   }
@@ -6258,7 +6264,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
         state.p2pSendTimer = 0.040;
         const _htDef = {
           t: 'ht', id: 1, m: swingMotion, d: p.swingDuration,
-          st: shotType, gr: grade, sm: 0, col: fxColor, pw: isCounterDrive ? 1 : 0,
+          st: shotType, gr: grade, sm: 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isCounterDrive ? 1 : 0,
           sx: r2d(shuttle.x), sy: r2d(shuttle.y), sz: r2d(shuttle.z),
           vx: r2d(shuttle.vx), vy: r2d(shuttle.vy), vz: r2d(shuttle.vz),
           lbl: label, kmh: defKmh,
@@ -6267,7 +6273,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
         state._guestLocalHitHold = 0.28;
         safeP2PSend(state.conn, {
           t: 'ghit', isSrv: 0, m: swingMotion, d: p.swingDuration,
-          st: shotType, gr: grade, sm: 0, dc: 0, np: 0, cd: isCounterDrive ? 1 : 0, col: fxColor, pw: isCounterDrive ? 1 : 0,
+          st: shotType, gr: grade, sm: 0, dc: 0, np: 0, cd: isCounterDrive ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isCounterDrive ? 1 : 0,
           sx: r2d(shuttle.x), sy: r2d(shuttle.y), sz: r2d(shuttle.z),
           vx: r2d(shuttle.vx), vy: r2d(shuttle.vy), vz: r2d(shuttle.vz),
           lbl: label, kmh: defKmh,
@@ -6279,19 +6285,27 @@ function attemptHit(p, buttonType, aiAimX = null) {
   }
 
   let desiredNetY = null;
+  shuttle.feintReadable = false;
   const isFeintShot = buttonType === 'feint' || (isShortBtn && !p.onGround && !isBackhand);
+  if (!isFeintShot) p.feintStreak = 0;
   if (isFeintShot) {
-    // PRO FEINT SHOT: PERFECT -> tight low sideline (1.05m, +18cm); BAD -> high pop-up far from net (3.55m, +125cm)!
+    // PRO FEINT SHOT with Consecutive Spam Guard:
+    // 1st Feint -> Full deception (delayed opponent landing ring + AI hesitation)
+    // 2nd+ Consecutive Feint -> Opponent reads it (no ring hide, no stun, slight pop-up & extra stamina)
+    p.feintStreak = (p.feintStreak || 0) + 1;
+    const isSpamFeint = p.feintStreak >= 2;
     shotType = 'feint';
     swingMotion = isBackhand ? 'bhFeint' : 'fhFeint';
-    label = !p.onGround ? `🎭 ${aimDirWord}점프 페인트!` : `🎭 ${handLabel}${aimDirWord}페인트 드롭!`;
+    label = isSpamFeint ? `⚠️ 연속 페인트 간파됨!` : (!p.onGround ? `🎭 ${aimDirWord}점프 페인트!` : `🎭 ${handLabel}${aimDirWord}페인트 드롭!`);
     fxColor = '#c084fc';
-    targetZ = p.attackDir * (3.55 - timingQ * 2.50);
+    targetZ = p.attackDir * (3.55 - timingQ * 2.50 + (isSpamFeint ? 0.45 : 0));
     flightT = 1.08 - timingQ * 0.30;
-    desiredNetY = NET_H + (1.25 - timingQ * 1.07);
+    desiredNetY = NET_H + (1.25 - timingQ * 1.07) + (isSpamFeint ? 0.22 : 0);
     shuttle.isSmash = false;
+    shuttle.feintReadable = isSpamFeint;
+    p.stamina = Math.max(0, p.stamina - (isSpamFeint ? 12 : 4));
     const oppP = p.id === 1 ? p2 : p1;
-    oppP.feintStunTimer = isPerfect ? 0.34 : (isGreat ? 0.26 : 0.18);
+    oppP.feintStunTimer = isSpamFeint ? 0 : (isPerfect ? 0.34 : (isGreat ? 0.26 : 0.18));
     if (state.tutorialActive && state.tutorialStep === 2 && p.id === 1) advanceTutorial(3);
   } else if (isShortBtn) {
     // DROP / HAIRPIN: PERFECT -> razor-low sideline tight to net; BAD -> pops high & floats far from net toward center!
@@ -6546,7 +6560,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
       state.p2pSendTimer = 0.040;
       const _htNor = {
         t: 'ht', id: 1, m: swingMotion, d: p.swingDuration,
-        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
+        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
         sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
         vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
         lbl: label, kmh: shotKmh,
@@ -6555,7 +6569,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
       state._guestLocalHitHold = 0.28;
       safeP2PSend(state.conn, {
         t: 'ghit', isSrv: 0, m: swingMotion, d: p.swingDuration,
-        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, dc: shuttle.isDrivenClear ? 1 : 0, np: shuttle.isNetPush ? 1 : 0, cd: shuttle.isCounterDrive ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
+        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, dc: shuttle.isDrivenClear ? 1 : 0, np: shuttle.isNetPush ? 1 : 0, cd: shuttle.isCounterDrive ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
         sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
         vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
         lbl: label, kmh: shotKmh,
@@ -6567,7 +6581,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   if (p.id === localP.id || state.mode === 'local') {
     spawnTimingPopup(shuttle.x, shuttle.y, shuttle.z, grade);
     if (shuttle.isDrivenClear) showCallout('💨 드리븐 클리어 발동!', 'bg-sky-500/95 border-slate-950 text-slate-950');
-    else if (shotType === 'feint') showCallout('🎭 속임수 페인트 발동!', 'bg-fuchsia-500/95 border-slate-950 text-white');
+    else if (shotType === 'feint') showCallout(shuttle.feintReadable ? '⚠️ 연속 페인트 간파됨! (다른 구질을 섞어보세요)' : '🎭 속임수 페인트 발동!', shuttle.feintReadable ? 'bg-amber-950/95 border-amber-400 text-amber-200' : 'bg-fuchsia-500/95 border-slate-950 text-white');
     else if (shuttle.isCounterDrive) showCallout('⚡ 카운터 드라이브 발동!', 'bg-cyan-400/95 border-slate-950 text-slate-950');
     else if (shuttle.isNetPush) showCallout('💥 네트 푸시 발동!', 'bg-rose-500/95 border-slate-950 text-white');
   }
@@ -6698,15 +6712,51 @@ function updateAI(dt) {
     p2.aiReactTimer = isServeReceive ? Math.min(0.16, cfg.react) : cfg.react;
     if (incomingToAi) {
       const inter = predictShuttleAtHeight(isServeReceive ? 1.45 : 1.65);
+      // Anti-Cheese Pattern Reading: track player's consecutive front/back depth (ignore opening serve!)
+      if (!isServeReceive && p2.aiLastTrackedRally !== state.rallyCount) {
+        p2.aiLastTrackedRally = state.rallyCount;
+        const depthZone = inter.z > -2.85 ? 'front' : (inter.z < -4.75 ? 'back' : 'mid');
+        if (!Array.isArray(p2.aiOppDepthHist)) p2.aiOppDepthHist = [];
+        p2.aiOppDepthHist.push(depthZone);
+        if (p2.aiOppDepthHist.length > 3) p2.aiOppDepthHist.shift();
+        const nH = p2.aiOppDepthHist.length;
+        if (nH >= 2 && p2.aiOppDepthHist[nH - 1] === 'front' && p2.aiOppDepthHist[nH - 2] === 'front') {
+          p2.aiAdaptZ = 0.70; // Player spamming front drops -> step forward to guard net!
+        } else if (nH >= 2 && p2.aiOppDepthHist[nH - 1] === 'back' && p2.aiOppDepthHist[nH - 2] === 'back') {
+          p2.aiAdaptZ = -0.75; // Player spamming back clears -> drop deeper to punish!
+        } else if (depthZone === 'mid' || (nH >= 2 && p2.aiOppDepthHist[nH - 1] !== p2.aiOppDepthHist[nH - 2])) {
+          p2.aiAdaptZ = (p2.aiAdaptZ || 0) * 0.35; // Mixed rally -> gradually return to signature stance
+        }
+      }
       const sideOffset = inter.x > 0.2 ? -0.20 : 0.20;
       const effErr = isServeReceive ? cfg.err * 0.22 : cfg.err;
       p2.aiTargetX = Math.max(-PLAYER_MAX_X + 0.25, Math.min(PLAYER_MAX_X - 0.25, inter.x + sideOffset + (Math.random() - 0.5) * effErr));
       p2.aiTargetZ = Math.max(-PLAYER_MAX_Z + 0.25, Math.min(-PLAYER_MIN_Z - 0.12, inter.z - 0.26 + (Math.random() - 0.5) * effErr));
       p2.aiJumpIntent = !isServeReceive && !shuttle.isSmash && (shuttle.y > 2.25 && inter.z < -2.0) && Math.random() < cfg.jumpProb;
     } else {
-      // Relaxed center recovery (leaves open space if player pulls AI to a corner!)
-      p2.aiTargetX = Math.max(-0.45, Math.min(0.45, p1.x * 0.15));
-      p2.aiTargetZ = -3.45;
+      // Tactical Style-Based Waiting Position (Stance) + Anti-Cheese Adaptation!
+      const bossStylePos = (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx])
+        ? STORY_STAGES[state.storyStageIdx].style
+        : (state.aiDiff === 'hard' ? 'legend' : (state.aiDiff === 'easy' ? 'clear' : 'corner'));
+      const stanceMap = {
+        net:       { z: -2.80, trackX: 0.20 }, // Front-court hunter (punishes drops, open to deep clears)
+        drive:     { z: -3.08, trackX: 0.24 }, // Flat mid-front interceptor
+        feint:     { z: -3.22, trackX: 0.26 }, // Agile deception stance
+        legend:    { z: -3.35, trackX: 0.25 }, // Adaptive world-champ center
+        corner:    { z: -3.45, trackX: 0.12 }, // Balanced center anchor
+        clear:     { z: -3.55, trackX: 0.16 }, // Classic mid-rear clear base
+        smash:     { z: -3.92, trackX: 0.15 }, // Rear-court smash coil
+        jumpsmash: { z: -3.96, trackX: 0.15 }, // Deep jump-smash coil
+        power:     { z: -4.00, trackX: 0.15 }, // Heavy back-court power base
+        defense:   { z: -4.12, trackX: 0.20 }, // Deep defensive wall (more space in front!)
+        iron:      { z: -4.15, trackX: 0.22 }, // Iron defense rear wall
+        stamina:   { z: -4.10, trackX: 0.18 }, // Patient deep endurance wall
+      };
+      const stPos = stanceMap[bossStylePos] || { z: -3.45, trackX: 0.15 };
+      const adaptMul = (state.storyStageIdx !== null && state.storyStageIdx < 4) ? 0.45 : 1.0;
+      const desiredHomeZ = Math.max(-4.35, Math.min(-2.65, stPos.z + (p2.aiAdaptZ || 0) * adaptMul));
+      p2.aiTargetX = Math.max(-0.55, Math.min(0.55, p1.x * stPos.trackX));
+      p2.aiTargetZ = desiredHomeZ;
       p2.aiJumpIntent = false;
     }
   }
@@ -7041,14 +7091,68 @@ function checkSinglesServeBox(x, z, serverId) {
 function resetServePosition() {
   const srvScore = state.server === 1 ? state.p1Score : state.p2Score;
   const isEven = (srvScore % 2 === 0);
-  p1._netTargetAt = 0; p2._netTargetAt = 0; p1.emote = null; p2.emote = null; p1.x = isEven ? 1.05 : -1.05; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vy = 0; p1.vz = 0; p1.onGround = true; p1.swingTimer = 0;
+  p1._netTargetAt = 0; p2._netTargetAt = 0; p1.feintStreak = 0; p2.feintStreak = 0; p2.aiOppDepthHist = []; p2.aiLastTrackedRally = -1; p2.aiAdaptZ = 0; p1.emote = null; p2.emote = null; p1.x = isEven ? 1.05 : -1.05; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vy = 0; p1.vz = 0; p1.onGround = true; p1.swingTimer = 0;
   p2.x = isEven ? -1.05 : 1.05; p2.y = 0; p2.z = -2.85; p2.vx = 0; p2.vy = 0; p2.vz = 0; p2.onGround = true; p2.swingTimer = 0;
   const srv = state.server === 1 ? p1 : p2;
   shuttle.x = srv.x + (-srv.attackDir) * 0.22; shuttle.y = 1.10; shuttle.z = srv.z + srv.attackDir * 0.42;
   shuttle.vx = 0; shuttle.vy = 0; shuttle.vz = 0;
-  shuttle.inPlay = false; shuttle.lastHitter = 0; shuttle.hitLockTimer = 0; shuttle.isSmash = false; shuttle.isCounterDrive = false; shuttle.isNetPush = false; shuttle.isDrivenClear = false;
+  shuttle.inPlay = false; shuttle.lastHitter = 0; shuttle.hitLockTimer = 0; shuttle.isSmash = false; shuttle.isCounterDrive = false; shuttle.isNetPush = false; shuttle.isDrivenClear = false; shuttle.feintReadable = false;
   state.shuttleTrail = []; state.rallyCount = 0; state.phase = 'serve'; state.serveClock = 8.0; state.serveWarnSec = 4; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden');
   updateHud();
+}
+
+// Deceptive Landing Ring Visualizer:
+// - Practice / Easy / Early Story (Stage 1~4): always shows exact landing ring immediately.
+// - Normal / Hard / Story Stage 5+ / Friend 1:1 / Ranked:
+//   When opponent hits a FEINT (1st non-spammed) or DROP toward you, masks the exact landing spot
+//   with a wide, soft translucent zone until the shuttle crosses the net — preserving real badminton
+//   mind-games while still keeping 3D mobile depth perception 100% fair once it enters your court!
+function updateLandingRingVisual(pred, predIn) {
+  const localIdNow = getLocalControlledPlayer().id;
+  const comingToLocal = shuttle.lastHitter !== localIdNow && ((localIdNow === 1 && shuttle.vz > 0) || (localIdNow === 2 && shuttle.vz < 0));
+  const crossedToMe = localIdNow === 1 ? (shuttle.z > 0.08) : (shuttle.z < -0.08);
+  const isEasyAssist = (state.mode === 'practice')
+    || (state.mode === 'ai' && state.storyStageIdx === null && state.aiDiff === 'easy')
+    || (state.mode === 'ai' && state.storyStageIdx !== null && state.storyStageIdx < 4);
+  const isSpectating = state.mode === 'p2p' && (state.p2pRole === 'spectator' || state.p2pRole === 'spec_host');
+
+  const isDeceptiveFeint = !isEasyAssist && !isSpectating && comingToLocal && !crossedToMe
+    && shuttle.shotStyle === 'feint' && !shuttle.feintReadable;
+  const isDeceptiveDrop = !isEasyAssist && !isSpectating && comingToLocal && !crossedToMe
+    && shuttle.shotStyle === 'drop';
+
+  landingRing.visible = true;
+  if (isDeceptiveFeint) {
+    // Wide faint purple ambiguity zone shifted slightly deeper so defender reads swing & flight first!
+    const midBiasZ = localIdNow === 1 ? 2.45 : -2.45;
+    landingRing.position.set(pred.x * 0.52, 0.02, pred.z * 0.45 + midBiasZ);
+    landingRing.scale.setScalar(2.35);
+    landingRing.material.color.setHex(0xc084fc);
+    landingRing.userData.maskedOpacity = 0.24;
+    landingRing.material.opacity = 0.24;
+    return;
+  }
+  if (isDeceptiveDrop) {
+    // Soft semi-masked drop zone until shuttle clears the net tape
+    const dropBiasZ = localIdNow === 1 ? 1.15 : -1.15;
+    landingRing.position.set(pred.x * 0.78, 0.02, pred.z * 0.72 + dropBiasZ);
+    landingRing.scale.setScalar(1.72);
+    landingRing.material.color.setHex(0x38bdf8);
+    landingRing.userData.maskedOpacity = 0.34;
+    landingRing.material.opacity = 0.34;
+    return;
+  }
+
+  landingRing.userData.maskedOpacity = null;
+  landingRing.position.set(pred.x, 0.02, pred.z);
+  if (shuttle.isChanceBall && predIn) {
+    const pulse = 1.15 + Math.sin(performance.now() * 0.016) * 0.22;
+    landingRing.scale.setScalar(pulse);
+    landingRing.material.color.setHex(0xf97316);
+  } else {
+    landingRing.scale.setScalar(1.0);
+    landingRing.material.color.setHex(predIn ? 0xfacc15 : 0xf43f5e);
+  }
 }
 
 function updateShuttlePhysics(dt) {
@@ -7119,7 +7223,6 @@ function updateShuttlePhysics(dt) {
   }
 
   const pred = predictShuttleLanding();
-  landingRing.visible = true; landingRing.position.set(pred.x, 0.02, pred.z);
   const hScale = Math.max(0.45, Math.min(1.25, 1.15 - shuttle.y * 0.11));
   shuttleFloorShadow.visible = true;
   shuttleFloorShadow.position.set(shuttle.x, 0.014, shuttle.z);
@@ -7146,14 +7249,7 @@ function updateShuttlePhysics(dt) {
       showCallout('🔥 CHANCE BALL! 점프 스매시 기회!', 'bg-amber-400 border-slate-950 text-slate-950');
     }
   }
-  if (shuttle.isChanceBall && predIn) {
-    const pulse = 1.15 + Math.sin(performance.now() * 0.016) * 0.22;
-    landingRing.scale.setScalar(pulse);
-    landingRing.material.color.setHex(0xf97316);
-  } else {
-    landingRing.scale.setScalar(1.0);
-    landingRing.material.color.setHex(predIn ? 0xfacc15 : 0xf43f5e);
-  }
+  updateLandingRingVisual(pred, predIn);
 
   if ((prevZ > 0 && shuttle.z <= 0) || (prevZ < 0 && shuttle.z >= 0)) {
     const _isSoftNetShot = shuttle.shotStyle === 'hairpin' || shuttle.shotStyle === 'drop' || shuttle.shotStyle === 'feint';
@@ -8259,6 +8355,7 @@ function launchP2PCountdown() {
   }
   if (p1.root) p1.root.visible = true;
   if (p2.root) p2.root.visible = true;
+  if (p1.groundRing) p1.groundRing.visible = true;
   if (p2.groundRing) p2.groundRing.visible = true;
   if (shuttleMesh) shuttleMesh.visible = true;
   if (typeof showroomPodium !== 'undefined') showroomPodium.visible = false;
@@ -8921,7 +9018,7 @@ function setupConn(conn) {
         shuttle.vx = Number(msg.vx) || 0; shuttle.vy = Number(msg.vy) || 4; shuttle.vz = Number(msg.vz) || 8;
         shuttle.inPlay = true; shuttle.lastHitter = hId; shuttle.hitLockTimer = 0.06;
         shuttle.shotStyle = msg.st || 'clear'; shuttle.hitGrade = msg.gr || 'good';
-        shuttle.isSmash = Boolean(msg.sm); shuttle.isDrivenClear = Boolean(msg.dc); shuttle.isNetPush = Boolean(msg.np); shuttle.isCounterDrive = Boolean(msg.cd);
+        shuttle.isSmash = Boolean(msg.sm); shuttle.isDrivenClear = Boolean(msg.dc); shuttle.isNetPush = Boolean(msg.np); shuttle.isCounterDrive = Boolean(msg.cd); shuttle.feintReadable = Boolean(msg.fr);
         state.phase = 'rally';
         state.rallyCount = validSrv ? 1 : (state.rallyCount + 1);
         if (state.rallyCount > state.bestRally) state.bestRally = state.rallyCount;
@@ -9008,6 +9105,7 @@ function setupConn(conn) {
       hp.hitTargetPos = { x: msg.sx, y: msg.sy, z: msg.sz };
       shuttle.shotStyle = msg.st || 'clear';
       shuttle.hitGrade = msg.gr || 'good';
+      shuttle.feintReadable = Boolean(msg.fr);
       if ((state.p2pRole === 'spectator' || (state.p2pRole === 'guest' && msg.id === 1) || (state.p2pRole === 'client_p1' && msg.id === 2)) && typeof msg.vx === 'number') {
         state._guestLocalHitHold = 0;
         shuttle.x = msg.sx; shuttle.y = msg.sy; shuttle.z = msg.sz;
@@ -12681,6 +12779,7 @@ function startMatch(mode = state.mode) {
   if (typeof updateTutorialButtonHighlights === 'function') updateTutorialButtonHighlights();
   const _sb = document.getElementById('mainScoreboard'); if (_sb) { _sb.classList.remove('hidden'); _sb.style.boxShadow = ''; } state.slowMoTimer = 0;
   document.getElementById('topRightHudBar')?.classList.remove('hidden');
+  if (p1 && p1.groundRing) p1.groundRing.visible = true;
   if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = true;
   if (typeof showroomPodium !== 'undefined') showroomPodium.visible = false;
   document.getElementById('tutorialOverlay')?.classList.add('hidden'); state.p1Score = 0; state.p2Score = 0; state.p1Sets = 0; state.p2Sets = 0;
@@ -12826,7 +12925,7 @@ function syncTitleNamecards() {
       : myTitle.id === 'deuce_clutch' ? 'border-violet-400'
       : myTitle.id === 'rally_wall' ? 'border-emerald-400'
       : 'border-sky-400/80';
-    homePill.className = `brawl-pill bg-slate-950/92 hover:bg-slate-900 px-3 py-1.5 rounded-xl border-2 ${borderCol} text-[11px] sm:text-xs font-black text-white flex items-center gap-1.5 max-w-[68%] transition active:scale-95`;
+    homePill.className = `lobby-mini-pill bg-slate-900/90 hover:bg-slate-800 border ${borderCol} backdrop-blur-md text-white gap-1 min-w-0 transition`;
   }
   const p1Tag = document.getElementById('p1TitleTag');
   const p2Tag = document.getElementById('p2TitleTag');
@@ -13041,21 +13140,27 @@ function showLobbyScreen(view = 'home') {
   document.getElementById('shopSheet').classList.toggle('hidden', view !== 'shop');
   document.getElementById('equipSheet').classList.toggle('hidden', view !== 'equip');
   document.getElementById('missionSheet')?.classList.toggle('hidden', view !== 'missions');
-  // Keep 3D character crystal-clear in both Shop & Equipment Locker!
+  // Option 2 Live 3D Showcase Lobby: Real-time 3D stadium + your customized 3D character on podium in Home, Shop & Equip!
   const isShowroom = (view === 'shop' || view === 'equip');
+  const isLiveStage = (view === 'home' || isShowroom);
   const posterEl = document.getElementById('lobbyPosterBg');
   if (posterEl) {
-    posterEl.classList.toggle('opacity-0', isShowroom);
-    posterEl.classList.toggle('opacity-100', !isShowroom);
+    posterEl.classList.add('opacity-0');
+    posterEl.classList.remove('opacity-100');
   }
   const mm = document.getElementById('menuModal');
   if (mm) {
+    mm.classList.remove(
+      'from-slate-950/75', 'via-slate-950/10', 'via-slate-950/30', 'to-slate-950/88',
+      'from-slate-950/60', 'via-slate-950/15', 'to-slate-950/80',
+      'from-slate-950/50', 'to-slate-950/78', 'from-slate-950/15', 'via-transparent', 'to-slate-950/75'
+    );
     if (isShowroom) {
-      mm.classList.remove('from-slate-950/75', 'via-slate-950/10', 'to-slate-950/88', 'from-slate-950/60', 'via-slate-950/15', 'to-slate-950/80');
       mm.classList.add('from-slate-950/15', 'via-transparent', 'to-slate-950/75');
+    } else if (view === 'home') {
+      mm.classList.add('from-slate-950/50', 'via-transparent', 'to-slate-950/78');
     } else {
-      mm.classList.remove('from-slate-950/15', 'via-transparent', 'to-slate-950/75');
-      mm.classList.add('from-slate-950/75', 'via-slate-950/10', 'to-slate-950/88');
+      mm.classList.add('from-slate-950/75', 'via-slate-950/30', 'to-slate-950/88');
     }
   }
   if (view !== 'shop') {
@@ -13063,25 +13168,33 @@ function showLobbyScreen(view = 'home') {
   } else {
     renderShopSheet();
   }
-  document.getElementById('mainScoreboard')?.classList.toggle('hidden', isShowroom);
-  document.getElementById('topRightHudBar')?.classList.toggle('hidden', isShowroom);
+  document.getElementById('mainScoreboard')?.classList.toggle('hidden', true);
+  document.getElementById('topRightHudBar')?.classList.toggle('hidden', true);
   if (typeof p2 !== 'undefined' && p2.root) {
-    p2.root.visible = !isShowroom;
-    if (p2.groundRing) p2.groundRing.visible = !isShowroom;
-    if (p2.groundRingOuter && isShowroom) p2.groundRingOuter.visible = false;
+    p2.root.visible = !isLiveStage;
+    if (p2.groundRing) p2.groundRing.visible = !isLiveStage;
+    if (p2.groundRingOuter && isLiveStage) p2.groundRingOuter.visible = false;
   }
-  if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = !isShowroom;
+  if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = !isLiveStage;
   if (typeof showroomPodium !== 'undefined') {
-    showroomPodium.visible = isShowroom;
-    showroomPodium.position.set(p1.x, 0, p1.z);
+    showroomPodium.visible = isLiveStage;
+    showroomPodium.position.set(0, 0, 2.85);
   }
-  if (isShowroom) {
+  if (isLiveStage) {
     state.shopSpinAngle = 0;
     state.shopSpinVel = 0;
     state.shopSpinTarget = null;
     document.querySelectorAll('.showroom-flip-btn').forEach((b) => { b.textContent = '🔄 뒤태'; });
     p1.x = 0; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vy = 0; p1.vz = 0; p1.onGround = true; p1.swingTimer = 0; p1.emote = null; p1.root.position.set(0, 0, 2.85);
+    if (p1.groundRing) p1.groundRing.visible = false;
+    if (p1.groundRingOuter) p1.groundRingOuter.visible = false;
     if (typeof showroomPodium !== 'undefined') showroomPodium.position.set(0, 0, 2.85);
+    if (view === 'home' && !state.isCreatingChar && typeof camera !== 'undefined') {
+      const _isp = window.innerWidth < window.innerHeight;
+      p1.root.rotation.y = 0;
+      camera.position.set(0, _isp ? 1.56 : 1.48, 2.85 + (_isp ? 7.15 : 5.65));
+      camera.lookAt(0, _isp ? 0.52 : 0.62, 2.85);
+    }
   } else {
     p1.root.rotation.y = 0;
   }
@@ -13100,9 +13213,7 @@ function updateHomeSummary() {
   const el = document.getElementById('homeSummaryText');
   if (!el) return;
   const rk = (RACKETS[selectedRacketId] || RACKETS.bs12).short;
-  const handKr = p1.handedness === 'left' ? '왼손' : '오른손';
-  const diffKr = { easy: '쉬움', normal: '보통', hard: '어려움' }[state.aiDiff];
-  el.textContent = `${rk} · ${handKr} · ${state.winPoints}점제 · AI ${diffKr}`;
+  el.textContent = `${rk} · ${state.winPoints}점제`;
 }
 
 document.getElementById('btnPlayAi').onclick = () => { audio.ensure(); state.storyStageIdx = null; state.storyRivalName = ''; state.storySpeedMul = null; state.aiDiff = userProfile.aiDiff || 'normal'; state.winPoints = userProfile.winPoints || 11; updateArenaBoardBanner('', '#f59e0b'); startMatch('ai'); };
@@ -14209,9 +14320,8 @@ function animate(now) {
       // Render identical yellow landing ring & shuttle floor shadow on Guest!
       if (state.phase === 'rally') {
         const predG = predictShuttleLanding();
-        landingRing.visible = true; landingRing.position.set(predG.x, 0.02, predG.z);
         const predInG = Math.abs(predG.x) <= COURT_HALF_X + LINE_TOL && Math.abs(predG.z) <= COURT_HALF_Z + LINE_TOL;
-        landingRing.material.color.setHex(predInG ? 0xfacc15 : 0xf43f5e);
+        updateLandingRingVisual(predG, predInG);
         const hScaleG = Math.max(0.45, Math.min(1.25, 1.15 - shuttle.y * 0.11));
         shuttleFloorShadow.visible = true;
         shuttleFloorShadow.position.set(shuttle.x, 0.014, shuttle.z);
@@ -14319,7 +14429,7 @@ function animate(now) {
       camera.position.y = damp(camera.position.y, 1.35, 4.5, rawDt);
       camera.position.z = damp(camera.position.z, zoomZ, 4.5, rawDt);
       camera.lookAt(tx, 0.06, tz);
-    } else if (state.phase === 'menu' && (state.lobbyView === 'shop' || state.lobbyView === 'equip' || state.isCreatingChar)) {
+    } else if (state.phase === 'menu' && (state.lobbyView === 'home' || state.lobbyView === 'shop' || state.lobbyView === 'equip' || state.isCreatingChar)) {
       // Crystal-Clear Showroom Camera on SAME SIDE OF NET (z = p1.z + dist -> ZERO net obstruction!)
       // Plus Smart Category Auto-Focus (Shoes/Legs -> lower body, Headband -> face/head, Others -> full body!)
       // Stand still facing camera by default; smoothly rotate ONLY when user swipes/drags!
@@ -14343,10 +14453,11 @@ function animate(now) {
         camera.lookAt(lookX, lookY, lookZ);
       } else {
         p1.root.rotation.y = state.shopSpinAngle;
-        const focusCat = state.isCreatingChar ? 'outfit' : (state.lobbyView === 'shop' ? activeShopTab : activeEquipSlot);
-        let dist = isPortrait ? 4.65 : 3.95;
-        let camY = isPortrait ? 1.38 : 1.32;
-        let lookY = isPortrait ? 0.28 : 0.52;
+        const isHomeStage = (state.lobbyView === 'home' && !state.isCreatingChar);
+        const focusCat = isHomeStage ? 'home' : (state.isCreatingChar ? 'outfit' : (state.lobbyView === 'shop' ? activeShopTab : activeEquipSlot));
+        let dist = isHomeStage ? (isPortrait ? 7.15 : 5.65) : (isPortrait ? 4.65 : 3.95);
+        let camY = isHomeStage ? (isPortrait ? 1.56 : 1.48) : (isPortrait ? 1.38 : 1.32);
+        let lookY = isHomeStage ? (isPortrait ? 0.52 : 0.62) : (isPortrait ? 0.28 : 0.52);
         if (focusCat === 'shoe' || focusCat === 'legsleeve') {
           dist = isPortrait ? 3.55 : 3.05;
           camY = 0.88;
@@ -14502,8 +14613,14 @@ function animate(now) {
     const localCtrlP = getLocalControlledPlayer();
     const isHitReady = (state.phase === 'rally' && shuttle.inPlay && canPlayerHitShuttle(localCtrlP) && evaluateShuttleReach(localCtrlP).hittable);
     if (landingRing && landingRing.visible) {
-      if (isHitReady) landingRing.material.color.setHex(0x4ade80);
-      landingRing.material.opacity = isHitReady ? 0.95 : 0.74;
+      if (isHitReady) {
+        landingRing.material.color.setHex(0x4ade80);
+        landingRing.material.opacity = 0.95;
+      } else {
+        landingRing.material.opacity = (typeof landingRing.userData.maskedOpacity === 'number')
+          ? landingRing.userData.maskedOpacity
+          : 0.74;
+      }
     }
     if (state._lastHitReady !== isHitReady) {
       state._lastHitReady = isHitReady;
@@ -14723,6 +14840,8 @@ if (!userProfile.nickname) {
   const roomToJoin = pendingInviteRoom;
   pendingInviteRoom = null;
   joinInviteRoomNow(roomToJoin);
+} else {
+  showLobbyScreen('home');
 }
 
 // Swipe/Drag horizontally on open 3D stage to spin character 360° in Shop & Equipment Locker!
@@ -14730,8 +14849,8 @@ if (!userProfile.nickname) {
   const mm = document.getElementById('menuModal');
   let dragLastX = 0;
   const startDrag = (x, target) => {
-    if (state.phase !== 'menu' || (state.lobbyView !== 'shop' && state.lobbyView !== 'equip' && !state.isCreatingChar)) return;
-    if (target && target.closest('button, input, select, .glass')) return;
+    if (state.phase !== 'menu' || (state.lobbyView !== 'home' && state.lobbyView !== 'shop' && state.lobbyView !== 'equip' && !state.isCreatingChar)) return;
+    if (target && target.closest('button, a, input, select, .glass, #homeLockedCharBadge')) return;
     state.isDraggingShowroom = true;
     state.shopSpinTarget = null;
     dragLastX = x;
