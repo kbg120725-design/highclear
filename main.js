@@ -3053,67 +3053,70 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
         continue;
       }
     }
-    // 1 = SHIRT (dedicated per-model torso & short-sleeve bounds so bare arms NEVER get painted!)
+    // Skin-warmth detector: true human skin has clear red>blue warmth (r - b > 22), while shadowed white shirts & dark shorts/shoes stay neutral!
+    const isWarmSkin = (r - b) > 22 && (r - g) > 5 && sat > 0.14;
+
+    // 1 = SHIRT (dedicated per-model torso & short-sleeve bounds + fold-safe luminance so cloth creases NEVER poke through as skin!)
     if (gKey === 'male2') {
       const inM2ShirtX = Math.abs(wx) < 0.162 && (Math.abs(wx) < 0.112 || wy >= 0.540);
-      if (wy >= 0.425 && wy <= 0.720 && inM2ShirtX && sat < 0.16 && luma > 118) {
+      if (wy >= 0.422 && wy <= 0.720 && inM2ShirtX && !isWarmSkin && sat < 0.22 && luma > 88) {
         region[i] = 1;
-        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.425) / 0.295) * 255)));
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.422) / 0.298) * 255)));
         normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.162) / 0.324) * 255)));
         continue;
       }
     } else if (gKey === 'female2') {
       const inF2ShirtX = Math.abs(wx) < 0.145 && (Math.abs(wx) < 0.102 || wy >= 0.585);
-      if (wy >= 0.500 && wy <= 0.718 && inF2ShirtX && sat < 0.16 && luma > 115) {
+      if (wy >= 0.496 && wy <= 0.718 && inF2ShirtX && !isWarmSkin && sat < 0.22 && luma > 88) {
         region[i] = 1;
-        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.500) / 0.218) * 255)));
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.496) / 0.222) * 255)));
         normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.145) / 0.290) * 255)));
         continue;
       }
     } else if (isFemale) {
       const inFemShirtX = Math.abs(wx) < 0.148 && (Math.abs(wx) < 0.104 || wy >= 0.545);
-      if (wy >= 0.440 && wy <= 0.675 && inFemShirtX && sat < 0.13 && luma > 125) {
+      if (wy >= 0.436 && wy <= 0.675 && inFemShirtX && !isWarmSkin && sat < 0.19 && luma > 96) {
         region[i] = 1;
-        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.440) / 0.235) * 255)));
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.436) / 0.239) * 255)));
         normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.135) / 0.270) * 255)));
         continue;
       }
-    } else if (wy >= 0.435 && wy <= 0.705 && Math.abs(wx) < 0.174 && (Math.abs(wx) < 0.135 || wy >= 0.565) && sat < 0.16 && luma > 118) {
+    } else if (wy >= 0.432 && wy <= 0.705 && Math.abs(wx) < 0.174 && (Math.abs(wx) < 0.135 || wy >= 0.565) && !isWarmSkin && sat < 0.22 && luma > 88) {
       region[i] = 1;
-      normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.435) / 0.255) * 255)));
+      normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.432) / 0.273) * 255)));
       normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.16) / 0.32) * 255)));
       continue;
     }
-    // 2 = SHORTS / SKORT (dedicated per-model bounds)
+    // 2 = SHORTS / SKORT (dedicated per-model bounds + specular-safe threshold so bright highlights on dark shorts stay inside region 2!)
     if (gKey === 'male2') {
-      if (wy >= 0.270 && wy <= 0.442 && Math.abs(wx) < 0.125 && mx < 115 && sat < 0.32) {
+      if (wy >= 0.268 && wy <= 0.445 && Math.abs(wx) < 0.126 && !isWarmSkin && mx < 145 && sat < 0.34) {
         region[i] = 2;
-        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.270) / 0.172) * 255)));
-        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.125) / 0.250) * 255)));
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.268) / 0.177) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.126) / 0.252) * 255)));
         continue;
       }
     } else if (gKey === 'female2') {
-      if (wy >= 0.335 && wy <= 0.522 && Math.abs(wx) < 0.125 && mx < 135 && sat < 0.28) {
+      if (wy >= 0.332 && wy <= 0.524 && Math.abs(wx) < 0.126 && !isWarmSkin && mx < 158 && sat < 0.30) {
         region[i] = 2;
-        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.335) / 0.187) * 255)));
-        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.125) / 0.250) * 255)));
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.332) / 0.192) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.126) / 0.252) * 255)));
         continue;
       }
     } else if (isFemale) {
-      if (wy >= 0.325 && wy <= 0.462 && Math.abs(wx) < 0.125 && mx < 138 && sat < 0.26) {
+      if (wy >= 0.322 && wy <= 0.464 && Math.abs(wx) < 0.126 && !isWarmSkin && mx < 160 && sat < 0.28) {
         region[i] = 2;
-        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.325) / 0.137) * 255)));
-        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.125) / 0.250) * 255)));
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.322) / 0.142) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.126) / 0.252) * 255)));
         continue;
       }
-    } else if (wy >= 0.23 && wy <= 0.495 && mx < 98 && sat < 0.36) {
+    } else if (wy >= 0.228 && wy <= 0.495 && Math.abs(wx) < 0.145 && !isWarmSkin && mx < 132 && sat < 0.36) {
       region[i] = 2;
-      normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.23) / 0.265) * 255)));
-      normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.14) / 0.28) * 255)));
+      normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.228) / 0.267) * 255)));
+      normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.145) / 0.290) * 255)));
       continue;
     }
-    // 3 = SHOES (white sneakers at foot height)
-    if (wy < 0.112 && (sat < 0.22 || luma > 95)) {
+    // 3 = SHOES (sneakers at foot height — fold/shadow safe while keeping warm ankle skin excluded!)
+    if (wy < 0.112 && (!isWarmSkin || wy < 0.072) && (sat < 0.28 || luma > 72 || wy < 0.072)) {
       region[i] = 3;
       normY[i] = Math.max(0, Math.min(255, Math.round((wy / 0.112) * 255)));
       continue;
@@ -3130,22 +3133,80 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
     }
   }
 
-  // 2-pass dilation onto UV gutter seams: dilate BOTH region AND posX/posY/posZ/normY/normX so zero seam cracks appear!
-  const regDil = new Uint8Array(region);
+  // 2-pass 3x3 Majority-Vote Morphological Denoise inside covered UV islands (removes jagged speckles & sawtooth teeth on collars/hems/shoes!)
+  const regClean = new Uint8Array(region);
+  const _vote = new Uint8Array(6);
   for (let pass = 0; pass < 2; pass++) {
-    const srcR = pass === 0 ? region : regDil;
-    const dstR = new Uint8Array(srcR);
+    const srcC = pass === 0 ? region : regClean;
+    const dstC = new Uint8Array(srcC);
     for (let y = 1; y < S - 1; y++) {
+      const row = y * S;
       for (let x = 1; x < S - 1; x++) {
-        const idx = y * S + x;
+        const idx = row + x;
+        if (!covered[idx]) continue;
+        const cur = srcC[idx];
+        if (cur === 0) continue; // Keep facial eyes/brows/lips 100% intact!
+        _vote[1] = _vote[2] = _vote[3] = _vote[4] = _vote[5] = 0;
+        let sameCnt = 0, validCnt = 0;
+        for (let oy = -1; oy <= 1; oy++) {
+          const nr = (y + oy) * S;
+          for (let ox = -1; ox <= 1; ox++) {
+            if (ox === 0 && oy === 0) continue;
+            const nIdx = nr + x + ox;
+            if (!covered[nIdx]) continue;
+            const nv = srcC[nIdx];
+            if (nv > 0) {
+              _vote[nv]++;
+              validCnt++;
+              if (nv === cur) sameCnt++;
+            }
+          }
+        }
+        if (validCnt >= 5 && sameCnt <= 2) {
+          let bestR = cur, bestV = sameCnt;
+          for (let k = 1; k <= 5; k++) {
+            if (_vote[k] > bestV) { bestV = _vote[k]; bestR = k; }
+          }
+          if (bestV >= 5 && bestR !== cur) {
+            dstC[idx] = bestR;
+            // Recompute clean normY/normX if promoted into shirt/shorts/shoe
+            const wyC = posYMap[idx] * 0.0001, wxC = posXMap[idx] * 0.0001;
+            if (bestR === 1) {
+              const y0 = gKey === 'female2' ? 0.496 : (gKey === 'male2' ? 0.422 : (isFemale ? 0.436 : 0.432));
+              const ySpan = gKey === 'female2' ? 0.222 : (gKey === 'male2' ? 0.298 : (isFemale ? 0.239 : 0.273));
+              normY[idx] = Math.max(0, Math.min(255, Math.round(((wyC - y0) / ySpan) * 255)));
+              normX[idx] = Math.max(0, Math.min(255, Math.round(((wxC + 0.16) / 0.32) * 255)));
+            } else if (bestR === 2) {
+              const y0 = gKey === 'female2' ? 0.332 : (gKey === 'male2' ? 0.268 : (isFemale ? 0.322 : 0.228));
+              const ySpan = gKey === 'female2' ? 0.192 : (gKey === 'male2' ? 0.177 : (isFemale ? 0.142 : 0.267));
+              normY[idx] = Math.max(0, Math.min(255, Math.round(((wyC - y0) / ySpan) * 255)));
+            } else if (bestR === 3) {
+              normY[idx] = Math.max(0, Math.min(255, Math.round((wyC / 0.112) * 255)));
+            }
+          }
+        }
+      }
+    }
+    regClean.set(dstC);
+  }
+
+  // 6-pass 8-neighbor dilation onto UV gutter seams: dilate BOTH region AND posX/posY/posZ/normY/normX so zero seam cracks/mipmap bleeding appear!
+  const regDil = new Uint8Array(regClean);
+  const dilOffsets = [-1, 1, -S, S, -S - 1, -S + 1, S - 1, S + 1];
+  for (let pass = 0; pass < 6; pass++) {
+    const srcR = regDil.slice();
+    for (let y = 1; y < S - 1; y++) {
+      const row = y * S;
+      for (let x = 1; x < S - 1; x++) {
+        const idx = row + x;
         if (covered[idx] || srcR[idx] !== 0) continue;
         let nb = -1;
-        if (srcR[idx - 1]) nb = idx - 1;
-        else if (srcR[idx + 1]) nb = idx + 1;
-        else if (srcR[idx - S]) nb = idx - S;
-        else if (srcR[idx + S]) nb = idx + S;
+        for (let oi = 0; oi < 8; oi++) {
+          const cand = idx + dilOffsets[oi];
+          if (srcR[cand]) { nb = cand; break; }
+        }
         if (nb !== -1) {
-          dstR[idx] = srcR[nb];
+          regDil[idx] = srcR[nb];
           normY[idx] = normY[nb];
           normX[idx] = normX[nb];
           posXMap[idx] = posXMap[nb];
@@ -3154,7 +3215,6 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
         }
       }
     }
-    regDil.set(dstR);
   }
 
   const res = { S, baseData, region: regDil, normY, normX, posXMap, posYMap, posZMap };
@@ -3235,7 +3295,16 @@ function applyTripoDynamicTexture(p, gear) {
   const isDefaultLook = (g.outfit || 'default') === 'default' && (g.shoe || 'default') === 'default'
     && (g.sleeve || 'none') === 'none' && (g.legsleeve || 'none') === 'none'
     && (g.skinColor || 'orig') === 'orig' && (g.hairColor || 'orig') === 'orig';
-  if (isDefaultLook && gKey !== 'male') return;
+  if (isDefaultLook && gKey !== 'male') {
+    // Explicitly restore original GLB texture when player switches back to default outfit/shoes!
+    p.customModel.traverse((o) => {
+      if (o.isSkinnedMesh && o.material && o.material.userData?.origMap && o.material.map !== o.material.userData.origMap) {
+        o.material.map = o.material.userData.origMap;
+        o.material.needsUpdate = true;
+      }
+    });
+    return;
+  }
   const mask = _tripoUvMaskCache[gKey] || buildTripoUvRegionMask(p.customModel, gKey);
   if (!mask) return;
 
@@ -3247,7 +3316,8 @@ function applyTripoDynamicTexture(p, gear) {
   const accId = g.acc || 'no_band';
   const skinId = g.skinColor || 'orig';
   const hairColorId = g.hairColor || 'orig';
-  const texKey = `${gKey}|${outId}|${shoeId}|${slvId}|${legId}|${accId}|${isLeft ? 'L' : 'R'}|${skinId}|${hairColorId}`;
+  // Exclude accId (3D headband/goggles/crown) from UV skin texture cache key -> zero redundant 1024px rebuilds!
+  const texKey = `${gKey}|${outId}|${shoeId}|${slvId}|${legId}|${isLeft ? 'L' : 'R'}|${skinId}|${hairColorId}`;
 
   let dynTex = _tripoDynTexCache.get(texKey);
   if (!dynTex) {
@@ -3599,42 +3669,44 @@ function applyTripoDynamicTexture(p, gear) {
         const sideX = Math.abs(Math.abs(wx) - 0.068);
         let sr = shoeC1[0], sg = shoeC1[1], sb = shoeC1[2];
 
+        const mixSh = (tr, tg, tb, a) => {
+          const k = Math.max(0, Math.min(1, a));
+          sr = sr * (1 - k) + tr * k; sg = sg * (1 - k) + tg * k; sb = sb * (1 - k) + tb * k;
+        };
+        const smSh = (e0, e1, v) => { const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
         if (shoeStyle === 'aerus_navy') {
-          // 8448.jpg: 에어러스 Z 네이비블루 (코발트 네이비 어퍼 + 딥네이비 칼라/텅 + 화이트 아웃솔 림 + 토 화이트 엠블럼)
-          const diag = Math.sin((fz * 180 + ny * 38)) > 0.35 ? 14 : 0;
+          // 에어러스 Z 네이비블루: 부드러운 코발트 네이비 + 화이트 아웃솔 림 + 딥네이비 칼라 (톱니 노이즈 제거!)
+          const diag = (Math.sin(fz * 95 + ny * 20) * 0.5 + 0.5) * 10;
           sr = 22 + diag; sg = 68 + diag; sb = 156 + diag;
-          if (ny < 0.20) { sr = 246; sg = 248; sb = 252; } // Crisp white outsole rim
-          else if (ny > 0.72) { sr = 14; sg = 36; sb = 92; } // Deep navy padded collar & tongue
-          else if (fz > 0.038 && ny > 0.34 && ny < 0.56 && sideX < 0.022) { sr = 248; sg = 250; sb = 252; } // White toe emblem
+          mixSh(246, 248, 252, 1 - smSh(0.17, 0.23, ny));
+          mixSh(14, 36, 92, smSh(0.68, 0.75, ny));
+          if (fz > 0.036 && ny > 0.34 && ny < 0.54 && sideX < 0.020) mixSh(248, 250, 252, 0.88);
         } else if (shoeStyle === 'dial88_wy') {
-          // 8446.jpg: 88 다이얼 D3 화이트·옐로우 (화이트 어퍼 + 옐로우 아웃솔/힐칼라 + 그레이 힐 크래들 + 다크 BOA 다이얼)
+          // 88 다이얼 D3 화이트·옐로우: 매끄러운 화이트 어퍼 + 옐로우 아웃솔 + 그레이 힐 크래들 + 다크 BOA 다이얼
           sr = 248; sg = 250; sb = 252;
-          if (ny < 0.21) { sr = 250; sg = 204; sb = 21; } // Bright yellow rubber outsole!
-          else if (ny < 0.38 && fz < 0.015) { sr = 100; sg = 116; sb = 139; } // Sculpted cool-gray heel midsole cradle
-          else if (ny > 0.70 && fz < 0.012) { sr = 250; sg = 204; sb = 21; } // Yellow padded inner collar lining
-          else if (ny > 0.58 && ny < 0.78 && Math.abs(fz - 0.010) < 0.020 && sideX < 0.026) { sr = 42; sg = 46; sb = 54; } // BOA dial knob
+          mixSh(100, 116, 139, (1 - smSh(0.34, 0.40, ny)) * (1 - smSh(0.008, 0.022, fz)));
+          mixSh(250, 204, 21, 1 - smSh(0.18, 0.24, ny));
+          mixSh(250, 204, 21, smSh(0.67, 0.74, ny) * (1 - smSh(0.006, 0.020, fz)));
+          if (ny > 0.58 && ny < 0.76 && Math.abs(fz - 0.010) < 0.018 && sideX < 0.024) mixSh(42, 46, 54, 0.92);
         } else if (shoeStyle === 'ray2_blk') {
-          // 8444.jpg: 스트라이더 레이2 블랙·레드 (카본블랙 어퍼 + 화이트 미드솔 + 크림슨 레드 텅/힐 풀탭 + 화이트 사이드 로고)
-          const mesh = ((Math.floor(ny * 40) + Math.floor(fz * 140)) & 1) ? 8 : 0;
-          sr = 28 + mesh; sg = 30 + mesh; sb = 34 + mesh;
-          if (ny < 0.14) { sr = 20; sg = 22; sb = 26; } // Black rubber tread
-          else if (ny < 0.33 && fz < 0.038) { sr = 246; sg = 248; sb = 252; } // Crisp white sculpted midsole
-          else if (ny > 0.73 && (fz < -0.018 || (fz > 0.008 && fz < 0.038))) { sr = 239; sg = 68; sb = 68; } // Vivid crimson heel & tongue pull-tabs!
-          else if (ny > 0.42 && ny < 0.62 && Math.abs(fz + 0.002) < 0.022 && sideX > 0.016) { sr = 244; sg = 246; sb = 250; } // White side emblem
+          // 스트라이더 레이2 블랙·레드: 깔끔한 카본블랙 어퍼 + 화이트 미드솔 + 크림슨 힐/텅 포인트
+          sr = 30; sg = 32; sb = 37;
+          mixSh(246, 248, 252, smSh(0.12, 0.17, ny) * (1 - smSh(0.30, 0.36, ny)) * (1 - smSh(0.032, 0.044, fz)));
+          mixSh(20, 22, 26, 1 - smSh(0.12, 0.16, ny));
+          if (fz < -0.016 || (fz > 0.008 && fz < 0.036)) mixSh(239, 68, 68, smSh(0.70, 0.77, ny));
+          if (ny > 0.43 && ny < 0.60 && Math.abs(fz + 0.002) < 0.020 && sideX > 0.016) mixSh(244, 246, 250, 0.90);
         } else if (shoeStyle === 'elz3_cyan' || shoeStyle === 'elz3_coral') {
-          // 8442.jpg: 이클립션 Z3 2027 (제트블랙 + 시안/퍼플 또는 코랄/로즈 페인트 스플래터 + 화이트 사이드 로고)
-          sr = 24; sg = 25; sb = 30;
-          const spHash = Math.sin(fz * 210 + ny * 54) * Math.cos(wx * 260 - ny * 42);
-          const inSplatter = (ny > 0.22 && ny < 0.74 && spHash > 0.36);
-          const inMidShell = (ny >= 0.18 && ny <= 0.40 && Math.abs(fz - 0.004) < 0.028);
-          if (inMidShell) {
-            sr = shoeC3[0]; sg = shoeC3[1]; sb = shoeC3[2];
-          } else if (inSplatter) {
-            const usePrimary = (fz > 0.005);
-            const sc = usePrimary ? shoeC2 : shoeC3;
-            sr = sc[0]; sg = sc[1]; sb = sc[2];
-          }
-          if (ny > 0.48 && ny < 0.66 && Math.abs(fz) < 0.018 && sideX > 0.018) { sr = 248; sg = 250; sb = 252; } // Crisp white side emblem
+          // 이클립션 Z3: 깔끔한 제트블랙 + 부드러운 시안/코랄 미드셸 & 그라데이션 사이드 액센트 (지저분한 점무늬 제거!)
+          sr = 24; sg = 26; sb = 32;
+          const shellBand = smSh(0.16, 0.22, ny) * (1 - smSh(0.37, 0.44, ny));
+          const waveMix = smSh(-0.025, 0.030, fz);
+          const acR = shoeC3[0] * (1 - waveMix) + shoeC2[0] * waveMix;
+          const acG = shoeC3[1] * (1 - waveMix) + shoeC2[1] * waveMix;
+          const acB = shoeC3[2] * (1 - waveMix) + shoeC2[2] * waveMix;
+          mixSh(acR, acG, acB, shellBand * 0.92);
+          const diagSweep = smSh(0.38, 0.48, ny) * (1 - smSh(0.56, 0.66, ny)) * smSh(-0.01, 0.025, fz);
+          mixSh(shoeC2[0], shoeC2[1], shoeC2[2], diagSweep * 0.68);
+          if (ny > 0.49 && ny < 0.64 && Math.abs(fz) < 0.016 && sideX > 0.018) mixSh(248, 250, 252, 0.90);
         } else {
           if (ny < 0.24) { sr = br; sg = bg; sb = bb; }
           else { const sc = ny > 0.68 ? shoeC2 : shoeC1; sr = sc[0]; sg = sc[1]; sb = sc[2]; }
@@ -3717,24 +3789,27 @@ function applyTripoDynamicTexture(p, gear) {
           dst[p4 + 2] = Math.min(255, Math.round(col[2] * sh));
           dst[p4 + 3] = 255;
         } else if (inArmSleeveZone) {
-          // Authentic Pro Badminton Compression Arm Sleeve (matte technical knit, crisp wrist/bicep cuffs, subtle elbow knit, ZERO tattoo waves!)
+          // Smooth Anti-Aliased Compression Arm Sleeve (clean soft cuffs — zero sawtooth edge!)
           const fabricSh = Math.max(0.56, Math.min(1.06, 0.58 + luma01 * 0.48));
           const isWristCuff = (tArm >= 0.875 && tArm <= 0.92);
           const isBicepCuff = (tArm >= 0.24 && tArm <= 0.285);
           const isCuffTrim = (tArm >= 0.862 && tArm < 0.875) || (tArm > 0.285 && tArm <= 0.298);
           const isElbowKnit = (tArm >= 0.46 && tArm <= 0.54);
-          // Clean subtle outer-forearm vertical athletic piping (aligned along arm centerline)
           const isOuterSeam = Math.abs(pDz - tArm * aDz) < 0.0055 && (pDy - tArm * aDy) > 0.008 && tArm > 0.34 && tArm < 0.82;
           const isEnercore = slvItem && slvItem.brand === 'ENERCORE';
           let col = slvC1;
           let shMul = 1.0;
           if (isCuffTrim) { col = slvC2; }
-          else if (isWristCuff || isBicepCuff) { col = slvC1; shMul = 0.84; } // Ribbed elastic cuff darker weave
+          else if (isWristCuff || isBicepCuff) { col = slvC1; shMul = 0.86; }
           else if (isOuterSeam && isEnercore) { col = slvC2; }
-          else if (isElbowKnit) { shMul = 0.91; } // Subtle ergonomic elbow flex knit panel
-          dst[p4]     = Math.min(255, Math.round(col[0] * fabricSh * shMul));
-          dst[p4 + 1] = Math.min(255, Math.round(col[1] * fabricSh * shMul));
-          dst[p4 + 2] = Math.min(255, Math.round(col[2] * fabricSh * shMul));
+          else if (isElbowKnit) { shMul = 0.92; }
+          // Soft 2-pixel feather at bicep & wrist cuff boundaries!
+          const aEdge = Math.min(1, Math.min((tArm - 0.24) / 0.025, (0.92 - tArm) / 0.025));
+          const skinR = Math.min(255, br * 1.05 + 6), skinG = Math.min(255, bg * 1.02 + 2), skinB = Math.min(255, bb * 0.98);
+          const fr = col[0] * fabricSh * shMul, fg = col[1] * fabricSh * shMul, fb = col[2] * fabricSh * shMul;
+          dst[p4]     = Math.min(255, Math.round(skinR * (1 - aEdge) + fr * aEdge));
+          dst[p4 + 1] = Math.min(255, Math.round(skinG * (1 - aEdge) + fg * aEdge));
+          dst[p4 + 2] = Math.min(255, Math.round(skinB * (1 - aEdge) + fb * aEdge));
           dst[p4 + 3] = 255;
         } else if (inLongPantsZone) {
           const sh = Math.max(0.42, Math.min(1.15, luma01 * 1.12 + 0.08));
@@ -3746,7 +3821,7 @@ function applyTripoDynamicTexture(p, gear) {
           dst[p4 + 2] = Math.max(0, Math.min(255, Math.round(col[2] * sh + grain)));
           dst[p4 + 3] = 255;
         } else if (inLegSleeveZone) {
-          // Authentic Pro Badminton Calf Sleeve / Knee Brace / Compression Tights (matte technical knit + clean elastic cuffs!)
+          // Smooth Anti-Aliased Calf Sleeve / Knee Brace / Compression Tights!
           const fabricSh = Math.max(0.56, Math.min(1.06, 0.58 + luma01 * 0.48));
           const legCenterX = wx >= 0 ? (isFem ? 0.060 : 0.067) : (isFem ? -0.056 : -0.063);
           const isOuterSide = Math.abs(wx) > Math.abs(legCenterX) + 0.022;
@@ -3756,21 +3831,22 @@ function applyTripoDynamicTexture(p, gear) {
           const botY = legStyle === 'knee' ? (kneeY - 0.046) : ankleTopY;
           const isElasticCuff = (wy < botY + 0.011 || wy > topY - 0.011);
           const isCuffTrim    = (wy >= botY + 0.011 && wy < botY + 0.016) || (wy <= topY - 0.011 && wy > topY - 0.016);
-          // Clean oval patella gel-pad ring on front of knee (for Knee Brace & Full Leg)
           const distKnee = Math.hypot((wx - legCenterX) * 1.15, wy - kneeY);
           const isPatellaRing = (legStyle === 'knee') && isFrontLeg && distKnee > 0.014 && distKnee < 0.021;
           const isKneeKnit    = (legStyle === 'full') && Math.abs(wy - kneeY) < 0.018;
-          // Subtle outer vertical seam stripe (full tights) or back calf support rib (calf sleeve)
           const isSideSeam = (legStyle === 'full') && isOuterSide && Math.abs(wz - legZCenter) < 0.007 && wy > botY + 0.02 && wy < topY - 0.02;
           const isAchillesRib = (legStyle === 'calf') && isBackLeg && Math.abs(wx - legCenterX) < 0.008 && wy > botY + 0.018 && wy < topY - 0.018;
           let col = legC1;
           let shMul = 1.0;
           if (isCuffTrim || isPatellaRing || isSideSeam) { col = legC2; }
-          else if (isElasticCuff) { col = legC1; shMul = 0.84; }
-          else if (isKneeKnit || isAchillesRib) { shMul = 0.90; }
-          dst[p4]     = Math.min(255, Math.round(col[0] * fabricSh * shMul));
-          dst[p4 + 1] = Math.min(255, Math.round(col[1] * fabricSh * shMul));
-          dst[p4 + 2] = Math.min(255, Math.round(col[2] * fabricSh * shMul));
+          else if (isElasticCuff) { col = legC1; shMul = 0.86; }
+          else if (isKneeKnit || isAchillesRib) { shMul = 0.92; }
+          const lEdge = Math.min(1, Math.min((wy - botY) / 0.0055, (topY - wy) / 0.0055));
+          const skinR = Math.min(255, br * 1.05 + 6), skinG = Math.min(255, bg * 1.02 + 2), skinB = Math.min(255, bb * 0.98);
+          const fr = col[0] * fabricSh * shMul, fg = col[1] * fabricSh * shMul, fb = col[2] * fabricSh * shMul;
+          dst[p4]     = Math.min(255, Math.round(skinR * (1 - lEdge) + fr * lEdge));
+          dst[p4 + 1] = Math.min(255, Math.round(skinG * (1 - lEdge) + fg * lEdge));
+          dst[p4 + 2] = Math.min(255, Math.round(skinB * (1 - lEdge) + fb * lEdge));
           dst[p4 + 3] = 255;
         } else if (tintSkin && skinRgb) {
           // User-selected Skin Color Palette (warm, vibrant, zero muddy gray!)
@@ -3792,6 +3868,24 @@ function applyTripoDynamicTexture(p, gear) {
         }
       } else {
         dst[p4] = br; dst[p4 + 1] = bg; dst[p4 + 2] = bb; dst[p4 + 3] = 255;
+      }
+    }
+    // 1-Pass Region-Boundary Anti-Aliasing Filter (smooths sawtooth seams along collars, sleeves, shorts hems & shoes; keeps eyes/lips 100% sharp!)
+    const snapRgb = new Uint8ClampedArray(dst);
+    for (let y = 1; y < S - 1; y++) {
+      const row = y * S;
+      for (let x = 1; x < S - 1; x++) {
+        const idx = row + x;
+        const rc = region[idx];
+        if (rc === 0) continue;
+        const rL = region[idx - 1], rR = region[idx + 1], rU = region[idx - S], rD = region[idx + S];
+        if ((rL && rL !== rc) || (rR && rR !== rc) || (rU && rU !== rc) || (rD && rD !== rc)) {
+          const p4 = idx * 4;
+          const pL = (idx - 1) * 4, pR = (idx + 1) * 4, pU = (idx - S) * 4, pD = (idx + S) * 4;
+          dst[p4]     = Math.round(snapRgb[p4] * 0.56 + (snapRgb[pL] + snapRgb[pR] + snapRgb[pU] + snapRgb[pD]) * 0.11);
+          dst[p4 + 1] = Math.round(snapRgb[p4 + 1] * 0.56 + (snapRgb[pL + 1] + snapRgb[pR + 1] + snapRgb[pU + 1] + snapRgb[pD + 1]) * 0.11);
+          dst[p4 + 2] = Math.round(snapRgb[p4 + 2] * 0.56 + (snapRgb[pL + 2] + snapRgb[pR + 2] + snapRgb[pU + 2] + snapRgb[pD + 2]) * 0.11);
+        }
       }
     }
     ctx.putImageData(imgData, 0, 0);
@@ -3829,16 +3923,20 @@ function syncTripoGearAttachments(p, gear) {
   if (!g) return;
   applyTripoDynamicTexture(p, g);
 
+  const cb = p.customBones;
+  const isFem = Boolean(p.isFemale);
+  const gKey = p.modelKey || getModelKeyFromCharId(g.charId || p.charId, isFem);
+  const isLeft = p.handedness === 'left';
+  // Optimization: Only rebuild 3D headband/goggles/crown/wristband when those exact slots or model/hand changed!
+  const attachSig = `${gKey}|${isLeft ? 'L' : 'R'}|${g.wrist || 'none'}|${g.acc || 'no_band'}`;
+  if (p._tripoGearAttachSig === attachSig && Array.isArray(p._tripoGearGroups)) return;
+  p._tripoGearAttachSig = attachSig;
+
   // Clean up previous attached 3D gear meshes cleanly (zero WebGL memory leak!)
   if (p._tripoGearGroups && p._tripoGearGroups.length) {
     p._tripoGearGroups.forEach(disposeTripoGearGroup);
   }
   p._tripoGearGroups = [];
-
-  const cb = p.customBones;
-  const isFem = Boolean(p.isFemale);
-  const gKey = p.modelKey || getModelKeyFromCharId(g.charId || p.charId, isFem);
-  const isLeft = p.handedness === 'left';
   const rkFore = isLeft ? cb.lFore : cb.rFore;
   const rkArm  = isLeft ? cb.lArm  : cb.rArm;
 
@@ -4036,6 +4134,7 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null, modelKey 
       if (o.material) {
         const cloneMat = (mt) => {
           const cm = mt.clone();
+          cm.userData = { ...(cm.userData || {}), origMap: cm.map || null };
           if (cm.roughness !== undefined) cm.roughness = Math.max(0.64, cm.roughness);
           if (cm.envMapIntensity !== undefined) cm.envMapIntensity = 0.55;
           if (tintHex && cm.color) cm.color.lerp(new THREE.Color(tintHex), 0.34);
@@ -4192,6 +4291,7 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null, modelKey 
     mountHand.add(p.activeRacket);
   }
 
+  p._tripoGearAttachSig = null;
   if (isTripoRig) syncTripoGearAttachments(p, p._lastGearSet || null);
 }
 
@@ -4450,23 +4550,24 @@ function updatePlayerRigAnimation(p, dt) {
     }
   }
 
-  // Diagonal footwork body facing: turn smoothly into diagonal front/rear corners!
+  // Diagonal footwork body facing: turn smoothly into corners while running, square crisply toward net during swings/serve!
   const baseYaw = p.attackDir === -1 ? Math.PI : 0;
-  let moveYawBias = Math.max(-0.42, Math.min(0.42, -latVel * 0.06));
-  if (fwdVel < -0.5) {
-    // Rear-court footwork: open torso sideways toward the corner (never flat backpedal!)
-    moveYawBias = (relLatVel >= -0.35 ? -0.45 : 0.45) * h;
-  } else if (fwdVel > 0.5 && Math.abs(latVel) > 0.45) {
-    // Front diagonal V-step toward front-left or front-right corner
-    moveYawBias = -Math.sign(latVel) * 0.34;
+  let moveYawBias = 0;
+  if (p.swingTimer <= 0 && state.phase === 'rally') {
+    moveYawBias = Math.max(-0.36, Math.min(0.36, -latVel * 0.055));
+    if (fwdVel < -0.55) {
+      moveYawBias = (relLatVel >= -0.35 ? -0.38 : 0.38) * h;
+    } else if (fwdVel > 0.55 && Math.abs(latVel) > 0.45) {
+      moveYawBias = -Math.sign(latVel) * 0.30;
+    }
   }
-  p.root.rotation.y = damp(p.root.rotation.y, baseYaw + moveYawBias, 9, dt);
+  p.root.rotation.y = damp(p.root.rotation.y, baseYaw + moveYawBias, p.swingTimer > 0 ? 15 : 10, dt);
 
-  // Cartoon Squash & Stretch + Natural Step Bounce!
+  // Subtle Athletic Squash & Stretch (no excessive distortion on 3D rigged athletes!)
   if (p.jumpStretch > 0) p.jumpStretch = Math.max(0, p.jumpStretch - dt * 3.8);
   const stretchK = Math.sin(p.jumpStretch * Math.PI);
-  const sy = 1 + stretchK * 0.11 - squashK * 0.13;
-  const sxz = 1 / Math.sqrt(Math.max(0.75, sy));
+  const sy = p.customModel ? (1 + stretchK * 0.06 - squashK * 0.06) : (1 + stretchK * 0.11 - squashK * 0.13);
+  const sxz = 1 / Math.sqrt(Math.max(0.82, sy));
   p.root.scale.set(
     damp(p.root.scale.x, sxz, 18, dt),
     damp(p.root.scale.y, sy, 18, dt),
@@ -4482,8 +4583,10 @@ function updatePlayerRigAnimation(p, dt) {
     p.emotePhase += dt * 3.0;
   }
 
-  const stepHop = (p.onGround && speedAbs > 0.32) ? Math.abs(Math.sin(p.stridePhase)) * 0.072 : 0;
-  p.root.position.set(p.x, p.y + stepHop + emoteHop - squashK * 0.08, p.z);
+  // Ground-locked stride hop (eliminates double landing sink into court floor for Tripo 3D models!)
+  const stepHop = (p.onGround && speedAbs > 0.32) ? Math.abs(Math.sin(p.stridePhase)) * 0.052 : 0;
+  const rootSquashDrop = p.customModel ? 0 : (squashK * 0.08);
+  p.root.position.set(p.x, Math.max(0, p.y + stepHop + emoteHop - rootSquashDrop), p.z);
 
   if (p.customModel) {
     if (p.customMixer) p.customMixer.update(dt);
@@ -5007,11 +5110,12 @@ function updatePlayerRigAnimation(p, dt) {
                 lAx = -0.88 + 0.65 * kCut; lAz = 1.32 - 1.45 * kCut; lFx = -0.72;
                 hipDropW = 0.11;
               }
-            } else if (m === 'bhOverhead' || m === 'bhDrive') {
-              // Authentic 3-Phase BWF Backhand: Shoulder turns to net -> High Elbow Lead -> Explosive Forearm Supination + Thumb-Push Wrist Snap!
-              const isHighBh = m === 'bhOverhead';
+            } else if (m === 'bhOverhead' || m === 'bhDrop' || m === 'bhDrive') {
+              // Authentic 3-Phase BWF Backhand (Clear / Drop / Drive): Shoulder turns to net -> High Elbow Lead -> Crisp Supination Snap!
+              const isHighBh = (m === 'bhOverhead' || m === 'bhDrop');
+              const bhPwr = m === 'bhDrop' ? 0.72 : 1.0;
               const kLoad = sm(prog / 0.26);
-              const kSnap = sm((prog - 0.24) / 0.32);
+              const kSnap = sm((prog - 0.24) / 0.32) * bhPwr;
               const kFT   = sm((prog - 0.58) / 0.42);
               hipDropW = isHighBh ? 0.075 : 0.12;
               hipY = 0.44 * kLoad + 0.22 * kSnap - 0.28 * kFT; hipX = 0.08; hipZ = 0.14 * kSnap;
@@ -5115,9 +5219,10 @@ function updatePlayerRigAnimation(p, dt) {
           }
         }
 
-        // Dynamic Hip-Drop Ground Planting (keeps shoes solidly on the court during crouches & lunges!)
+        // Dynamic Hip-Drop Ground Planting (clamped so shoes never clip below court surface!)
         if (typeof p.customBaseModelY === 'number') {
-          p.customModel.position.y = damp(p.customModel.position.y, p.customBaseModelY - hipDropW, 16, dt);
+          const safeHipDrop = Math.max(0, Math.min(0.16, hipDropW));
+          p.customModel.position.y = damp(p.customModel.position.y, p.customBaseModelY - safeHipDrop, 16, dt);
         }
 
         // Full Pelvis -> Waist -> Spine01 -> Spine02 Kinetic Chain (eliminates stiff mannequin/plank torso!)
@@ -5145,11 +5250,15 @@ function updatePlayerRigAnimation(p, dt) {
         applyTripo(frUpK, lUx, lUy * M, lUz * M, legMoveSpd);
         applyTripo(frKnK, lKx, 0, 0, legMoveSpd + 2);
         applyTripo(frFtK, lFxA, 0, 0, legMoveSpd);
-        if (p.activeRacket && p.activeRacket.parent && !inShowroomIdle) {
+        if (p.activeRacket && p.activeRacket.parent) {
           const baseRx = 0.22, baseRz = -1.18;
-          p.activeRacket.rotation.x = damp(p.activeRacket.rotation.x, baseRx + racketPitchExtra, 32, dt);
-          p.activeRacket.rotation.y = damp(p.activeRacket.rotation.y, racketRollExtra * M, 32, dt);
-          p.activeRacket.rotation.z = damp(p.activeRacket.rotation.z, baseRz + racketPitchExtra * 0.35 * M, 32, dt);
+          const tRx = inShowroomIdle ? baseRx : (baseRx + racketPitchExtra);
+          const tRy = inShowroomIdle ? 0 : (racketRollExtra * M);
+          const tRz = inShowroomIdle ? baseRz : (baseRz + racketPitchExtra * 0.35 * M);
+          const rSpd = inShowroomIdle ? 14 : 32;
+          p.activeRacket.rotation.x = damp(p.activeRacket.rotation.x, tRx, rSpd, dt);
+          p.activeRacket.rotation.y = damp(p.activeRacket.rotation.y, tRy, rSpd, dt);
+          p.activeRacket.rotation.z = damp(p.activeRacket.rotation.z, tRz, rSpd, dt);
         }
         return;
       }
@@ -7010,7 +7119,7 @@ function updateAI(dt) {
         }
         if (p2.aiWhiffThisShot) {
           if (p2.swingTimer <= 0) {
-            p2.swingTimer = 0.36; p2.swingDur = 0.36; p2.swingType = 'bhDrive';
+            p2.swingTimer = 0.36; p2.swingDuration = 0.36; p2.swingMotion = 'bhDrive';
           }
           return;
         }
@@ -14461,15 +14570,18 @@ function animate(now) {
         const gSpd = 6.15 * ((p2.racketSpec && p2.racketSpec.speedMul) ? (0.5 + p2.racketSpec.speedMul * 0.5) : 1.0);
         p2.vx = damp(p2.vx, gMoveX * gSpd, p2.onGround ? 26.0 : 12.0, dt);
         p2.vz = damp(p2.vz, gMoveZ * gSpd, p2.onGround ? 26.0 : 12.0, dt);
-        p2.x = Math.max(-PLAYER_MAX_X, Math.min(PLAYER_MAX_X, p2.x + p2.vx * dt));
-        p2.z = Math.max(-PLAYER_MAX_Z, Math.min(-PLAYER_MIN_Z, p2.z + p2.vz * dt));
+        const gSpdNow = Math.hypot(p2.vx, p2.vz);
+        const gStepPulse = (p2.onGround && gSpdNow > 0.40) ? (0.93 + 0.14 * Math.abs(Math.sin(p2.stridePhase))) : 1.0;
+        p2.x = Math.max(-PLAYER_MAX_X, Math.min(PLAYER_MAX_X, p2.x + p2.vx * dt * gStepPulse));
+        p2.z = Math.max(-PLAYER_MAX_Z, Math.min(-PLAYER_MIN_Z, p2.z + p2.vz * dt * gStepPulse));
         if (p2.jumpBuffer > 0) p2.jumpBuffer = Math.max(0, p2.jumpBuffer - dt);
         if (p2.lastAimTimer > 0) p2.lastAimTimer = Math.max(0, p2.lastAimTimer - dt);
-        if (Math.hypot(gMoveX, gMoveZ) > 0.14) { p2.lastAimX = gMoveX; p2.lastAimZ = gMoveZ; p2.lastAimTimer = 0.24; }
+        if (Math.hypot(gMoveX, gMoveZ) > 0.12) { p2.lastAimX = Math.abs(gMoveX) > 0.12 ? gMoveX : 0; p2.lastAimZ = gMoveZ; p2.lastAimTimer = 0.32; }
         if (!p2.onGround) {
           p2.vy -= 19.5 * dt; p2.y += p2.vy * dt;
           if (p2.y <= 0) {
             p2.y = 0; p2.vy = 0; p2.onGround = true; p2.landSquash = 1.0;
+            audio.playFootstep(); spawnDustPuff(p2.x, p2.z, 3);
             if (p2.jumpBuffer > 0) { triggerJump(p2); sendP2PAction({ j: 1 }); }
           }
         }
