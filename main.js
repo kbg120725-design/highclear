@@ -12773,7 +12773,11 @@ function renderLessonHUD() {
   document.getElementById('tutStepBadge').textContent = `L${state.lessonIdx + 1}/${ACADEMY_LESSONS.length}`;
   document.getElementById('tutProgressBadge').textContent = `${Math.min(state.lessonHits, L.goal)}/${L.goal}`;
   const ts = document.getElementById('tutTitleShort'); if (ts) ts.textContent = L.title;
-  document.getElementById('tutTitle').textContent = L.title;
+  const guideEl = document.getElementById('tutTitle');
+  if (guideEl) {
+    guideEl.className = 'text-[11px] sm:text-[11.5px] font-medium text-sky-200/95 leading-snug bg-slate-900/80 border border-sky-500/30 rounded-lg px-2 py-1';
+    guideEl.textContent = L.guide || '';
+  }
   const crs = L.courses ? L.courses[Math.min(state.lessonHits, L.courses.length - 1)] : null;
   state.shotCourseTarget = crs;
   if (crs) {
@@ -12927,6 +12931,10 @@ function startTutorial() {
   state.mode = 'practice';
   state.tutorialActive = true;
   state.paused = false;
+  setLobbyShowcaseAtmosphere(false);
+  if (typeof showroomPodium !== 'undefined') showroomPodium.visible = false;
+  if (typeof netGroup !== 'undefined') netGroup.visible = true;
+  if (typeof farBoard !== 'undefined') farBoard.visible = true;
   p2.root.visible = false; p2.groundRing.visible = false; if (p2.groundRingOuter) p2.groundRingOuter.visible = false;
   shuttleMachine.group.visible = true;
   document.getElementById('menuModal').classList.add('hidden');
