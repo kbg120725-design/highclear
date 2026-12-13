@@ -106,15 +106,15 @@ scene.add(rimWarm);
 const impactLight = new THREE.PointLight(0xfef08a, 0, 7.0, 2);
 scene.add(impactLight);
 
-// Dedicated Cinematic Lobby Showcase Lights (intensity = 0 during matches -> zero gameplay cost!)
-const lobbyHeroKey = new THREE.PointLight(0xfff5db, 0, 10.0, 1.4);
-lobbyHeroKey.position.set(1.15, 3.35, 5.25);
+// Dedicated Soft Studio Lobby Showcase Lights (DirectionalLight = zero harsh plastic specular hotspots!)
+const lobbyHeroKey = new THREE.DirectionalLight(0xfff8eb, 0);
+lobbyHeroKey.position.set(2.4, 5.8, 7.5);
 scene.add(lobbyHeroKey);
-const lobbyRimCyan = new THREE.PointLight(0x38bdf8, 0, 9.0, 1.3);
-lobbyRimCyan.position.set(-2.35, 2.35, 1.35);
+const lobbyRimCyan = new THREE.DirectionalLight(0x7dd3fc, 0);
+lobbyRimCyan.position.set(-5.0, 4.2, -3.5);
 scene.add(lobbyRimCyan);
-const lobbyRimGold = new THREE.PointLight(0xfbbf24, 0, 9.0, 1.3);
-lobbyRimGold.position.set(2.35, 2.10, 1.45);
+const lobbyRimGold = new THREE.DirectionalLight(0xfde68a, 0);
+lobbyRimGold.position.set(5.0, 3.8, -3.5);
 scene.add(lobbyRimGold);
 
 // ============================================================
@@ -845,77 +845,71 @@ function makeRadialGlowTexture(innerRgba, midRgba, outerRgba = 'rgba(0,0,0,0)') 
 }
 
 function makeBeamConeTexture(topRgba, botRgba) {
+  // Soft radially-feathered light beam (no harsh straight triangle edges!)
   const c = document.createElement('canvas'); c.width = 128; c.height = 256;
   const g = c.getContext('2d');
   const gr = g.createLinearGradient(0, 0, 0, 256);
   gr.addColorStop(0, topRgba);
-  gr.addColorStop(0.35, botRgba);
+  gr.addColorStop(0.45, botRgba);
   gr.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 128, 256);
+  // Multiply by soft horizontal edge fade so the beam silhouette dissolves organically!
+  g.globalCompositeOperation = 'destination-in';
+  const hGr = g.createLinearGradient(0, 0, 128, 0);
+  hGr.addColorStop(0.0, 'rgba(0,0,0,0)');
+  hGr.addColorStop(0.28, 'rgba(0,0,0,0.85)');
+  hGr.addColorStop(0.50, 'rgba(0,0,0,1)');
+  hGr.addColorStop(0.72, 'rgba(0,0,0,0.85)');
+  hGr.addColorStop(1.0, 'rgba(0,0,0,0)');
+  g.fillStyle = hGr; g.fillRect(0, 0, 128, 256);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
 function makeGrandArenaBackdropTexture() {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
   const g = c.getContext('2d');
-  // Deep majestic championship night-arena dome gradient
+  // Clean, velvety championship night-arena gradient (zero harsh yellow bar or noisy giant dots!)
   const sky = g.createLinearGradient(0, 0, 0, 512);
-  sky.addColorStop(0.0, '#04091a');
-  sky.addColorStop(0.28, '#0c1d42');
-  sky.addColorStop(0.58, '#132d5e');
-  sky.addColorStop(0.84, '#0c1b36');
-  sky.addColorStop(1.0, '#070f20');
+  sky.addColorStop(0.0, '#040917');
+  sky.addColorStop(0.32, '#0a1936');
+  sky.addColorStop(0.65, '#10264e');
+  sky.addColorStop(1.0, '#081326');
   g.fillStyle = sky; g.fillRect(0, 0, 1024, 512);
 
-  // Subtle curved arena dome structural ribs converging above center court
-  g.strokeStyle = 'rgba(125, 211, 252, 0.14)';
-  g.lineWidth = 3;
+  // Subtle architectural dome ribs & soft central atmospheric glow
+  g.strokeStyle = 'rgba(125, 211, 252, 0.08)';
+  g.lineWidth = 2;
   for (let i = -4; i <= 4; i++) {
     g.beginPath();
-    g.moveTo(512 + i * 70, 0);
-    g.quadraticCurveTo(512 + i * 115, 175, 512 + i * 165, 360);
+    g.moveTo(512 + i * 72, 0);
+    g.quadraticCurveTo(512 + i * 115, 190, 512 + i * 160, 380);
     g.stroke();
   }
-  // Curved stadium upper roof arch
-  g.strokeStyle = 'rgba(250, 204, 21, 0.28)';
-  g.lineWidth = 5;
-  g.beginPath(); g.ellipse(512, 235, 560, 195, 0, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
-  g.strokeStyle = 'rgba(56, 189, 248, 0.24)';
-  g.lineWidth = 3;
-  g.beginPath(); g.ellipse(512, 260, 540, 165, 0, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
-
-  // Warm & cyan stadium upper-tier glow wash (radiates behind "하이클리어!" logo!)
-  const centerGlow = g.createRadialGradient(512, 165, 18, 512, 190, 420);
-  centerGlow.addColorStop(0, 'rgba(56, 189, 248, 0.34)');
-  centerGlow.addColorStop(0.42, 'rgba(251, 191, 36, 0.16)');
+  const centerGlow = g.createRadialGradient(512, 220, 20, 512, 230, 440);
+  centerGlow.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
+  centerGlow.addColorStop(0.55, 'rgba(30, 64, 175, 0.12)');
   centerGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
   g.fillStyle = centerGlow; g.fillRect(0, 0, 1024, 512);
 
-  // Upper & Mid Illuminated Spectator Bowl with warm bokeh crowd lights & camera flashes
-  for (let row = 0; row < 6; row++) {
-    const ry = 278 + row * 34;
-    g.fillStyle = row % 2 === 0 ? 'rgba(15, 29, 58, 0.85)' : 'rgba(9, 18, 38, 0.90)';
-    g.fillRect(0, ry, 1024, 34);
-    g.fillStyle = row === 0 ? 'rgba(250, 204, 21, 0.42)' : 'rgba(56, 189, 248, 0.14)';
-    g.fillRect(0, ry, 1024, row === 0 ? 4 : 2);
+  // Subtle distant dark tiered spectator bowl (low-contrast so character pops 100% cleanly!)
+  for (let row = 0; row < 5; row++) {
+    const ry = 320 + row * 36;
+    g.fillStyle = row % 2 === 0 ? 'rgba(12, 24, 48, 0.72)' : 'rgba(8, 16, 34, 0.80)';
+    g.fillRect(0, ry, 1024, 36);
+    g.fillStyle = 'rgba(148, 163, 184, 0.08)';
+    g.fillRect(0, ry, 1024, 2);
   }
-  // Glowing Championship Concourse Ribbon Band
-  const rib = g.createLinearGradient(0, 0, 1024, 0);
-  rib.addColorStop(0, 'rgba(14, 165, 233, 0.15)');
-  rib.addColorStop(0.5, 'rgba(250, 204, 21, 0.55)');
-  rib.addColorStop(1, 'rgba(14, 165, 233, 0.15)');
-  g.fillStyle = rib; g.fillRect(0, 268, 1024, 8);
 
-  // Out-of-focus crowd bokeh lights & camera sparkles across the stands (deterministic seed)
+  // Fine, tasteful distant stadium micro-sparkles (small & delicate, never giant blurry blobs!)
   let seed = 4219;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-  const bokehCols = ['rgba(254,240,138,', 'rgba(125,211,252,', 'rgba(255,255,255,', 'rgba(251,146,60,', 'rgba(192,132,252,'];
-  for (let i = 0; i < 240; i++) {
+  const bokehCols = ['rgba(254,240,138,', 'rgba(186,230,253,', 'rgba(255,255,255,'];
+  for (let i = 0; i < 110; i++) {
     const bx = rnd() * 1024;
-    const by = 285 + rnd() * 210;
-    const br = 2.0 + rnd() * 5.2;
+    const by = 326 + rnd() * 165;
+    const br = 1.2 + rnd() * 2.2;
     const col = bokehCols[i % bokehCols.length];
-    const al = 0.16 + rnd() * 0.42;
+    const al = 0.12 + rnd() * 0.24;
     const bg = g.createRadialGradient(bx, by, 0, bx, by, br);
     bg.addColorStop(0, `${col}${al})`);
     bg.addColorStop(1, `${col}0)`);
@@ -923,16 +917,16 @@ function makeGrandArenaBackdropTexture() {
     g.beginPath(); g.arc(bx, by, br, 0, Math.PI * 2); g.fill();
   }
 
-  // 8 Bright Overhead Stadium Floodlight Clusters along the top arch
-  for (let l = 0; l < 8; l++) {
-    const lx = 110 + l * 115;
-    const ly = 72 + Math.pow((l - 3.5) / 3.5, 2) * 58;
-    const lg = g.createRadialGradient(lx, ly, 3, lx, ly, 66);
-    lg.addColorStop(0, 'rgba(255, 253, 240, 0.95)');
-    lg.addColorStop(0.24, l % 2 === 0 ? 'rgba(186, 230, 253, 0.55)' : 'rgba(254, 240, 138, 0.52)');
+  // Soft overhead floodlight glow along top edge
+  for (let l = 0; l < 6; l++) {
+    const lx = 140 + l * 148;
+    const ly = 54 + Math.pow((l - 2.5) / 2.5, 2) * 32;
+    const lg = g.createRadialGradient(lx, ly, 2, lx, ly, 52);
+    lg.addColorStop(0, 'rgba(255, 253, 244, 0.70)');
+    lg.addColorStop(0.32, 'rgba(186, 230, 253, 0.24)');
     lg.addColorStop(1, 'rgba(0, 0, 0, 0)');
     g.fillStyle = lg;
-    g.beginPath(); g.arc(lx, ly, 66, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(lx, ly, 52, 0, Math.PI * 2); g.fill();
   }
 
   const tex = new THREE.CanvasTexture(c);
@@ -1032,8 +1026,8 @@ arenaPanMesh.position.set(0, 6.2, -16.8);
 lobbyArenaFX.add(arenaPanMesh);
 
 // Diagonal sweeping arena spotlight beams descending from stadium roof across the upper arena!
-const beamTexGold = makeBeamConeTexture('rgba(254,240,138,0.30)', 'rgba(251,191,36,0.12)');
-const beamTexCyan = makeBeamConeTexture('rgba(125,211,252,0.30)', 'rgba(56,189,248,0.12)');
+const beamTexGold = makeBeamConeTexture('rgba(254,240,138,0.16)', 'rgba(251,191,36,0.06)');
+const beamTexCyan = makeBeamConeTexture('rgba(125,211,252,0.16)', 'rgba(56,189,248,0.06)');
 const lobbySweepBeams = [];
 [
   { x: -5.4, y: 7.4, z: -11.5, rz: -0.34, rx: 0.28, len: 12.5, rTop: 0.25, rBot: 2.35, tex: beamTexCyan, phase: 0.0 },
@@ -1062,11 +1056,18 @@ function setLobbyShowcaseAtmosphere(active) {
   if (typeof lobbyArenaFX !== 'undefined') lobbyArenaFX.visible = on;
   if (typeof netGroup !== 'undefined') netGroup.visible = !on;
   if (typeof farBoard !== 'undefined') farBoard.visible = !on;
-  if (typeof hemiLight !== 'undefined') hemiLight.intensity = on ? 0.62 : 0.92;
-  if (typeof mainLight !== 'undefined') mainLight.intensity = on ? 1.18 : 1.55;
-  if (typeof lobbyHeroKey !== 'undefined') lobbyHeroKey.intensity = on ? 2.55 : 0;
-  if (typeof lobbyRimCyan !== 'undefined') lobbyRimCyan.intensity = on ? 2.85 : 0;
-  if (typeof lobbyRimGold !== 'undefined') lobbyRimGold.intensity = on ? 2.45 : 0;
+  // Hide seated court officials during Lobby/Shop/Equip showroom so nothing clutters behind the character!
+  if (typeof umpire !== 'undefined' && umpire && umpire.group) umpire.group.visible = !on;
+  if (typeof lineJudges !== 'undefined' && Array.isArray(lineJudges)) {
+    for (let i = 0; i < lineJudges.length; i++) {
+      if (lineJudges[i] && lineJudges[i].group) lineJudges[i].group.visible = !on;
+    }
+  }
+  if (typeof hemiLight !== 'undefined') hemiLight.intensity = on ? 0.78 : 0.92;
+  if (typeof mainLight !== 'undefined') mainLight.intensity = on ? 0.95 : 1.55;
+  if (typeof lobbyHeroKey !== 'undefined') lobbyHeroKey.intensity = on ? 0.95 : 0;
+  if (typeof lobbyRimCyan !== 'undefined') lobbyRimCyan.intensity = on ? 0.55 : 0;
+  if (typeof lobbyRimGold !== 'undefined') lobbyRimGold.intensity = on ? 0.45 : 0;
 }
 
 // Court Smash Impact Scorch Marks (glowing starburst ring on Taraflex floor when a smash lands!)
@@ -2944,7 +2945,7 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
   sceneRoot.traverse((o) => { if (!mesh && o.isMesh && o.geometry && o.material?.map?.image) mesh = o; });
   if (!mesh) return null;
 
-  const S = isMobileViewport ? 512 : 1024;
+  const S = 1024; // Always 1024px so uniform lines, collars & seams stay razor-sharp on mobile!
   const srcImg = mesh.material.map.image;
   const baseCv = document.createElement('canvas');
   baseCv.width = S; baseCv.height = S;
@@ -3053,66 +3054,74 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
         continue;
       }
     }
-    // Skin-warmth detector: true human skin has clear red>blue warmth (r - b > 22), while shadowed white shirts & dark shorts/shoes stay neutral!
-    const isWarmSkin = (r - b) > 22 && (r - g) > 5 && sat > 0.14;
+    // Strict skin-warmth detector: catches BOTH sunlit and shadowed bare skin so arms/neck NEVER bleed into shirts!
+    const isWarmSkin = (r - b) > 13 && (r - g) > 3 && sat > 0.10;
+    const isNeutralCloth = !isWarmSkin && sat < 0.24;
 
-    // 1 = SHIRT (dedicated per-model torso & short-sleeve bounds + fold-safe luminance so cloth creases NEVER poke through as skin!)
+    // 1 = SHIRT (clean torso + short-sleeve bounds, zero arm bleed, zero waist gap!)
     if (gKey === 'male2') {
-      const inM2ShirtX = Math.abs(wx) < 0.162 && (Math.abs(wx) < 0.112 || wy >= 0.540);
-      if (wy >= 0.422 && wy <= 0.720 && inM2ShirtX && !isWarmSkin && sat < 0.22 && luma > 88) {
+      const inM2Torso = Math.abs(wx) < 0.106 && wy >= 0.432 && wy <= 0.718;
+      const inM2Slv   = Math.abs(wx) >= 0.106 && Math.abs(wx) < 0.152 && wy >= 0.558 && wy <= 0.708;
+      if ((inM2Torso || inM2Slv) && isNeutralCloth && (luma > 102 || (inM2Torso && wy < 0.475 && luma > 68))) {
         region[i] = 1;
-        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.422) / 0.298) * 255)));
-        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.162) / 0.324) * 255)));
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.432) / 0.286) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.152) / 0.304) * 255)));
         continue;
       }
     } else if (gKey === 'female2') {
-      const inF2ShirtX = Math.abs(wx) < 0.145 && (Math.abs(wx) < 0.102 || wy >= 0.585);
-      if (wy >= 0.496 && wy <= 0.718 && inF2ShirtX && !isWarmSkin && sat < 0.22 && luma > 88) {
+      const inF2Torso = Math.abs(wx) < 0.098 && wy >= 0.506 && wy <= 0.716;
+      const inF2Slv   = Math.abs(wx) >= 0.098 && Math.abs(wx) < 0.138 && wy >= 0.592 && wy <= 0.708;
+      if ((inF2Torso || inF2Slv) && isNeutralCloth && (luma > 104 || (inF2Torso && wy < 0.545 && luma > 68))) {
         region[i] = 1;
-        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.496) / 0.222) * 255)));
-        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.145) / 0.290) * 255)));
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.506) / 0.210) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.138) / 0.276) * 255)));
         continue;
       }
     } else if (isFemale) {
-      const inFemShirtX = Math.abs(wx) < 0.148 && (Math.abs(wx) < 0.104 || wy >= 0.545);
-      if (wy >= 0.436 && wy <= 0.675 && inFemShirtX && !isWarmSkin && sat < 0.19 && luma > 96) {
+      const inFTorso = Math.abs(wx) < 0.098 && wy >= 0.448 && wy <= 0.674;
+      const inFSlv   = Math.abs(wx) >= 0.098 && Math.abs(wx) < 0.132 && wy >= 0.564 && wy <= 0.668;
+      if ((inFTorso || inFSlv) && isNeutralCloth && (luma > 112 || (inFTorso && wy < 0.485 && luma > 68))) {
         region[i] = 1;
-        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.436) / 0.239) * 255)));
-        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.135) / 0.270) * 255)));
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.448) / 0.226) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.132) / 0.264) * 255)));
         continue;
       }
-    } else if (wy >= 0.432 && wy <= 0.705 && Math.abs(wx) < 0.174 && (Math.abs(wx) < 0.135 || wy >= 0.565) && !isWarmSkin && sat < 0.22 && luma > 88) {
-      region[i] = 1;
-      normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.432) / 0.273) * 255)));
-      normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.16) / 0.32) * 255)));
-      continue;
+    } else {
+      const inMTorso = Math.abs(wx) < 0.130 && wy >= 0.445 && wy <= 0.702;
+      const inMSlv   = Math.abs(wx) >= 0.130 && Math.abs(wx) < 0.168 && wy >= 0.572 && wy <= 0.695;
+      if ((inMTorso || inMSlv) && isNeutralCloth && (luma > 104 || (inMTorso && wy < 0.485 && luma > 68))) {
+        region[i] = 1;
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.445) / 0.257) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.168) / 0.336) * 255)));
+        continue;
+      }
     }
-    // 2 = SHORTS / SKORT (dedicated per-model bounds + specular-safe threshold so bright highlights on dark shorts stay inside region 2!)
+    // 2 = SHORTS / SKORT (seamlessly meets shirt bottom wy -> zero brown/white gap at waist!)
     if (gKey === 'male2') {
-      if (wy >= 0.268 && wy <= 0.445 && Math.abs(wx) < 0.126 && !isWarmSkin && mx < 145 && sat < 0.34) {
+      if (wy >= 0.268 && wy <= 0.442 && Math.abs(wx) < 0.124 && !isWarmSkin && (mx < 155 || wy >= 0.415) && sat < 0.34) {
         region[i] = 2;
-        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.268) / 0.177) * 255)));
-        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.126) / 0.252) * 255)));
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.268) / 0.174) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.124) / 0.248) * 255)));
         continue;
       }
     } else if (gKey === 'female2') {
-      if (wy >= 0.332 && wy <= 0.524 && Math.abs(wx) < 0.126 && !isWarmSkin && mx < 158 && sat < 0.30) {
+      if (wy >= 0.332 && wy <= 0.514 && Math.abs(wx) < 0.124 && !isWarmSkin && (mx < 168 || wy >= 0.488) && sat < 0.30) {
         region[i] = 2;
-        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.332) / 0.192) * 255)));
-        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.126) / 0.252) * 255)));
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.332) / 0.182) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.124) / 0.248) * 255)));
         continue;
       }
     } else if (isFemale) {
-      if (wy >= 0.322 && wy <= 0.464 && Math.abs(wx) < 0.126 && !isWarmSkin && mx < 160 && sat < 0.28) {
+      if (wy >= 0.322 && wy <= 0.456 && Math.abs(wx) < 0.124 && !isWarmSkin && (mx < 168 || wy >= 0.432) && sat < 0.28) {
         region[i] = 2;
-        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.322) / 0.142) * 255)));
-        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.126) / 0.252) * 255)));
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.322) / 0.134) * 255)));
+        normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.124) / 0.248) * 255)));
         continue;
       }
-    } else if (wy >= 0.228 && wy <= 0.495 && Math.abs(wx) < 0.145 && !isWarmSkin && mx < 132 && sat < 0.36) {
+    } else if (wy >= 0.228 && wy <= 0.456 && Math.abs(wx) < 0.142 && !isWarmSkin && (mx < 148 || wy >= 0.425) && sat < 0.36) {
       region[i] = 2;
-      normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.228) / 0.267) * 255)));
-      normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.145) / 0.290) * 255)));
+      normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.228) / 0.228) * 255)));
+      normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.142) / 0.284) * 255)));
       continue;
     }
     // 3 = SHOES (sneakers at foot height — fold/shadow safe while keeping warm ankle skin excluded!)
@@ -3374,18 +3383,23 @@ function applyTripoDynamicTexture(p, gear) {
       if (reg === 1 && outId !== 'default') {
         // AUTHENTIC 2026 BADMINTON COLLECTION RENDERER (9 real Yonex-inspired designs + Rider/Victor/Casual!)
         const shade = Math.max(0.42, Math.min(1.12, (0.299 * br + 0.587 * bg + 0.114 * bb) / 212));
-        const torsoYMin = gKey === 'female2' ? 0.506 : (gKey === 'male2' ? 0.428 : (isFem ? 0.446 : 0.435));
-        const torsoYMax = gKey === 'female2' ? 0.714 : (gKey === 'male2' ? 0.718 : (isFem ? 0.675 : 0.695));
+        const torsoYMin = gKey === 'female2' ? 0.506 : (gKey === 'male2' ? 0.432 : (isFem ? 0.448 : 0.445));
+        const torsoYMax = gKey === 'female2' ? 0.716 : (gKey === 'male2' ? 0.718 : (isFem ? 0.674 : 0.702));
         const torsoZMid = gKey === 'female2' ? 0.019 : (gKey === 'male2' ? -0.016 : (isFem ? 0.040 : -0.008));
-        const torsoHalfW = gKey === 'female2' ? 0.102 : (gKey === 'male2' ? 0.112 : 0.128);
+        const torsoHalfW = gKey === 'female2' ? 0.098 : (gKey === 'male2' ? 0.106 : (isFem ? 0.098 : 0.130));
+        const sleeveCuffX = gKey === 'female2' ? 0.122 : (gKey === 'male2' ? 0.136 : (isFem ? 0.118 : 0.152));
         const ny = Math.max(0, Math.min(1, (wy - torsoYMin) / (torsoYMax - torsoYMin))); // 0=hem, 1=collar
         const ax = Math.min(1, Math.abs(wx) / torsoHalfW); // 0=center, 1=side flank
         const sx = wx / torsoHalfW; // signed: +X is character's LEFT, -X is character's RIGHT!
-        const isSleeve = Math.abs(wx) > (gKey === 'female2' ? 0.100 : (gKey === 'male2' ? 0.112 : (isFem ? 0.102 : 0.128)));
+        const isSleeve = Math.abs(wx) > torsoHalfW;
         const isFront = wz >= torsoZMid;
+        const smJ = (e0, e1, v) => { const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 
         let r = topC1[0], gg = topC1[1], b = topC1[2];
-        const blendCol = (c, a) => { r = r * (1 - a) + c[0] * a; gg = gg * (1 - a) + c[1] * a; b = b * (1 - a) + c[2] * a; };
+        const blendCol = (c, a) => {
+          const ka = Math.max(0, Math.min(1, a));
+          r = r * (1 - ka) + c[0] * ka; gg = gg * (1 - ka) + c[1] * ka; b = b * (1 - ka) + c[2] * ka;
+        };
         const stampAt = (key, xMin, xMax, yMin, yMax, flipX = false) => {
           if (isSleeve || sx < xMin || sx > xMax || ny < yMin || ny > yMax) return;
           let u = (sx - xMin) / (xMax - xMin);
@@ -3432,25 +3446,24 @@ function applyTripoDynamicTexture(p, gear) {
             if (ny < 0.14 && sx > 0.84) { r = 235; gg = 238; b = 242; } // subtle white side hem slit
           }
         } else if (wear === 'ynx_teal_lime') {
-          // 8432.jpg: TS-20 딥틸→화이트 그라데이션 + 네온 라임 소매/사이드 파이핑 + 넥 화이트 2선!
-          const gT = Math.max(0, Math.min(1, (0.46 - ny) / 0.42)); // bottom 46% fades smoothly to crisp white!
-          r = 24 * (1 - gT) + 244 * gT;
-          gg = 56 * (1 - gT) + 248 * gT;
-          b = 64 * (1 - gT) + 248 * gT;
+          // TS-20 딥틸→화이트 매끄러운 그라데이션 + 슬림 네온라임 파이핑 (어깨/겨드랑이 번짐 제거!)
+          const gT = smJ(0.06, 0.50, 0.50 - ny);
+          r = 22 * (1 - gT) + 244 * gT;
+          gg = 58 * (1 - gT) + 248 * gT;
+          b = 66 * (1 - gT) + 248 * gT;
           if (isSleeve) {
-            r = 24; gg = 56; b = 64;
-            if (Math.abs(wx) > (isFem ? 0.128 : 0.176)) { r = 163; gg = 230; b = 53; } // Neon lime sleeve hem!
+            r = 22; gg = 58; b = 66;
+            const cuffA = smJ(sleeveCuffX - 0.006, sleeveCuffX + 0.004, Math.abs(wx));
+            blendCol([163, 230, 53], cuffA * 0.95);
           } else {
-            // Neon lime -> sky-mint vertical side-flank stripes!
-            if (ax > 0.82 && ny > 0.04 && ny < 0.78) {
-              const sT = Math.max(0, Math.min(1, (ny - 0.12) / 0.62));
-              r = 45 * (1 - sT) + 163 * sT;
-              gg = 212 * (1 - sT) + 230 * sT;
-              b = 191 * (1 - sT) + 53 * sT;
+            const sideA = smJ(0.84, 0.93, ax) * smJ(0.06, 0.14, ny) * (1 - smJ(0.66, 0.74, ny));
+            if (sideA > 0.01) {
+              const sT = smJ(0.14, 0.64, ny);
+              blendCol([45 * (1 - sT) + 163 * sT, 212 * (1 - sT) + 230 * sT, 191 * (1 - sT) + 53 * sT], sideA);
             }
-            // Crisp thin white collar piping
-            if (ny > 0.90 && ax < 0.48) { r = 245; gg = 248; b = 250; }
-            if (isFront) stampAt('chest_logo_w', 0.24, 0.60, 0.66, 0.79, false);
+            const colA = smJ(0.89, 0.94, ny) * (1 - smJ(0.42, 0.49, ax));
+            blendCol([245, 248, 250], colA);
+            if (isFront) stampAt('chest_logo_w', 0.24, 0.58, 0.66, 0.79, false);
           }
         } else if (wear === 'ynx_pink_stripe') {
           // 8434.jpg: TS-16 화이트 상단 + 에메랄드틸·핫핑크·코랄 세로 스트라이프 + 딥네이비 V넥 & 사이드!
@@ -3593,20 +3606,34 @@ function applyTripoDynamicTexture(p, gear) {
             }
           }
         } else if (wear === 'pro_kor') {
-          // 8420 & 8418.jpg: 국가대표 스페셜 (네이비 + 버건디 곡선 절개 + 화이트 파이핑 + V넥 + 밑단 밴드!)
-          const flankCurve = 0.56 + 0.16 * Math.sin(ny * Math.PI * 0.92);
-          if (!isSleeve && ax > flankCurve && ny > 0.07 && ny < 0.84) { r = topC2[0]; gg = topC2[1]; b = topC2[2]; }
-          if (!isSleeve && Math.abs(ax - flankCurve) < 0.045 && ny > 0.06 && ny < 0.80) blendCol(topC3, 0.95);
-          if (!isFront && !isSleeve && ny > 0.48 && ny < 0.86) {
-            if (Math.abs((ny - 0.50) - ax * 0.52) < 0.028 && ax > 0.14 && ax < 0.62) blendCol(topC2, 0.85);
+          // 국가대표 스페셜: 정돈된 네이비 + 슬림 버건디 사이드 곡선 + 매끄러운 화이트 파이핑 & 깔끔한 V넥!
+          if (isSleeve) {
+            const slvTip = smJ(sleeveCuffX - 0.008, sleeveCuffX + 0.005, Math.abs(wx));
+            blendCol(topC2, slvTip * 0.85);
+          } else {
+            const flankCurve = 0.72 + 0.11 * Math.sin(ny * Math.PI * 0.95);
+            const flankMask = smJ(0.06, 0.11, ny) * (1 - smJ(0.76, 0.83, ny));
+            const redSide = smJ(flankCurve - 0.025, flankCurve + 0.025, ax) * flankMask;
+            blendCol(topC2, redSide);
+            const pipeA = (1 - smJ(0.014, 0.036, Math.abs(ax - flankCurve))) * flankMask;
+            blendCol(topC3, pipeA * 0.92);
+            // Subtle crisp thin hem trim (not thick boxy bar!)
+            const hemA = (1 - smJ(0.025, 0.055, ny));
+            blendCol(topC3, hemA * 0.88);
+            if (isFront) {
+              const vD = (1 - ny) + ax * 0.56;
+              const vOuter = (1 - smJ(0.145, 0.185, vD)) * (1 - smJ(0.34, 0.40, ax));
+              const vInner = (1 - smJ(0.105, 0.140, vD)) * (1 - smJ(0.30, 0.36, ax));
+              blendCol(topC2, vOuter * 0.92);
+              blendCol(topC3, vInner * 0.95);
+              stampAt('taegeuk', -0.56, -0.22, 0.68, 0.81, false);
+              stampAt('chest_logo_w', 0.24, 0.56, 0.68, 0.80, false);
+            } else {
+              const backCol = smJ(0.89, 0.94, ny) * (1 - smJ(0.36, 0.44, ax));
+              blendCol(topC3, backCol * 0.92);
+              stampAt('korea_back', -0.54, 0.54, 0.48, 0.76, true);
+            }
           }
-          if (isSleeve && Math.abs(wx) > 0.175) blendCol(topC2, 0.72);
-          if (!isSleeve && ny < 0.072) blendCol(topC3, 0.92);
-          if (!isSleeve && isFront) {
-            const vD = (1 - ny) + ax * 0.46;
-            if (vD < 0.16 && ax < 0.42) blendCol(topC3, 0.95);
-            else if (vD < 0.21 && ax < 0.46) blendCol(topC2, 0.90);
-          } else if (!isSleeve && !isFront && ny > 0.91 && ax < 0.44) blendCol(topC3, 0.92);
         } else if (wear === 'grad_red') {
           // STRIDER ST-10 Red-Black Diagonal Pro Cut
           const k = Math.max(0, Math.min(1, (ny * 1.05 + sx * 0.24 - 0.28) / 0.56));
@@ -3898,7 +3925,7 @@ function applyTripoDynamicTexture(p, gear) {
     dynTex.generateMipmaps = true;
     dynTex.needsUpdate = true;
     // Strict VRAM cache cap on mobile (5) vs desktop (12)
-    const maxDynCache = isMobileViewport ? 5 : 12;
+    const maxDynCache = isMobileViewport ? 4 : 12;
     while (_tripoDynTexCache.size >= maxDynCache) {
       const oldestKey = _tripoDynTexCache.keys().next().value;
       _tripoDynTexCache.get(oldestKey)?.dispose();
@@ -4135,8 +4162,9 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null, modelKey 
         const cloneMat = (mt) => {
           const cm = mt.clone();
           cm.userData = { ...(cm.userData || {}), origMap: cm.map || null };
-          if (cm.roughness !== undefined) cm.roughness = Math.max(0.64, cm.roughness);
-          if (cm.envMapIntensity !== undefined) cm.envMapIntensity = 0.55;
+          if (cm.roughness !== undefined) cm.roughness = Math.max(0.86, cm.roughness);
+          if (cm.metalness !== undefined) cm.metalness = Math.min(0.04, cm.metalness);
+          if (cm.envMapIntensity !== undefined) cm.envMapIntensity = 0.32;
           if (tintHex && cm.color) cm.color.lerp(new THREE.Color(tintHex), 0.34);
           return cm;
         };
@@ -4829,20 +4857,21 @@ function updatePlayerRigAnimation(p, dt) {
         let poseSpd = 13, armMoveSpd = 15, legMoveSpd = 16, torsoLagY = 0, racketPitchExtra = 0, racketRollExtra = 0;
 
         if (inShowroomIdle) {
-          // Natural relaxed athlete poise in Lobby / Showroom (subtle weight shift & breathing)
-          hipDropW = 0.02 + Math.abs(idlePulse) * 0.008;
-          torsoX = 0.06 + idlePulse * 0.025;
-          torsoY = -0.14 + Math.sin(tNow * 1.1) * 0.06;
-          torsoZ = Math.sin(tNow * 1.4) * 0.03;
-          headX = -0.04 + idlePulse * 0.02;
-          headY = 0.12 - Math.sin(tNow * 1.1) * 0.08;
-          rAx = -0.32 + idlePulse * 0.03; rAy = 0.35; rAz = 0.38;
-          rFx = -0.85; rFy = 0.35; rFz = -0.35;
-          lAx = -0.14 - idlePulse * 0.03; lAy = -0.16; lAz = -0.34;
-          lFx = -0.42; lFy = -0.20; lFz = 0.18;
-          rUx = -0.10; rUy = -0.06; rUz = -0.06; rKx = 0.18; rFxA = -0.06;
-          lUx = -0.04; lUy =  0.06; lUz =  0.06; lKx = 0.10; lFxA = -0.04;
-          poseSpd = 7; armMoveSpd = 8; legMoveSpd = 8;
+          // Clean, poised pro athlete showcase stance: racket held cleanly to the side (ZERO face/chest blocking!)
+          hipDropW = 0.015 + Math.abs(idlePulse) * 0.006;
+          torsoX = 0.04 + idlePulse * 0.018;
+          torsoY = -0.06 + Math.sin(tNow * 1.0) * 0.04;
+          torsoZ = Math.sin(tNow * 1.2) * 0.02;
+          headX = -0.03 + idlePulse * 0.015;
+          headY = 0.05 - Math.sin(tNow * 1.0) * 0.05;
+          rAx = -0.22 + idlePulse * 0.025; rAy = 0.04; rAz = 0.10;
+          rFx = -0.52; rFy = 0.14; rFz = 0.06;
+          rWx = -0.08; rWy = 0.0; rWz = 0.18;
+          lAx = -0.08 - idlePulse * 0.02; lAy = -0.06; lAz = -0.18;
+          lFx = -0.28; lFy = -0.10; lFz = 0.08;
+          rUx = -0.06; rUy = -0.05; rUz = -0.05; rKx = 0.12; rFxA = -0.04;
+          lUx = -0.02; lUy =  0.05; lUz =  0.05; lKx = 0.08; lFxA = -0.03;
+          poseSpd = 8; armMoveSpd = 9; legMoveSpd = 9;
         } else {
           // 1. Base Stance / Footwork Layer
           if (inServePose) {
@@ -14809,9 +14838,9 @@ function animate(now) {
         p1.root.rotation.y = state.shopSpinAngle;
         const isHomeStage = (state.lobbyView === 'home' && !state.isCreatingChar);
         const focusCat = isHomeStage ? 'home' : (state.isCreatingChar ? 'outfit' : (state.lobbyView === 'shop' ? activeShopTab : activeEquipSlot));
-        let dist = isHomeStage ? (isPortrait ? 5.35 : 5.10) : (isPortrait ? 4.65 : 3.95);
-        let camY = isHomeStage ? (isPortrait ? 1.06 : 1.18) : (isPortrait ? 1.38 : 1.32);
-        let lookY = isHomeStage ? (isPortrait ? 0.50 : 0.68) : (isPortrait ? 0.28 : 0.52);
+        let dist = isHomeStage ? (isPortrait ? 5.35 : 5.10) : (isPortrait ? 5.65 : 4.25);
+        let camY = isHomeStage ? (isPortrait ? 1.06 : 1.18) : (isPortrait ? 1.14 : 1.24);
+        let lookY = isHomeStage ? (isPortrait ? 0.50 : 0.68) : (isPortrait ? -0.08 : 0.50);
         if (focusCat === 'shoe' || focusCat === 'legsleeve') {
           dist = isPortrait ? 3.55 : 3.05;
           camY = 0.88;
