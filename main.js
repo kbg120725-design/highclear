@@ -80,7 +80,8 @@ if (!isMobileViewport) {
 }
 
 // Bright Sunny Daylight + Warm Pastel Bounce Lighting (Badminton Clash 3D / Brawl Stars style!)
-scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.92));
+const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.92);
+scene.add(hemiLight);
 
 const mainLight = new THREE.DirectionalLight(0xfffbeb, 1.55);
 mainLight.position.set(9.5, 15.0, 5.5); // Crisp diagonal sunlight casting soft shadows across court!
@@ -104,6 +105,17 @@ scene.add(rimWarm);
 
 const impactLight = new THREE.PointLight(0xfef08a, 0, 7.0, 2);
 scene.add(impactLight);
+
+// Dedicated Cinematic Lobby Showcase Lights (intensity = 0 during matches -> zero gameplay cost!)
+const lobbyHeroKey = new THREE.PointLight(0xfff5db, 0, 10.0, 1.4);
+lobbyHeroKey.position.set(1.15, 3.35, 5.25);
+scene.add(lobbyHeroKey);
+const lobbyRimCyan = new THREE.PointLight(0x38bdf8, 0, 9.0, 1.3);
+lobbyRimCyan.position.set(-2.35, 2.35, 1.35);
+scene.add(lobbyRimCyan);
+const lobbyRimGold = new THREE.PointLight(0xfbbf24, 0, 9.0, 1.3);
+lobbyRimGold.position.set(2.35, 2.10, 1.45);
+scene.add(lobbyRimGold);
 
 // ============================================================
 // 3. PBR BROADCAST STADIUM (MUTED GLARE, RICH EMERALD COURT)
@@ -820,26 +832,242 @@ const landingRing = new THREE.Mesh(
 landingRing.rotation.x = -Math.PI / 2; landingRing.position.y = 0.02; landingRing.visible = false;
 scene.add(landingRing);
 
-// 3D Studio Showroom Spotlight Turntable Podium Ring (visible ONLY in Shop & Equipment Locker!)
+// 3D Championship Showcase Stage Podium + Grand BWF Finals Arena Overhead Rig (visible ONLY in Lobby/Showroom!)
+function makeRadialGlowTexture(innerRgba, midRgba, outerRgba = 'rgba(0,0,0,0)') {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(128, 128, 6, 128, 128, 126);
+  gr.addColorStop(0, innerRgba);
+  gr.addColorStop(0.45, midRgba);
+  gr.addColorStop(1, outerRgba);
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function makeBeamConeTexture(topRgba, botRgba) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, topRgba);
+  gr.addColorStop(0.35, botRgba);
+  gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function makeGrandArenaBackdropTexture() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+  const g = c.getContext('2d');
+  // Deep majestic championship night-arena dome gradient
+  const sky = g.createLinearGradient(0, 0, 0, 512);
+  sky.addColorStop(0.0, '#04091a');
+  sky.addColorStop(0.28, '#0c1d42');
+  sky.addColorStop(0.58, '#132d5e');
+  sky.addColorStop(0.84, '#0c1b36');
+  sky.addColorStop(1.0, '#070f20');
+  g.fillStyle = sky; g.fillRect(0, 0, 1024, 512);
+
+  // Subtle curved arena dome structural ribs converging above center court
+  g.strokeStyle = 'rgba(125, 211, 252, 0.14)';
+  g.lineWidth = 3;
+  for (let i = -4; i <= 4; i++) {
+    g.beginPath();
+    g.moveTo(512 + i * 70, 0);
+    g.quadraticCurveTo(512 + i * 115, 175, 512 + i * 165, 360);
+    g.stroke();
+  }
+  // Curved stadium upper roof arch
+  g.strokeStyle = 'rgba(250, 204, 21, 0.28)';
+  g.lineWidth = 5;
+  g.beginPath(); g.ellipse(512, 235, 560, 195, 0, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+  g.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+  g.lineWidth = 3;
+  g.beginPath(); g.ellipse(512, 260, 540, 165, 0, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+
+  // Warm & cyan stadium upper-tier glow wash (radiates behind "하이클리어!" logo!)
+  const centerGlow = g.createRadialGradient(512, 165, 18, 512, 190, 420);
+  centerGlow.addColorStop(0, 'rgba(56, 189, 248, 0.34)');
+  centerGlow.addColorStop(0.42, 'rgba(251, 191, 36, 0.16)');
+  centerGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  g.fillStyle = centerGlow; g.fillRect(0, 0, 1024, 512);
+
+  // Upper & Mid Illuminated Spectator Bowl with warm bokeh crowd lights & camera flashes
+  for (let row = 0; row < 6; row++) {
+    const ry = 278 + row * 34;
+    g.fillStyle = row % 2 === 0 ? 'rgba(15, 29, 58, 0.85)' : 'rgba(9, 18, 38, 0.90)';
+    g.fillRect(0, ry, 1024, 34);
+    g.fillStyle = row === 0 ? 'rgba(250, 204, 21, 0.42)' : 'rgba(56, 189, 248, 0.14)';
+    g.fillRect(0, ry, 1024, row === 0 ? 4 : 2);
+  }
+  // Glowing Championship Concourse Ribbon Band
+  const rib = g.createLinearGradient(0, 0, 1024, 0);
+  rib.addColorStop(0, 'rgba(14, 165, 233, 0.15)');
+  rib.addColorStop(0.5, 'rgba(250, 204, 21, 0.55)');
+  rib.addColorStop(1, 'rgba(14, 165, 233, 0.15)');
+  g.fillStyle = rib; g.fillRect(0, 268, 1024, 8);
+
+  // Out-of-focus crowd bokeh lights & camera sparkles across the stands (deterministic seed)
+  let seed = 4219;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const bokehCols = ['rgba(254,240,138,', 'rgba(125,211,252,', 'rgba(255,255,255,', 'rgba(251,146,60,', 'rgba(192,132,252,'];
+  for (let i = 0; i < 240; i++) {
+    const bx = rnd() * 1024;
+    const by = 285 + rnd() * 210;
+    const br = 2.0 + rnd() * 5.2;
+    const col = bokehCols[i % bokehCols.length];
+    const al = 0.16 + rnd() * 0.42;
+    const bg = g.createRadialGradient(bx, by, 0, bx, by, br);
+    bg.addColorStop(0, `${col}${al})`);
+    bg.addColorStop(1, `${col}0)`);
+    g.fillStyle = bg;
+    g.beginPath(); g.arc(bx, by, br, 0, Math.PI * 2); g.fill();
+  }
+
+  // 8 Bright Overhead Stadium Floodlight Clusters along the top arch
+  for (let l = 0; l < 8; l++) {
+    const lx = 110 + l * 115;
+    const ly = 72 + Math.pow((l - 3.5) / 3.5, 2) * 58;
+    const lg = g.createRadialGradient(lx, ly, 3, lx, ly, 66);
+    lg.addColorStop(0, 'rgba(255, 253, 240, 0.95)');
+    lg.addColorStop(0.24, l % 2 === 0 ? 'rgba(186, 230, 253, 0.55)' : 'rgba(254, 240, 138, 0.52)');
+    lg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    g.fillStyle = lg;
+    g.beginPath(); g.arc(lx, ly, 66, 0, Math.PI * 2); g.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 const showroomPodium = new THREE.Group();
+// 1) Sculpted beveled dark-sapphire metallic championship pedestal
+const podBase = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.82, 0.92, 0.046, 48),
+  new THREE.MeshStandardMaterial({ color: 0x0b152b, metalness: 0.65, roughness: 0.28 })
+);
+podBase.position.y = 0.023;
+const podFloorGlow = new THREE.Mesh(
+  new THREE.PlaneGeometry(3.8, 3.8),
+  new THREE.MeshBasicMaterial({
+    map: makeRadialGlowTexture('rgba(56,189,248,0.52)', 'rgba(250,204,21,0.18)', 'rgba(0,0,0,0)'),
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  })
+);
+podFloorGlow.rotation.x = -Math.PI / 2; podFloorGlow.position.y = 0.018;
 const podOuter = new THREE.Mesh(
-  new THREE.RingGeometry(0.68, 0.78, 48),
-  new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
+  new THREE.RingGeometry(0.84, 0.94, 48),
+  new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.90, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
 );
-podOuter.rotation.x = -Math.PI / 2; podOuter.position.y = 0.024;
+podOuter.rotation.x = -Math.PI / 2; podOuter.position.y = 0.049;
 const podInner = new THREE.Mesh(
-  new THREE.CircleGeometry(0.68, 48),
-  new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.45, side: THREE.DoubleSide })
+  new THREE.CircleGeometry(0.80, 48),
+  new THREE.MeshBasicMaterial({ color: 0x0f1d38, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
 );
-podInner.rotation.x = -Math.PI / 2; podInner.position.y = 0.021;
-const podGold = new THREE.Mesh(
-  new THREE.RingGeometry(0.54, 0.58, 48),
-  new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+podInner.rotation.x = -Math.PI / 2; podInner.position.y = 0.047;
+// Rotating dual championship energy arcs around the podium!
+const podArcGroupA = new THREE.Group();
+podArcGroupA.position.y = 0.052;
+const podGoldMat = new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.92, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+for (let k = 0; k < 3; k++) {
+  const seg = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.73, 24, 1, k * (Math.PI * 2 / 3) + 0.12, (Math.PI * 2 / 3) - 0.34), podGoldMat);
+  seg.rotation.x = -Math.PI / 2;
+  podArcGroupA.add(seg);
+}
+const podArcGroupB = new THREE.Group();
+podArcGroupB.position.y = 0.051;
+const podCyanArcMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.78, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+for (let k = 0; k < 2; k++) {
+  const seg = new THREE.Mesh(new THREE.RingGeometry(0.98, 1.03, 28, 1, k * Math.PI + 0.20, Math.PI - 0.55), podCyanArcMat);
+  seg.rotation.x = -Math.PI / 2;
+  podArcGroupB.add(seg);
+}
+// Soft vertical hero spotlight cone descending right onto the podium
+const heroBeamTex = makeBeamConeTexture('rgba(254,249,195,0.22)', 'rgba(56,189,248,0.12)');
+const heroBeam = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.42, 1.65, 6.2, 28, 1, true),
+  new THREE.MeshBasicMaterial({ map: heroBeamTex, transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
 );
-podGold.rotation.x = -Math.PI / 2; podGold.position.y = 0.026;
-showroomPodium.add(podInner, podOuter, podGold);
+heroBeam.position.y = 3.12;
+// 28 Rising Golden & Cyan Arena Light Motes floating around the podium!
+const moteCount = 28;
+const motePos = new Float32Array(moteCount * 3);
+const moteCol = new Float32Array(moteCount * 3);
+const moteSeeds = [];
+for (let i = 0; i < moteCount; i++) {
+  const ang = (i / moteCount) * Math.PI * 2 + (i % 3) * 0.4;
+  const rad = 0.58 + (i % 5) * 0.24;
+  const y0 = (i / moteCount) * 2.55;
+  motePos[i * 3] = Math.cos(ang) * rad;
+  motePos[i * 3 + 1] = y0;
+  motePos[i * 3 + 2] = Math.sin(ang) * rad;
+  const isG = (i % 2 === 0);
+  moteCol[i * 3] = isG ? 1.0 : 0.45;
+  moteCol[i * 3 + 1] = isG ? 0.88 : 0.85;
+  moteCol[i * 3 + 2] = isG ? 0.42 : 1.0;
+  moteSeeds.push({ ang, rad, speedY: 0.24 + (i % 4) * 0.08, spin: (i % 2 === 0 ? 1 : -1) * (0.25 + (i % 3) * 0.12) });
+}
+const moteGeo = new THREE.BufferGeometry();
+moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+moteGeo.setAttribute('color', new THREE.BufferAttribute(moteCol, 3));
+const motePoints = new THREE.Points(
+  moteGeo,
+  new THREE.PointsMaterial({
+    size: 0.11, map: makeRadialGlowTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0.45)', 'rgba(0,0,0,0)'),
+    vertexColors: true, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false,
+  })
+);
+showroomPodium.add(podFloorGlow, podBase, podInner, podOuter, podArcGroupA, podArcGroupB, heroBeam, motePoints);
+showroomPodium.userData = { podArcGroupA, podArcGroupB, motePoints, moteSeeds };
 showroomPodium.visible = false;
 scene.add(showroomPodium);
+
+// Grand BWF Finals Overhead Arena Panorama + Sweeping Volumetric Spotlight Beams (Lobby Showcase ONLY!)
+const lobbyArenaFX = new THREE.Group();
+const arenaPanMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(32, 15.0),
+  new THREE.MeshBasicMaterial({ map: makeGrandArenaBackdropTexture(), fog: false, depthWrite: false })
+);
+arenaPanMesh.position.set(0, 6.2, -16.8);
+lobbyArenaFX.add(arenaPanMesh);
+
+// Diagonal sweeping arena spotlight beams descending from stadium roof across the upper arena!
+const beamTexGold = makeBeamConeTexture('rgba(254,240,138,0.30)', 'rgba(251,191,36,0.12)');
+const beamTexCyan = makeBeamConeTexture('rgba(125,211,252,0.30)', 'rgba(56,189,248,0.12)');
+const lobbySweepBeams = [];
+[
+  { x: -5.4, y: 7.4, z: -11.5, rz: -0.34, rx: 0.28, len: 12.5, rTop: 0.25, rBot: 2.35, tex: beamTexCyan, phase: 0.0 },
+  { x:  5.4, y: 7.4, z: -11.5, rz:  0.34, rx: 0.28, len: 12.5, rTop: 0.25, rBot: 2.35, tex: beamTexCyan, phase: 1.8 },
+  { x: -2.4, y: 7.8, z: -11.8, rz: -0.14, rx: 0.34, len: 13.0, rTop: 0.22, rBot: 2.15, tex: beamTexGold, phase: 0.9 },
+  { x:  2.4, y: 7.8, z: -11.8, rz:  0.14, rx: 0.34, len: 13.0, rTop: 0.22, rBot: 2.15, tex: beamTexGold, phase: 2.7 },
+].forEach((b) => {
+  const piv = new THREE.Group();
+  piv.position.set(b.x, b.y, b.z);
+  piv.rotation.set(b.rx, 0, b.rz);
+  const coneGeo = new THREE.CylinderGeometry(b.rTop, b.rBot, b.len, 18, 1, true);
+  coneGeo.translate(0, -b.len * 0.5, 0);
+  const cone = new THREE.Mesh(
+    coneGeo,
+    new THREE.MeshBasicMaterial({ map: b.tex, transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  piv.add(cone);
+  lobbyArenaFX.add(piv);
+  lobbySweepBeams.push({ piv, baseRz: b.rz, phase: b.phase });
+});
+lobbyArenaFX.visible = false;
+scene.add(lobbyArenaFX);
+
+function setLobbyShowcaseAtmosphere(active) {
+  const on = Boolean(active);
+  if (typeof lobbyArenaFX !== 'undefined') lobbyArenaFX.visible = on;
+  if (typeof netGroup !== 'undefined') netGroup.visible = !on;
+  if (typeof farBoard !== 'undefined') farBoard.visible = !on;
+  if (typeof hemiLight !== 'undefined') hemiLight.intensity = on ? 0.62 : 0.92;
+  if (typeof mainLight !== 'undefined') mainLight.intensity = on ? 1.18 : 1.55;
+  if (typeof lobbyHeroKey !== 'undefined') lobbyHeroKey.intensity = on ? 2.55 : 0;
+  if (typeof lobbyRimCyan !== 'undefined') lobbyRimCyan.intensity = on ? 2.85 : 0;
+  if (typeof lobbyRimGold !== 'undefined') lobbyRimGold.intensity = on ? 2.45 : 0;
+}
 
 // Court Smash Impact Scorch Marks (glowing starburst ring on Taraflex floor when a smash lands!)
 const courtScorchMarks = [];
@@ -8358,6 +8586,7 @@ function launchP2PCountdown() {
   if (p1.groundRing) p1.groundRing.visible = true;
   if (p2.groundRing) p2.groundRing.visible = true;
   if (shuttleMesh) shuttleMesh.visible = true;
+  setLobbyShowcaseAtmosphere(false);
   if (typeof showroomPodium !== 'undefined') showroomPodium.visible = false;
   if (typeof shuttleMachine !== 'undefined' && shuttleMachine.group) shuttleMachine.group.visible = false;
   if (typeof footworkPad !== 'undefined') footworkPad.visible = false;
@@ -12781,6 +13010,7 @@ function startMatch(mode = state.mode) {
   document.getElementById('topRightHudBar')?.classList.remove('hidden');
   if (p1 && p1.groundRing) p1.groundRing.visible = true;
   if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = true;
+  setLobbyShowcaseAtmosphere(false);
   if (typeof showroomPodium !== 'undefined') showroomPodium.visible = false;
   document.getElementById('tutorialOverlay')?.classList.add('hidden'); state.p1Score = 0; state.p2Score = 0; state.p1Sets = 0; state.p2Sets = 0;
   state.bestRally = 0; state.maxSpeedKmh = 0; state.perfectCount = 0; state.smashWinners = 0; state.speedRadarTimer = 0; state.server = 1; state.paused = false; document.getElementById('icoPause').textContent = '⏸'; document.getElementById('lblPause').textContent = '정지'; state.p1Challenges = 2; state.p2Challenges = 2; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden');
@@ -12851,10 +13081,19 @@ function ensureWeeklyMissions() {
 function updateMissionBadgeDot() {
   const dm = ensureDailyMissions();
   const wm = ensureWeeklyMissions();
-  const hasClaimable = dm.list.some((m) => m.prog >= m.target && !m.claimed)
-    || wm.list.some((m) => m.prog >= m.target && !m.claimed);
+  const claimCount = dm.list.filter((m) => m.prog >= m.target && !m.claimed).length
+    + wm.list.filter((m) => m.prog >= m.target && !m.claimed).length;
+  const hasClaimable = claimCount > 0;
   const dot = document.getElementById('missionBadgeDot');
-  if (dot) dot.classList.toggle('hidden', !hasClaimable);
+  if (dot) {
+    dot.classList.toggle('hidden', !hasClaimable);
+    const numEl = document.getElementById('missionBadgeCount');
+    if (numEl) numEl.textContent = claimCount > 9 ? '9+' : String(claimCount);
+  }
+  const mBtn = document.getElementById('btnOpenMissions');
+  if (mBtn) {
+    mBtn.classList.toggle('hc-mission-ready', hasClaimable);
+  }
 }
 
 function trackDailyMission(id, amount = 1) {
@@ -13176,6 +13415,7 @@ function showLobbyScreen(view = 'home') {
     if (p2.groundRingOuter && isLiveStage) p2.groundRingOuter.visible = false;
   }
   if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = !isLiveStage;
+  setLobbyShowcaseAtmosphere(isLiveStage);
   if (typeof showroomPodium !== 'undefined') {
     showroomPodium.visible = isLiveStage;
     showroomPodium.position.set(0, 0, 2.85);
@@ -13192,8 +13432,8 @@ function showLobbyScreen(view = 'home') {
     if (view === 'home' && !state.isCreatingChar && typeof camera !== 'undefined') {
       const _isp = window.innerWidth < window.innerHeight;
       p1.root.rotation.y = 0;
-      camera.position.set(0, _isp ? 1.48 : 1.48, 2.85 + (_isp ? 5.55 : 5.45));
-      camera.lookAt(0, _isp ? 0.50 : 0.62, 2.85);
+      camera.position.set(0, _isp ? 1.06 : 1.18, 2.85 + (_isp ? 5.35 : 5.10));
+      camera.lookAt(0, _isp ? 0.50 : 0.68, 2.85);
     }
   } else {
     p1.root.rotation.y = 0;
@@ -13903,6 +14143,7 @@ document.getElementById('btnMenu').onclick = () => {
   const _sb = document.getElementById('mainScoreboard'); if (_sb) { _sb.classList.remove('hidden'); _sb.style.boxShadow = ''; } state.slowMoTimer = 0;
   document.getElementById('topRightHudBar')?.classList.remove('hidden');
   if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = true;
+  setLobbyShowcaseAtmosphere(false);
   if (typeof showroomPodium !== 'undefined') showroomPodium.visible = false;
   applyCourtTheme('green');
   state.paused = false; state.tutorialActive = false; document.getElementById('tutorialOverlay')?.classList.add('hidden'); document.getElementById('p2pPingPill')?.classList.add('hidden'); document.getElementById('icoPause').textContent = '⏸'; document.getElementById('lblPause').textContent = '정지'; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden'); document.getElementById('emoteDock')?.classList.add('hidden'); document.getElementById('menuModal').classList.remove('hidden'); p1.x = 0; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vz = 0; p1.emote = null; showLobbyScreen('home'); state.phase = 'menu';
@@ -14456,9 +14697,9 @@ function animate(now) {
         p1.root.rotation.y = state.shopSpinAngle;
         const isHomeStage = (state.lobbyView === 'home' && !state.isCreatingChar);
         const focusCat = isHomeStage ? 'home' : (state.isCreatingChar ? 'outfit' : (state.lobbyView === 'shop' ? activeShopTab : activeEquipSlot));
-        let dist = isHomeStage ? (isPortrait ? 5.55 : 5.45) : (isPortrait ? 4.65 : 3.95);
-        let camY = isHomeStage ? (isPortrait ? 1.48 : 1.48) : (isPortrait ? 1.38 : 1.32);
-        let lookY = isHomeStage ? (isPortrait ? 0.50 : 0.62) : (isPortrait ? 0.28 : 0.52);
+        let dist = isHomeStage ? (isPortrait ? 5.35 : 5.10) : (isPortrait ? 4.65 : 3.95);
+        let camY = isHomeStage ? (isPortrait ? 1.06 : 1.18) : (isPortrait ? 1.38 : 1.32);
+        let lookY = isHomeStage ? (isPortrait ? 0.50 : 0.68) : (isPortrait ? 0.28 : 0.52);
         if (focusCat === 'shoe' || focusCat === 'legsleeve') {
           dist = isPortrait ? 3.55 : 3.05;
           camY = 0.88;
@@ -14488,6 +14729,33 @@ function animate(now) {
         camera.position.y = damp(camera.position.y, camY, 8.0, rawDt);
         camera.position.z = damp(camera.position.z, p1.z + dist, 8.0, rawDt);
         camera.lookAt(camTargetX, lookY, p1.z);
+        // Animate Championship Podium Rings, Floating Light Motes & Sweeping Overhead Spotlights!
+        if (showroomPodium.visible && showroomPodium.userData) {
+          const ud = showroomPodium.userData;
+          if (ud.podArcGroupA) ud.podArcGroupA.rotation.y += rawDt * 0.55;
+          if (ud.podArcGroupB) ud.podArcGroupB.rotation.y -= rawDt * 0.35;
+          if (ud.motePoints && ud.moteSeeds) {
+            const pa = ud.motePoints.geometry.attributes.position;
+            const arr = pa.array;
+            for (let mi = 0; mi < ud.moteSeeds.length; mi++) {
+              const ms = ud.moteSeeds[mi];
+              ms.ang += ms.spin * rawDt;
+              let ny = arr[mi * 3 + 1] + ms.speedY * rawDt;
+              if (ny > 2.65) ny = 0.08;
+              arr[mi * 3] = Math.cos(ms.ang) * ms.rad;
+              arr[mi * 3 + 1] = ny;
+              arr[mi * 3 + 2] = Math.sin(ms.ang) * ms.rad;
+            }
+            pa.needsUpdate = true;
+          }
+        }
+        if (lobbyArenaFX.visible && lobbySweepBeams.length) {
+          const tBeam = now * 0.00055;
+          for (let bi = 0; bi < lobbySweepBeams.length; bi++) {
+            const sb = lobbySweepBeams[bi];
+            sb.piv.rotation.z = sb.baseRz + Math.sin(tBeam + sb.phase) * 0.14;
+          }
+        }
       }
     } else {
       const isPortrait = window.innerWidth < window.innerHeight;
@@ -14846,7 +15114,8 @@ _safeBoot('initialView', () => {
     state.isCreatingChar = true;
     state.shopSpinAngle = 0;
     p1.x = 0; p1.z = 2.85; p1.root.position.set(0, 0, 2.85);
-    if (typeof showroomPodium !== 'undefined') { showroomPodium.visible = true; showroomPodium.position.set(0, 0, 2.85); }
+    setLobbyShowcaseAtmosphere(true);
+  if (typeof showroomPodium !== 'undefined') { showroomPodium.visible = true; showroomPodium.position.set(0, 0, 2.85); }
     document.getElementById('menuModal')?.classList.add('hidden');
     document.getElementById('mainScoreboard')?.classList.add('hidden');
     document.getElementById('topRightHudBar')?.classList.add('hidden');
