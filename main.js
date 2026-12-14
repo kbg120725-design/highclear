@@ -2972,9 +2972,9 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
     const i0 = index ? index.getX(t * 3) : t * 3;
     const i1 = index ? index.getX(t * 3 + 1) : t * 3 + 1;
     const i2 = index ? index.getX(t * 3 + 2) : t * 3 + 2;
-    const u0 = uvAttr.getX(i0) * (S - 1), v0 = uvAttr.getY(i0) * (S - 1);
-    const u1 = uvAttr.getX(i1) * (S - 1), v1 = uvAttr.getY(i1) * (S - 1);
-    const u2 = uvAttr.getX(i2) * (S - 1), v2 = uvAttr.getY(i2) * (S - 1);
+    const u0 = uvAttr.getX(i0) * S - 0.5, v0 = uvAttr.getY(i0) * S - 0.5;
+    const u1 = uvAttr.getX(i1) * S - 0.5, v1 = uvAttr.getY(i1) * S - 0.5;
+    const u2 = uvAttr.getX(i2) * S - 0.5, v2 = uvAttr.getY(i2) * S - 0.5;
 
     const minX = Math.max(0, Math.floor(Math.min(u0, u1, u2)));
     const maxX = Math.min(S - 1, Math.ceil(Math.max(u0, u1, u2)));
@@ -2994,7 +2994,7 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
         const w0 = ((v1 - v2) * (px - u2) + (u2 - u1) * (py - v2)) * invD;
         const w1 = ((v2 - v0) * (px - u2) + (u0 - u2) * (py - v2)) * invD;
         const w2 = 1 - w0 - w1;
-        if (w0 >= -0.02 && w1 >= -0.02 && w2 >= -0.02) {
+        if (w0 >= -1e-6 && w1 >= -1e-6 && w2 >= -1e-6) {
           const idxP = py * S + px;
           covered[idxP] = 1;
           posXMap[idxP] = Math.round((w0 * x0 + w1 * x1 + w2 * x2) * 10000);
@@ -3061,6 +3061,18 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
     const isWarmSkin = (r - b) > 13 && (r - g) > 3 && sat > 0.10;
     const isNeutralCloth = !isWarmSkin && sat < 0.24;
 
+    // The outer cuff follows the angled arm beyond the frontal torso bounds.
+    const outer = Math.abs(wx);
+    const sleeveEdge = gKey==='male2' ? .106 : gKey==='female2' ? .098 : isFemale ? .098 : .130;
+    const sleeveBase = gKey==='male2' ? .545 : gKey==='female2' ? .56 : isFemale ? .536 : .54;
+    const sleeveTop = gKey==='male2' ? .718 : gKey==='female2' ? .716 : isFemale ? .674 : .702;
+    if (outer >= sleeveEdge && wy >= sleeveBase && wy <= sleeveTop &&
+        sat < .27 && r-b < 20 && luma > 62) {
+      region[i]=1;
+      normY[i]=Math.min(255,Math.round(255*(wy-sleeveBase)/(sleeveTop-sleeveBase)));
+      normX[i]=wx<0?0:255;
+      continue;
+    }
     // 1 = SHIRT (clean torso + short-sleeve bounds, zero arm bleed, zero waist gap!)
     if (gKey === 'male2') {
       const inM2Torso = Math.abs(wx) < 0.106 && wy >= 0.432 && wy <= 0.718;
@@ -3125,6 +3137,12 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
       region[i] = 2;
       normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.228) / 0.228) * 255)));
       normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.142) / 0.284) * 255)));
+      continue;
+    }
+    // Side hem and shaded underarm. Preserve warm skin on hands and neck.
+    if (outer < sleeveEdge && wy < sleeveTop && wy > (gKey==='female2'?.507:gKey==='female'?.502:gKey==='male2'?.432:.442)
+        && sat<.28 && r-b<20 && luma>74) {
+      region[i]=1;
       continue;
     }
     // 3 = SHOES (sneakers at foot height — fold/shadow safe while keeping warm ankle skin excluded!)
@@ -3222,6 +3240,10 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
         }
         if (nb !== -1) {
           regDil[idx] = srcR[nb];
+          // Extend source colour with its region to avoid dark mip seams.
+          baseData[idx*4]=baseData[nb*4];
+          baseData[idx*4+1]=baseData[nb*4+1];
+          baseData[idx*4+2]=baseData[nb*4+2];
           normY[idx] = normY[nb];
           normX[idx] = normX[nb];
           posXMap[idx] = posXMap[nb];
@@ -4404,6 +4426,7 @@ function preloadGlbTemplate(gKey) {
 function loadGlbAvatarForPlayer(p) {
   if (!p || p._isUserLocalFileGlb) return;
   const gKey = p.modelKey || getModelKeyFromCharId(p.charId, p.isFemale);
+  for (const pending of Object.values(_glbPendingPlayers)) pending.delete(p);
   const urls = GLB_AVATAR_SOURCES[gKey];
   if (!urls || !urls.length) return;
   if (_glbTemplateCache[gKey]) {
@@ -4425,7 +4448,7 @@ function loadDefaultHumanAvatars() {
 }
 // Lazy-preload ONLY the player's saved character model on boot (prevents mobile OOM/freeze!)
 try {
-  const _savedBoot = JSON.parse(window.localStorage?.getItem('highclear_profile_v1') || '{}');
+  const _savedBoot = JSON.parse(window.localStorage?.getItem(window.hcProfileKey || 'highclear_profile_v1') || '{}');
   preloadGlbTemplate(getModelKeyFromCharId(_savedBoot.charId, Boolean(_savedBoot.isFemale)));
 } catch (_) {
   preloadGlbTemplate('male');
@@ -10340,7 +10363,7 @@ function updateHud() {
   document.getElementById('p2NameHud').textContent = state.mode === 'practice' ? '🤖 피딩 머신' : (state.mode === 'ai' ? aiNameLabel : (state.mode === 'p2p' ? (isP2pSpec ? (state.specP2Name || '2P 대기 중') : (isP2pGuest ? myName : oppLabel)) : '2P'));
 }
 
-const PROFILE_KEY = 'highclear_profile_v1';
+const PROFILE_KEY = window.hcProfileKey || 'highclear_profile_v1';
 const userProfile = {
   nickname: '',
   charId: 'taeo', ownedChars: ['taeo', 'taehee', 'sijun', 'siyeon'],
@@ -15383,7 +15406,14 @@ function _safeBoot(step, fn) {
   }
 }
 // Boot-time Profile Restore & ?room=XXXX One-Tap Invite Auto-Join
-_safeBoot('profile', () => loadProfile());
+_safeBoot('profile', () => {
+  loadProfile();
+  const online=window.currentUserData;
+  if (online?.customNickname && online.nickname && online.nickname!=='플레이어') {
+    if(userProfile.nickname) userProfile.nickname=online.nickname;
+    else document.getElementById('nickModalInput').value=online.nickname;
+  }
+});
 _safeBoot('racket', () => {
   if (userProfile.racketId && RACKETS[userProfile.racketId]) {
     selectedRacketId = userProfile.racketId;

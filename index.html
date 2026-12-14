@@ -289,6 +289,37 @@
 </style>
 </head>
 <body class="in-menu flex flex-col bg-[#060a14] text-slate-100">
+<style>
+#hcEntry{margin:auto;width:min(90vw,370px);max-height:94dvh;overflow:auto;padding:30px 23px;background:#101f36;color:white;border:1px solid #365171;border-radius:24px;text-align:center;box-shadow:0 18px 70px #0008}
+#hcEntry::backdrop{background:radial-gradient(ellipse at 48% 8%,#104864,#061024 66%)}
+#hcEntry button{width:100%;border-radius:14px;padding:14px 6px;font-size:15px;font-weight:800;cursor:pointer}
+#hcEntry button[hidden]{display:none!important}
+#hcEntry button:focus-visible{outline:3px solid #4eeadb}
+#hcGuest{margin-top:10px;color:#dbedff;border:1px solid #557495;background:#192f47}
+#hcSign{background:white;color:#132139}
+#hcReload,#hcSwitch{color:#8fd6fb;background:#192f47;margin-top:10px}
+</style>
+<dialog id="hcEntry" aria-labelledby="hcEntryTitle">
+<div style="font-weight:900;color:#55e5cf;letter-spacing:3px;font-size:14px">HIGHCLEAR</div>
+<h1 id="hcEntryTitle" style="font-size:23px;font-weight:900;margin:12px 0">🏸 하이클리어</h1>
+<p style="color:#cbd5e1;font-size:14px;line-height:1.65">전적과 랭크를 계속 관리하려면<br><strong style="color:#60ebcf">Google 로그인을 추천해요.</strong></p>
+<p id="hcEntryMsg" role="status" style="margin:20px 0;font-size:13px;color:#fbd46d;line-height:1.6">계정을 확인하고 있어요…</p>
+<button id="hcSign" type="button" hidden>Google 계정으로 계속하기</button>
+<button id="hcGuest" type="button" hidden>로그인 없이 시작하기</button>
+<button id="hcReload" type="button" hidden onclick="location.reload()">다시 불러오기</button>
+<button id="hcSwitch" type="button" hidden>다른 계정으로 로그인</button>
+</dialog>
+<script>
+(()=>{
+ const d=document.getElementById('hcEntry');
+ d.addEventListener('cancel',e=>e.preventDefault());
+ d.showModal();
+ window.hcEntryTimer=setTimeout(()=>{
+ if(d.open){document.getElementById('hcReload').hidden=false;
+ document.getElementById('hcEntryMsg').textContent='연결이 지연되고 있어요. 인터넷 연결을 확인해 주세요.'}
+ },18000)
+})();
+</script>
 
   <main class="relative flex-1 w-full h-full overflow-hidden">
     <div id="glWrap"></div>
@@ -1609,7 +1640,7 @@
 
   </main>
 
-  <script type="module" src="./main.js?v=20261215k-r41"></script>
+  
 
   <!-- Firebase Online Auth, Official 13-Tier Korean Badminton Rank, Auto-Matchmaking & Friend Manager -->
   <script type="module">
@@ -1654,6 +1685,48 @@
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const db = getFirestore(app);
+    const gate=document.getElementById('hcEntry'), sign=document.getElementById('hcSign'), retry=document.getElementById('hcReload'), other=document.getElementById('hcSwitch');
+    let bootUid='', activeUid='', generation=0, guestStarted=false;
+    const guest=document.getElementById('hcGuest');
+    const guestNote='로그인하지 않으면 전적과 랭크가 계정에 저장되지 않아요. 게스트 진행 정보는 이 브라우저에만 남고, 나중에 로그인해도 계정으로 옮겨지지 않아요.';
+    guest.onclick=async()=>{
+      if(guest.hidden || auth.currentUser || guestStarted)return;
+      guestStarted=true;
+      window.hcProfileKey='highclear_guest_v1';
+      entry('경기장을 준비하고 있어요…');
+      try{
+        await import('./main.js?v=20261215k-r42');
+        if(auth.currentUser)return;
+        clearTimeout(window.hcEntryTimer);
+        gate.close();
+      }catch(err){
+        guestStarted=false;
+        console.error('Guest boot',err);
+        entry('게임을 불러오지 못했어요. 다시 불러와 주세요.','error');
+      }
+    };
+    function entry(text,mode='busy'){
+      clearTimeout(window.hcEntryTimer);
+      if(!gate.open)gate.showModal();
+      document.getElementById('hcEntryMsg').textContent=text;
+      sign.hidden=guest.hidden=mode!=='signin';
+      retry.hidden=mode!=='error';
+      other.hidden=mode!=='error'||!auth.currentUser;
+      if(mode==='busy')window.hcEntryTimer=setTimeout(()=>{if(gate.open)retry.hidden=false},18000);
+    }
+    function profileFor(uid){
+      const base='highclear_profile_v1',ownerKey='hc_first_uid_v42';
+      let owner=localStorage.getItem(ownerKey);
+      if(!owner){localStorage.setItem(ownerKey,uid);owner=localStorage.getItem(ownerKey)}
+      return owner===uid?base:base+'_'+uid;
+    }
+    sign.onclick=async()=>{
+      if(sign.hidden)return;
+      entry('Google 로그인 창에서 계정을 선택해 주세요.');
+      try {await window.loginWithGoogle()}catch(e){console.warn(e.code)}
+      finally{if(!auth.currentUser && gate.open)entry(guestNote,'signin')}
+    };
+    other.onclick=()=>signOut(auth).catch(()=>entry('로그아웃하지 못했어요. 다시 시도해 주세요.','error'));
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
 
@@ -1754,7 +1827,11 @@
 
     function readLocalGameNickname(excludeRealName = "") {
       const realName = String(excludeRealName || "").trim();
-      const explicitNick = String(localStorage.getItem("hc_custom_nickname") || "").trim();
+      if(guestStarted && !auth.currentUser){
+        try{return String(JSON.parse(localStorage.getItem('highclear_guest_v1')||'{}').nickname || cachedGameNick || '').trim()}catch{return ''}
+      }
+      if(!activeUid || auth.currentUser?.uid!==activeUid || !window.hcProfileKey)return '';
+      const explicitNick = String(localStorage.getItem('hc_custom_nickname_'+activeUid) || "").trim();
       if (explicitNick && explicitNick !== "플레이어") return explicitNick;
 
       const isUsable = (val) => {
@@ -1775,25 +1852,10 @@
 
       if (isUsable(cachedGameNick)) return cachedGameNick;
 
-      // main.js가 localStorage에 저장한 게임 닉네임 자동 탐색
       try {
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (!k || k === "hc_custom_nickname") continue;
-          const raw = localStorage.getItem(k);
-          if (!raw) continue;
-          if (raw.startsWith("{") && raw.endsWith("}")) {
-            try {
-              const obj = JSON.parse(raw);
-              const cand = obj?.nickname || obj?.nick || obj?.playerName || obj?.profile?.nickname || obj?.profile?.nick;
-              if (isUsable(cand)) return String(cand).trim();
-            } catch (e) {}
-          } else if (/nick/i.test(k) && isUsable(raw)) {
-            return raw.trim();
-          }
-        }
-      } catch (e) {}
-
+        const saved=JSON.parse(localStorage.getItem(window.hcProfileKey)||'{}');
+        if(isUsable(saved.nickname))return String(saved.nickname).trim();
+      }catch{}
       return "";
     }
 
@@ -1814,6 +1876,8 @@
     }
 
     async function syncCustomNicknameToOnline(rawNick, isExplicit = false) {
+      if(!activeUid || auth.currentUser?.uid!==activeUid || !window.currentUserData)return;
+      if(!isExplicit && window.currentUserData.customNickname)return;
       const clean = String(rawNick || "").trim().slice(0, 10);
       if (!clean) return;
       const realName = auth.currentUser?.displayName || "";
@@ -1821,7 +1885,7 @@
 
       cachedGameNick = clean;
       if (isExplicit) {
-        try { localStorage.setItem("hc_custom_nickname", clean); } catch (e) {}
+        try { localStorage.setItem('hc_custom_nickname_'+activeUid, clean); } catch (e) {}
       }
 
       if (window.currentUserData) {
@@ -2670,13 +2734,30 @@ window.startAutoMatchmaking=async function(){
     }, ms));
 
     onAuthStateChanged(auth, async (user) => {
+      const seq=++generation;
+      if(guestStarted && !user)return;
+      if((guestStarted && user) || (bootUid && bootUid!==user?.uid)){
+        entry('계정이 변경됐어요. 다시 시작합니다.');
+        location.reload();return;
+      }
+      window.currentUserData=null;
+      cachedGameNick='';
+      activeUid='';
+      if(user && !user.providerData?.some(p=>p.providerId==='google.com')){
+        entry('Google 계정으로 다시 로그인해 주세요.','error');return;
+      }
+      if(!user)entry(guestNote,'signin');
       const statusEl = document.getElementById("user-status-bar");
       if (!statusEl) return;
 
       if (user) {
         try {
+          entry('전적과 선수 정보를 확인하고 있어요…');
           const userRef = doc(db, "users", user.uid);
           const snap = await getDoc(userRef);
+          if(seq!==generation || auth.currentUser?.uid!==user.uid)return;
+          window.hcProfileKey=profileFor(user.uid);
+          activeUid=user.uid;
           const realName = String(user.displayName || "").trim();
           const localGameNick = readLocalGameNickname(realName);
           let userData;
@@ -2728,14 +2809,25 @@ window.startAutoMatchmaking=async function(){
 
       try{userData=await checkFriendCode(userRef,userData);}catch(e){console.warn('friend check',e.code);showToast('친구 번호 동기화 실패 · 다시 로그인해 주세요.');}
       if(auth.currentUser?.uid!==user.uid)return;
+      if(seq!==generation)return;
+      if(userData.customNickname && userData.nickname && userData.nickname!=='플레이어'){
+        cachedGameNick=userData.nickname;
+        localStorage.setItem('hc_custom_nickname_'+user.uid,cachedGameNick);
+      }
       window.currentUserData=userData;
+      bootUid=user.uid;
+      entry('경기장을 준비하고 있어요…');
+      await import('./main.js?v=20261215k-r42');
+      if(seq!==generation || auth.currentUser?.uid!==user.uid)return;
       resumeResults();
           renderStatusBar(userData);
           listenIncomingInvites(user.uid);
           // main.js가 뒤늦게 닉네임을 로드했을 경우 한 번 더 확인
           setTimeout(captureGameNicknameFromDom, 500);
+          clearTimeout(window.hcEntryTimer);
+          gate.close();
         } catch (err) {
-          statusEl.innerHTML = `<span class="text-rose-300 text-[10px]">⚠️ DB 저장 오류: ${err.message}</span>`;
+          if(seq!==generation)return; console.error('HighClear boot',err); entry('선수 정보나 게임을 불러오지 못했어요. 연결과 브라우저 저장 설정을 확인해 주세요.','error');
         }
       } else {
         window.currentUserData = null;
