@@ -11,7 +11,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="하이클리어" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231e7f48'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='38'%3E%F0%9F%8F%B8%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20112%20112%22%20width%3D%22112%22%20height%3D%22112%22%20role%3D%22img%22%20aria-label%3D%22High%20Clear%22%3E%3Crect%20width%3D%22112%22%20height%3D%22112%22%20rx%3D%2226%22%20fill%3D%22%2307172D%22%2F%3E%3Cg%20transform%3D%22translate(11%200)%22%3E%3Cpath%20fill%3D%22%23FFCE44%22%20d%3D%22M58%2022A15.556%2015.556%200%200%201%2080%2044L76%2048%2054%2026Z%22%2F%3E%3Cpath%20fill%3D%22%2348EAD2%22%20d%3D%22M49%2029L54%2034%2020%2064%202%2059ZM58%2038L64%2044%2038%2084%2024%2069ZM68%2048L73%2053%2043%20100%2041%2087Z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
   <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231e7f48'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='38'%3E%F0%9F%8F%B8%3C/text%3E%3C/svg%3E" />
   <title>하이클리어 · 1:1 3D 배드민턴</title>
   <meta name="description" content="친구와 1:1 온라인 대전, 12대 대회 스토리 투어, 12단계 공식 랭크전까지! 모바일·PC 무료 3D 배드민턴 게임 하이클리어!" />
@@ -299,16 +299,30 @@
 #hcSign{background:white;color:#132139}
 #hcReload,#hcSwitch{color:#8fd6fb;background:#192f47;margin-top:10px}
 </style>
+<style>
+.hc43,.kbg43{display:block;margin-inline:auto;line-height:0}
+.hc43 svg,.kbg43 svg{display:block;width:100%;height:auto}
+.hc43{width:min(100%,292px)}
+.kbg43{width:128px}
+#hcEntry{padding:clamp(15px,4vh,27px) clamp(16px,5vw,24px);box-sizing:border-box;background:linear-gradient(155deg,#142e4a,#07162b 76%);border-color:#32506b}
+#hcEntryTitle{margin:0 auto 16px;font-size:14px;font-weight:800;letter-spacing:.2em;color:#ecf6ff}
+#hcEntryTitle .hc43{margin-bottom:3px}
+#hcEntry .kbg43{margin-top:22px}
+#hcEntry #hcEntryMsg{margin:14px 0!important;word-break:keep-all;font-size:13px}
+#homeView .hc43{width:min(59vw,232px);filter:drop-shadow(0 2px 2px #031126);margin:1px auto}
+#homeView .hc43 svg{paint-order:stroke fill;stroke:#09192f;stroke-width:3px;stroke-linejoin:round}
+#settingsSheet .kbg43{width:148px;margin:4px auto 11px}
+@media(max-height:570px){#hcEntry .hc43{width:180px}#hcEntry .kbg43{margin-top:10px;width:100px}#hcEntry button{padding:9px}#hcEntryTitle{margin-bottom:6px}#hcEntry #hcEntryMsg{margin:7px 0!important}#homeView .hc43{width:158px}}
+</style>
 <dialog id="hcEntry" aria-labelledby="hcEntryTitle">
-<div style="font-weight:900;color:#55e5cf;letter-spacing:3px;font-size:14px">HIGHCLEAR</div>
-<h1 id="hcEntryTitle" style="font-size:23px;font-weight:900;margin:12px 0">🏸 하이클리어</h1>
+<h1 id="hcEntryTitle"><span class="hc43" role="img" aria-label="HIGH CLEAR"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 494 104" width="494" height="104" aria-hidden="true" aria-label="High Clear"><path fill="#FFCE44" d="M58 22A15.556 15.556 0 0 1 80 44L76 48 54 26Z"/><path fill="#48EAD2" d="M49 29L54 34 20 64 2 59ZM58 38L64 44 38 84 24 69ZM68 48L73 53 43 100 41 87Z"/><g fill-rule="evenodd" transform="translate(108 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/><path transform="translate(42 0)" fill="#F4F9FF" d="M0 0H11V42H0Z"/><path transform="translate(57 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/><path transform="translate(100 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/></g><g fill-rule="evenodd" transform="translate(279 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#48EAD2" d="M9 0H36V10H13L11 12V30L13 32H36V42H9L0 33V9Z"/><path transform="translate(40 0)" fill="#48EAD2" d="M0 0H11V32H34V42H0Z"/><path transform="translate(78 0)" fill="#48EAD2" d="M0 0H35V10H11V16H32V25H11V32H35V42H0Z"/><path transform="translate(117 0)" fill="#48EAD2" d="M0 42L11 0H32L43 42H31L29 34H14L12 42ZM16 25H27L23 10H20Z"/><path transform="translate(164 0)" fill="#48EAD2" d="M0 0H32L39 7V22L32 29L41 42H28L20 30H11V42H0ZM11 10V20H26L28 18V12L26 10Z"/></g><path fill="#FFCE44" d="M263 28H269L256 72H250Z"/></svg></span>하이클리어</h1>
 <p style="color:#cbd5e1;font-size:14px;line-height:1.65">전적과 랭크를 계속 관리하려면<br><strong style="color:#60ebcf">Google 로그인을 추천해요.</strong></p>
 <p id="hcEntryMsg" role="status" style="margin:20px 0;font-size:13px;color:#fbd46d;line-height:1.6">계정을 확인하고 있어요…</p>
 <button id="hcSign" type="button" hidden>Google 계정으로 계속하기</button>
 <button id="hcGuest" type="button" hidden>로그인 없이 시작하기</button>
 <button id="hcReload" type="button" hidden onclick="location.reload()">다시 불러오기</button>
 <button id="hcSwitch" type="button" hidden>다른 계정으로 로그인</button>
-</dialog>
+<span class="kbg43" role="img" aria-label="KBG STUDIO"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 304 58" width="304" height="58" aria-hidden="true" aria-label="KBG Studio"><path fill="#48EAD2" d="M2 6H14V52H2ZM19 26L36 6H51L32 28 51 52H36L19 32Z"/><path fill="#FFCE44" d="M39 28L50 16V40Z"/><g fill-rule="evenodd" transform="translate(65 11) scale(0.86) skewX(0)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V17L26 0H40L22 20L41 42H26L11 24V42H0Z"/><path transform="translate(45 0)" fill="#F4F9FF" d="M0 0H31L38 7V16L33 21L39 26V35L32 42H0ZM11 9V17H25L27 15V11L25 9ZM11 25V33H26L28 31V27L26 25Z"/><path transform="translate(88 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/></g><g fill-rule="evenodd" transform="translate(185 20) scale(0.43) skewX(0)"><path transform="translate(0 0)" fill="#48EAD2" d="M8 0H35V9H13L11 11V15L13 17H29L36 24V35L29 42H0V33H24L26 31V27L24 25H8L0 17V8Z"/><path transform="translate(46 0)" fill="#48EAD2" d="M0 0H37V10H24V42H13V10H0Z"/><path transform="translate(93 0)" fill="#48EAD2" d="M0 0H11V30L13 32H25L27 30V0H38V34L30 42H8L0 34Z"/><path transform="translate(141 0)" fill="#48EAD2" d="M0 0H29L39 10V32L29 42H0ZM11 10V32H24L28 28V14L24 10Z"/><path transform="translate(190 0)" fill="#48EAD2" d="M0 0H11V42H0Z"/><path transform="translate(211 0)" fill="#48EAD2" d="M9 0H30L39 9V33L30 42H9L0 33V9ZM13 10L11 12V30L13 32H26L28 30V12L26 10Z"/></g></svg></span></dialog>
 <script>
 (()=>{
  const d=document.getElementById('hcEntry');
@@ -626,9 +640,9 @@
           <!-- Compact Glossy Title Lockup (Clean, No Debug Text, Maximum 3D Character Visibility!) -->
           <div class="text-center pt-0.5 pointer-events-none select-none">
             <div id="modelBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/75 border border-amber-400/65 backdrop-blur-md text-amber-300 text-[10px] font-extrabold tracking-wide shadow mb-0.5">
-              <span>🏆 1:1 단식 배드민턴 · v12.27</span>
+              <span>🏆 1:1 단식 배드민턴 · v4.3</span>
             </div>
-            <h1 class="hc-logo-text text-[36px] sm:text-[44px] leading-none">하이클리어!</h1>
+            <h1><span class="hc43" role="img" aria-label="하이클리어 HIGH CLEAR"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 494 104" width="494" height="104" aria-hidden="true" aria-label="High Clear"><path fill="#FFCE44" d="M58 22A15.556 15.556 0 0 1 80 44L76 48 54 26Z"/><path fill="#48EAD2" d="M49 29L54 34 20 64 2 59ZM58 38L64 44 38 84 24 69ZM68 48L73 53 43 100 41 87Z"/><g fill-rule="evenodd" transform="translate(108 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/><path transform="translate(42 0)" fill="#F4F9FF" d="M0 0H11V42H0Z"/><path transform="translate(57 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/><path transform="translate(100 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/></g><g fill-rule="evenodd" transform="translate(279 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#48EAD2" d="M9 0H36V10H13L11 12V30L13 32H36V42H9L0 33V9Z"/><path transform="translate(40 0)" fill="#48EAD2" d="M0 0H11V32H34V42H0Z"/><path transform="translate(78 0)" fill="#48EAD2" d="M0 0H35V10H11V16H32V25H11V32H35V42H0Z"/><path transform="translate(117 0)" fill="#48EAD2" d="M0 42L11 0H32L43 42H31L29 34H14L12 42ZM16 25H27L23 10H20Z"/><path transform="translate(164 0)" fill="#48EAD2" d="M0 0H32L39 7V22L32 29L41 42H28L20 30H11V42H0ZM11 10V20H26L28 18V12L26 10Z"/></g><path fill="#FFCE44" d="M263 28H269L256 72H250Z"/></svg></span></h1>
             <p class="stroke-sm text-[11px] sm:text-xs font-bold text-slate-100/95 mt-0.5 tracking-tight">
               친구 &amp; AI와 함께 즐기는 1:1 배드민턴
             </p>
@@ -1191,8 +1205,7 @@
           <button type="button" onclick="logoutUser()" class="shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-600/85 border border-slate-600 text-slate-200 hover:text-white text-[10.5px] font-black transition">로그아웃</button>
         </div>
 
-        <div class="bg-slate-900/80 border border-amber-400/30 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
-          <span class="text-amber-300">🎮 게임 제작자 -김체육-</span>
+        <div style="text-align:center;background:#07172d;border:1px solid #324962;border-radius:16px;padding:14px 8px;font-size:12px;overflow-wrap:anywhere"><span class="kbg43" role="img" aria-label="KBG STUDIO"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 304 58" width="304" height="58" aria-hidden="true" aria-label="KBG Studio"><path fill="#48EAD2" d="M2 6H14V52H2ZM19 26L36 6H51L32 28 51 52H36L19 32Z"/><path fill="#FFCE44" d="M39 28L50 16V40Z"/><g fill-rule="evenodd" transform="translate(65 11) scale(0.86) skewX(0)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V17L26 0H40L22 20L41 42H26L11 24V42H0Z"/><path transform="translate(45 0)" fill="#F4F9FF" d="M0 0H31L38 7V16L33 21L39 26V35L32 42H0ZM11 9V17H25L27 15V11L25 9ZM11 25V33H26L28 31V27L26 25Z"/><path transform="translate(88 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/></g><g fill-rule="evenodd" transform="translate(185 20) scale(0.43) skewX(0)"><path transform="translate(0 0)" fill="#48EAD2" d="M8 0H35V9H13L11 11V15L13 17H29L36 24V35L29 42H0V33H24L26 31V27L24 25H8L0 17V8Z"/><path transform="translate(46 0)" fill="#48EAD2" d="M0 0H37V10H24V42H13V10H0Z"/><path transform="translate(93 0)" fill="#48EAD2" d="M0 0H11V30L13 32H25L27 30V0H38V34L30 42H8L0 34Z"/><path transform="translate(141 0)" fill="#48EAD2" d="M0 0H29L39 10V32L29 42H0ZM11 10V32H24L28 28V14L24 10Z"/><path transform="translate(190 0)" fill="#48EAD2" d="M0 0H11V42H0Z"/><path transform="translate(211 0)" fill="#48EAD2" d="M9 0H30L39 9V33L30 42H9L0 33V9ZM13 10L11 12V30L13 32H26L28 30V12L26 10Z"/></g></svg></span><p style="color:#f0f7ff;margin-bottom:5px">하이클리어 4.3 · 제작 김체육</p>
           <a href="mailto:kbg120725@gmail.com" class="text-sky-300 hover:text-amber-200 underline underline-offset-2">kbg120725@gmail.com</a>
         </div>
       </div>
@@ -1695,7 +1708,7 @@
       window.hcProfileKey='highclear_guest_v1';
       entry('경기장을 준비하고 있어요…');
       try{
-        await import('./main.js?v=20261215k-r42');
+        await import('./main.js?v=20261215k-r43');
         if(auth.currentUser)return;
         clearTimeout(window.hcEntryTimer);
         gate.close();
@@ -2817,7 +2830,7 @@ window.startAutoMatchmaking=async function(){
       window.currentUserData=userData;
       bootUid=user.uid;
       entry('경기장을 준비하고 있어요…');
-      await import('./main.js?v=20261215k-r42');
+      await import('./main.js?v=20261215k-r43');
       if(seq!==generation || auth.currentUser?.uid!==user.uid)return;
       resumeResults();
           renderStatusBar(userData);

@@ -8,6 +8,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './js/audio.js?v=20261209y';
 import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261215d';
+const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');
+if(hcInk43){hcInk43.name='HC 플라이트 마크';hcInk43.sym='HC';}
 
 // ============================================================
 // 1. PHYSICAL-MODEL BADMINTON SHUTTLECOCK ACOUSTIC ENGINE
@@ -1626,13 +1628,7 @@ function getRacketStringTexture(stencilId = 'none') {
       sg.closePath();
       sg.fill();
     } else if (key === 'pro_twin') {
-      // Photo-inspired classic tournament twin triangles + twin circles!
-      sg.beginPath();
-      sg.moveTo(-74, -126); sg.lineTo(-140, 10); sg.lineTo(-10, 10); sg.closePath(); sg.fill();
-      sg.beginPath();
-      sg.moveTo(74, -126); sg.lineTo(10, 10); sg.lineTo(140, 10); sg.closePath(); sg.fill();
-      sg.beginPath(); sg.arc(-68, 86, 52, 0, Math.PI * 2); sg.fill();
-      sg.beginPath(); sg.arc(68, 86, 52, 0, Math.PI * 2); sg.fill();
+      drawHC43(sg,0,0,308);
     } else if (key === 'shuttle') {
       // Bold badminton shuttlecock stencil
       sg.beginPath(); sg.arc(0, 96, 44, 0, Math.PI * 2); sg.fill();
@@ -3259,6 +3255,13 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
   return res;
 }
 
+function drawHC43(ctx,x,y,size){
+  ctx.save();
+  ctx.translate(x-size*.44,y-size*.55);
+  ctx.scale(size/100,size/100);
+  ctx.fill(new Path2D('M58 22A15.556 15.556 0 0 1 80 44L76 48 54 26ZM49 29L54 34 20 64 2 59ZM58 38L64 44 38 84 24 69ZM68 48L73 53 43 100 41 87Z'));
+  ctx.restore();
+}
 const _jerseyStampCache = new Map();
 function getJerseyGraphicStamp(key) {
   if (_jerseyStampCache.has(key)) return _jerseyStampCache.get(key);
@@ -3276,10 +3279,7 @@ function getJerseyGraphicStamp(key) {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText('K O R E A', W / 2, 52);
-    g.beginPath(); g.arc(W / 2 - 22, 112, 14, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.arc(W / 2 + 22, 112, 14, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.moveTo(W / 2 - 44, 88); g.lineTo(W / 2 - 8, 88); g.lineTo(W / 2 - 22, 108); g.closePath(); g.fill();
-    g.beginPath(); g.moveTo(W / 2 + 8, 88); g.lineTo(W / 2 + 44, 88); g.lineTo(W / 2 + 22, 108); g.closePath(); g.fill();
+    drawHC43(g,W/2,112,76);
   } else if (key === 'taegeuk') {
     g.fillStyle = '#ffffff';
     g.fillRect(12, 8, 104, 64);
@@ -3292,10 +3292,7 @@ function getJerseyGraphicStamp(key) {
     });
   } else if (key === 'chest_logo_w' || key === 'chest_logo_b') {
     g.fillStyle = key === 'chest_logo_w' ? '#ffffff' : '#111827';
-    g.beginPath(); g.arc(44, 52, 15, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.arc(84, 52, 15, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.moveTo(24, 24); g.lineTo(60, 24); g.lineTo(44, 44); g.closePath(); g.fill();
-    g.beginPath(); g.moveTo(68, 24); g.lineTo(104, 24); g.lineTo(84, 44); g.closePath(); g.fill();
+    drawHC43(g,64,40,84);
   }
 
   const out = { w: W, h: H, data: g.getImageData(0, 0, W, H).data };
@@ -10445,7 +10442,7 @@ function makeShopItemSVG(tab, item) {
     else if (item.id === 'spade') mark = `<path d="M40 24 C50 32 51 42 45 43 C42 43 41 41 41 40 L43 47 L37 47 L39 40 C39 41 38 43 35 43 C29 42 30 32 40 24 Z" fill="${ink}"/>`;
     else if (item.id === 'clover') mark = `<circle cx="40" cy="30" r="5" fill="${ink}"/><circle cx="34.5" cy="37" r="5" fill="${ink}"/><circle cx="45.5" cy="37" r="5" fill="${ink}"/><path d="M38.5 38 L41.5 38 L43 47 L37 47 Z" fill="${ink}"/>`;
     else if (item.id === 'v_mark') mark = `<path d="M30 26 L35 26 L40 41 L45 26 L50 26 L42.5 47 L37.5 47 Z" fill="${ink}"/>`;
-    else if (item.id === 'pro_twin') mark = `<polygon points="34,25 28,36 39,36" fill="${ink}"/><polygon points="46,25 41,36 52,36" fill="${ink}"/><circle cx="34.5" cy="43" r="4.2" fill="${ink}"/><circle cx="45.5" cy="43" r="4.2" fill="${ink}"/>`;
+    else if (item.id === 'pro_twin') mark = `<path transform="translate(21 13) scale(.42)" fill="${ink}" d="M58 22A15.556 15.556 0 0 1 80 44L76 48 54 26ZM49 29L54 34 20 64 2 59ZM58 38L64 44 38 84 24 69ZM68 48L73 53 43 100 41 87Z"/>`;
     else if (item.id === 'shuttle') mark = `<circle cx="40" cy="43.5" r="3.6" fill="${ink}"/><polygon points="37,41 30,26 35,25 39,40" fill="${ink}"/><polygon points="43,41 50,26 45,25 41,40" fill="${ink}"/><polygon points="38.5,40 37,24 43,24 41.5,40" fill="${ink}"/>`;
     else if (item.id === 'bolt') mark = `<polygon points="42,24 31,37 39,37 37,48 49,34 41,34" fill="${ink}"/>`;
     else mark = `<line x1="33" y1="36" x2="47" y2="36" stroke="#94a3b8" stroke-width="2" stroke-dasharray="3,2"/>`;
