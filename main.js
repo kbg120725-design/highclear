@@ -10072,8 +10072,22 @@ function updateHud() {
     else if (isDeuce) { tb.textContent = '⚔ DEUCE!'; tb.classList.remove('hidden'); }
     else { tb.classList.add('hidden'); }
   }
-  document.getElementById('p1ServeDot').classList.toggle('hidden', state.server !== 1);
-  document.getElementById('p2ServeDot').classList.toggle('hidden', state.server !== 2);
+  const _s1 = state.server === 1;
+  const _s2 = state.server === 2;
+  document.getElementById('p1ServeDot').classList.toggle('hidden', !_s1);
+  document.getElementById('p2ServeDot').classList.toggle('hidden', !_s2);
+  const _b1 = document.getElementById('p1BoardSide');
+  const _b2 = document.getElementById('p2BoardSide');
+  if (_b1) {
+    _b1.classList.toggle('ring-2', _s1);
+    _b1.classList.toggle('ring-amber-300', _s1);
+    _b1.classList.toggle('opacity-80', !_s1);
+  }
+  if (_b2) {
+    _b2.classList.toggle('ring-2', _s2);
+    _b2.classList.toggle('ring-amber-300', _s2);
+    _b2.classList.toggle('opacity-80', !_s2);
+  }
   const inActiveMatch = (state.mode !== 'practice' && (state.phase === 'serve' || state.phase === 'rally' || state.phase === 'pointPause'));
   const emDock = document.getElementById('emoteDock');
   const emBtnHud = document.getElementById('btnEmoteToggle');
@@ -14281,7 +14295,8 @@ document.getElementById('btnPause').onclick = () => {
   document.getElementById('icoPause').textContent = state.paused ? '▶' : '⏸';
   document.getElementById('lblPause').textContent = state.paused ? '재개' : '정지';
 };
-document.getElementById('btnMenu').onclick = () => {
+function executeReturnToLobbyHome() {
+  document.getElementById('exitConfirmModal')?.classList.add('hidden');
   if (state.mode === 'p2p') cleanupP2P();
   p2.root.visible = true; p2.groundRing.visible = true;
   shuttleMachine.group.visible = false; footworkPad.visible = false; shotTargetZone.visible = false; homePosPad.visible = false; state.needHomeReturn = false;
@@ -14293,7 +14308,21 @@ document.getElementById('btnMenu').onclick = () => {
   if (typeof showroomPodium !== 'undefined') showroomPodium.visible = false;
   applyCourtTheme('green');
   state.paused = false; state.tutorialActive = false; document.getElementById('tutorialOverlay')?.classList.add('hidden'); document.getElementById('p2pPingPill')?.classList.add('hidden'); document.getElementById('icoPause').textContent = '⏸'; document.getElementById('lblPause').textContent = '정지'; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden'); document.getElementById('emoteDock')?.classList.add('hidden'); document.getElementById('menuModal').classList.remove('hidden'); p1.x = 0; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vz = 0; p1.emote = null; showLobbyScreen('home'); state.phase = 'menu';
+}
+document.getElementById('btnMenu').onclick = () => {
+  const modal = document.getElementById('exitConfirmModal');
+  if (!modal) { executeReturnToLobbyHome(); return; }
+  state._prevPausedBeforeExit = Boolean(state.paused);
+  if (state.mode !== 'p2p') state.paused = true;
+  modal.classList.remove('hidden');
 };
+document.getElementById('btnCancelExit')?.addEventListener('click', () => {
+  document.getElementById('exitConfirmModal')?.classList.add('hidden');
+  if (state.mode !== 'p2p') state.paused = Boolean(state._prevPausedBeforeExit);
+});
+document.getElementById('btnConfirmExit')?.addEventListener('click', () => {
+  executeReturnToLobbyHome();
+});
 window.addEventListener('pagehide', cleanupP2P);
 window.addEventListener('beforeunload', cleanupP2P);
 document.addEventListener('visibilitychange', () => {

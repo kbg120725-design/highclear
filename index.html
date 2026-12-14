@@ -296,16 +296,18 @@
         </div>
         <div id="serveClockPill" class="hidden mb-1 px-2.5 py-0.5 rounded-full text-[10px] font-black tracking-wide bg-sky-500/25 border border-sky-400/60 text-sky-200 tabular-nums">⏱️ 서브 8초</div>
 
-        <div class="w-full grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:gap-2.5">
-          <!-- 1P Side -->
-          <div id="p1BoardSide" class="flex items-center justify-between gap-1.5 bg-gradient-to-b from-sky-500/35 to-blue-900/75 border-2 border-sky-400 rounded-xl px-2 py-0.5 sm:px-2.5 sm:py-1 transition-all">
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-1">
+        <div class="w-full grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-1.5 sm:gap-2.5">
+          <!-- 1P Side (Balanced 2-row layout matching 2P!) -->
+          <div id="p1BoardSide" class="min-w-0 flex items-center justify-between gap-1 bg-gradient-to-b from-sky-500/35 to-blue-900/75 border-2 border-sky-400 rounded-xl px-1.5 py-1 sm:px-2.5 sm:py-1 transition-all">
+            <div class="min-w-0 flex-1 flex flex-col justify-between">
+              <div class="flex items-center gap-1 min-w-0">
                 <span id="p1NameHud" class="stroke-text text-[10px] sm:text-xs text-white truncate">1P (나)</span>
-                <span id="p1SchoolHud" class="hidden px-1 py-0.2 rounded bg-violet-500/35 border border-violet-300/50 text-[8px] font-black text-violet-100 truncate max-w-[72px]"></span>
-                <span id="p1ServeDot" class="hidden px-1 py-0.5 rounded bg-amber-400 border border-slate-950 text-slate-950 text-[8px] leading-none">🏸</span>
+                <span id="p1SchoolHud" class="hidden px-1 py-0.2 rounded bg-violet-500/35 border border-violet-300/50 text-[8px] font-black text-violet-100 truncate max-w-[64px]"></span>
+                <span id="p1ServeDot" class="hidden shrink-0 px-1 py-0.5 rounded bg-amber-400 text-slate-950 text-[8px] font-black leading-none">🏸 서브</span>
               </div>
-              <div id="p1TitleTag" class="mt-0.5 inline-block max-w-full px-1.5 py-0.2 rounded-full border text-[7.5px] sm:text-[8.5px] font-black leading-tight truncate"></div>
+              <div class="min-h-[14px] flex items-center mt-0.5">
+                <div id="p1TitleTag" class="inline-block max-w-full px-1.5 py-0.2 rounded-full border text-[7.5px] sm:text-[8.5px] font-black leading-tight truncate"></div>
+              </div>
               <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mt-0.5 border border-slate-950">
                 <div id="p1StaminaBar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-[width] duration-75" style="width:100%"></div>
               </div>
@@ -316,16 +318,18 @@
             </div>
           </div>
 
-          <div class="brawl-pill bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded-lg text-[10px] sm:text-xs leading-none">VS</div>
+          <div class="self-center brawl-pill bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded-lg text-[10px] sm:text-xs leading-none">VS</div>
 
-          <!-- 2P Side -->
-          <div id="p2BoardSide" class="flex items-center justify-between gap-1.5 flex-row-reverse bg-gradient-to-b from-rose-500/35 to-rose-950/75 border-2 border-rose-400 rounded-xl px-2 py-0.5 sm:px-2.5 sm:py-1 transition-all text-right">
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center justify-end gap-1">
-                <span id="p2ServeDot" class="hidden px-1 py-0.5 rounded bg-amber-400 border border-slate-950 text-slate-950 text-[8px] leading-none">🏸</span>
+          <!-- 2P Side (Balanced 2-row layout matching 1P!) -->
+          <div id="p2BoardSide" class="min-w-0 flex items-center justify-between gap-1 flex-row-reverse bg-gradient-to-b from-rose-500/35 to-rose-950/75 border-2 border-rose-400 rounded-xl px-1.5 py-1 sm:px-2.5 sm:py-1 transition-all text-right">
+            <div class="min-w-0 flex-1 flex flex-col justify-between items-end">
+              <div class="w-full flex items-center justify-end gap-1 min-w-0">
+                <span id="p2ServeDot" class="hidden shrink-0 px-1 py-0.5 rounded bg-amber-400 text-slate-950 text-[8px] font-black leading-none">🏸 서브</span>
                 <span id="p2NameHud" class="stroke-text text-[10px] sm:text-xs text-white truncate">AI (보통)</span>
               </div>
-              <div id="p2TitleTag" class="hidden mt-0.5 inline-block max-w-full px-1.5 py-0.2 rounded-full border text-[7.5px] sm:text-[8.5px] font-black leading-tight truncate"></div>
+              <div class="min-h-[14px] flex items-center justify-end mt-0.5">
+                <div id="p2TitleTag" class="hidden inline-block max-w-full px-1.5 py-0.2 rounded-full border text-[7.5px] sm:text-[8.5px] font-black leading-tight truncate"></div>
+              </div>
               <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mt-0.5 border border-slate-950">
                 <div id="p2StaminaBar" class="h-full bg-gradient-to-r from-rose-400 to-amber-400 ml-auto transition-[width] duration-75" style="width:100%"></div>
               </div>
@@ -580,7 +584,7 @@
           <!-- Compact Glossy Title Lockup (Clean, No Debug Text, Maximum 3D Character Visibility!) -->
           <div class="text-center pt-0.5 pointer-events-none select-none">
             <div id="modelBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/75 border border-amber-400/65 backdrop-blur-md text-amber-300 text-[10px] font-extrabold tracking-wide shadow mb-0.5">
-              <span>🏆 1:1 단식 배드민턴 · v12.26</span>
+              <span>🏆 1:1 단식 배드민턴 · v12.27</span>
             </div>
             <h1 class="hc-logo-text text-[36px] sm:text-[44px] leading-none">하이클리어!</h1>
             <p class="stroke-sm text-[11px] sm:text-xs font-bold text-slate-100/95 mt-0.5 tracking-tight">
@@ -1581,9 +1585,24 @@
 
     <!-- Non-Blocking Notification Toast -->
     <div id="onlineToastBanner" class="hidden pointer-events-none fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-slate-950/95 border border-amber-400/70 text-xs font-black text-amber-200 shadow-2xl whitespace-nowrap"></div>
+    <!-- In-Game Exit Confirmation Modal (All Modes: AI, Story, Friend P2P, Practice) -->
+    <div id="exitConfirmModal" class="hidden fixed inset-0 z-50 bg-slate-950/78 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="glass w-full max-w-xs rounded-3xl p-5 text-center shadow-2xl border-2 border-amber-400/55 space-y-3.5">
+        <div class="text-3xl leading-none">🏠</div>
+        <div class="space-y-1">
+          <h3 class="brawl-title text-lg text-white">경기를 종료할까요?</h3>
+          <p class="text-[11px] font-bold text-slate-300">진행 중인 경기를 마치고 홈 화면으로 돌아갑니다.</p>
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button id="btnCancelExit" type="button" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-black transition">계속하기</button>
+          <button id="btnConfirmExit" type="button" class="arcade-btn py-2.5 rounded-xl bg-gradient-to-b from-rose-500 to-red-600 text-white text-xs font-black transition">종료하기</button>
+        </div>
+      </div>
+    </div>
+
   </main>
 
-  <script type="module" src="./main.js?v=20261215j"></script>
+  <script type="module" src="./main.js?v=20261215k"></script>
 
   <!-- Firebase Online Auth, Official 13-Tier Korean Badminton Rank, Auto-Matchmaking & Friend Manager -->
   <script type="module">
