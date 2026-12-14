@@ -2932,7 +2932,8 @@ const _tripoDynTexCache = new Map();
 function hexToRgbArr(hex) {
   if (typeof hex === 'number') return [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
   const s = String(hex || '#ffffff').replace('#', '');
-  const n = parseInt(s.length === 3 ? s.split('').map((c) => c + c).join('') : s, 16) || 0xffffff;
+  const n = parseInt(s.length === 3 ? s.split('').map((c) => c + c).join('') : s, 16);
+  if (!Number.isFinite(n)) return [255,255,255];
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
@@ -2946,7 +2947,7 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
   if (!mesh) return null;
 
   const S = 1024; // Always 1024px so uniform lines, collars & seams stay razor-sharp on mobile!
-  const srcImg = mesh.material.map.image;
+  const srcImg = (mesh.material.userData?.origMap || mesh.material.map).image;
   const baseCv = document.createElement('canvas');
   baseCv.width = S; baseCv.height = S;
   const baseCtx = baseCv.getContext('2d', { willReadFrequently: true });
@@ -3020,8 +3021,8 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
     if (gKey === 'male2') {
       const isEar2 = (wy >= 0.740 && wy <= 0.815 && wz > -0.025 && wz < 0.025 && Math.abs(wx) > 0.068);
       const inFace2 = (wy >= 0.720 && wy <= 0.848 && wz > 0.028 && Math.abs(wx) < 0.068);
-      const isHairDark2 = !isEar2 && !inFace2 && wy > 0.760 && luma < 138 && sat < 0.32;
-      const isHairCrown2 = !isEar2 && wy > 0.862;
+      const isHairDark2 = !isEar2 && !inFace2 && !(wy < .836 && wz > .022 && Math.abs(wx) < .071) && wy > 0.760 && luma < 138 && sat < 0.32;
+      const isHairCrown2 = !isEar2 && wy > 0.862 && !(wz > .025 && wy < .905 && r-b > 24 && r-g > 12);
       if (isHairDark2 || isHairCrown2) {
         region[i] = 4;
         continue;
@@ -3029,8 +3030,10 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
     } else if (gKey === 'female2') {
       const isEarF2 = (wy >= 0.742 && wy <= 0.812 && wz > -0.015 && wz < 0.032 && Math.abs(wx) > 0.064 && luma > 115 && sat > 0.22);
       const inFaceF2 = (wy >= 0.725 && wy <= 0.848 && wz > 0.048 && Math.abs(wx) < 0.062);
-      const isHairDarkF2 = !isEarF2 && !inFaceF2 && wy > 0.600 && luma < 142 && sat < 0.32;
-      const isHairCrownF2 = !isEarF2 && (wy > 0.865 || (wy > 0.610 && wz < -0.035));
+      // The ponytail is dark. The light jersey also lies behind z=-.035.
+      const tailF2 = wy > .600 && wz < -.035 && Math.abs(wx) < .09 && luma < 113 && sat < .32;
+      const isHairDarkF2 = !isEarF2 && !inFaceF2 && wy > .716 && luma < 142 && sat < .32;
+      const isHairCrownF2 = !isEarF2 && ((wy > 0.865 && !(wz > .045 && wy < .907 && r-b > 24 && r-g > 12)) || tailF2);
       if (isHairDarkF2 || isHairCrownF2) {
         region[i] = 4;
         continue;
@@ -3048,7 +3051,7 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
     } else {
       const isFemEar = (wy >= 0.742 && wy <= 0.805 && wz > -0.015 && wz < 0.028 && Math.abs(wx) > 0.068 && (r - g) < 88);
       const isFemHairPink = (r > 110 && (r - g) > 88 && (b - g) > 8 && sat > 0.42);
-      const isFemHairDome = !isFemEar && (wy > 0.862 || (wy > 0.792 && wz < 0.032) || (wy > 0.804 && Math.abs(wx) > 0.060) || (wy > 0.650 && wz < -0.025));
+      const isFemHairDome = !isFemEar && (wy > 0.862 || (wy > 0.792 && wz < 0.032) || (wy > 0.804 && Math.abs(wx) > 0.060) || (wy > 0.650 && wz < -0.025 && (wy > .68 || b > g + 8)));
       if (!isFemEar && wy > 0.605 && (isFemHairPink || isFemHairDome)) {
         region[i] = 4;
         continue;
@@ -3078,11 +3081,11 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
         continue;
       }
     } else if (isFemale) {
-      const inFTorso = Math.abs(wx) < 0.098 && wy >= 0.448 && wy <= 0.674;
+      const inFTorso = Math.abs(wx) < 0.098 && wy >= 0.490 && wy <= 0.674;
       const inFSlv   = Math.abs(wx) >= 0.098 && Math.abs(wx) < 0.132 && wy >= 0.564 && wy <= 0.668;
-      if ((inFTorso || inFSlv) && isNeutralCloth && (luma > 112 || (inFTorso && wy < 0.485 && luma > 68))) {
+      if ((inFTorso || inFSlv) && isNeutralCloth && (luma > 112 || (inFTorso && wy >= .504 && wy < .525 && luma > 80))) {
         region[i] = 1;
-        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.448) / 0.226) * 255)));
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.490) / 0.184) * 255)));
         normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.132) / 0.264) * 255)));
         continue;
       }
@@ -3112,9 +3115,9 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
         continue;
       }
     } else if (isFemale) {
-      if (wy >= 0.322 && wy <= 0.456 && Math.abs(wx) < 0.124 && !isWarmSkin && (mx < 168 || wy >= 0.432) && sat < 0.28) {
+      if (wy >= 0.322 && wy <= 0.512 && Math.abs(wx) < 0.124 && !isWarmSkin && (mx < 168 || wy >= 0.432) && sat < 0.28) {
         region[i] = 2;
-        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.322) / 0.134) * 255)));
+        normY[i] = Math.max(0, Math.min(255, Math.round(((wy - 0.322) / 0.190) * 255)));
         normX[i] = Math.max(0, Math.min(255, Math.round(((wx + 0.124) / 0.248) * 255)));
         continue;
       }
@@ -3136,7 +3139,10 @@ function buildTripoUvRegionMask(sceneRoot, modelKeyOrFem) {
     const isEyeSclera = inFaceArea && (sat < 0.16 && luma > 160);
     const isDarkFeature = inFaceArea && (luma < (isV2 ? 94 : 86));
     const isInnerLip = (wy > 0.70 && wy < 0.775 && wz > (gKey === 'female2' ? 0.055 : 0.046) && Math.abs(wx) < 0.04 && (r - g) > 40 && luma < 130);
-    if (!isEyeSclera && !isDarkFeature && !isInnerLip) {
+    const keepFeature = inFaceArea && (
+      (wy > .758 && wy < .838 && sat < .20 && luma < 146) ||
+      (wy < .778 && Math.abs(wx) < .031 && r-g > 43 && b > g-9 && g < 137));
+    if (!isEyeSclera && !isDarkFeature && !isInnerLip && !keepFeature) {
       region[i] = 5;
       continue;
     }
@@ -3383,7 +3389,7 @@ function applyTripoDynamicTexture(p, gear) {
       if (reg === 1 && outId !== 'default') {
         // AUTHENTIC 2026 BADMINTON COLLECTION RENDERER (9 real Yonex-inspired designs + Rider/Victor/Casual!)
         const shade = Math.max(0.42, Math.min(1.12, (0.299 * br + 0.587 * bg + 0.114 * bb) / 212));
-        const torsoYMin = gKey === 'female2' ? 0.506 : (gKey === 'male2' ? 0.432 : (isFem ? 0.448 : 0.445));
+        const torsoYMin = gKey === 'female2' ? 0.506 : (gKey === 'male2' ? 0.432 : (isFem ? 0.490 : 0.445));
         const torsoYMax = gKey === 'female2' ? 0.716 : (gKey === 'male2' ? 0.718 : (isFem ? 0.674 : 0.702));
         const torsoZMid = gKey === 'female2' ? 0.019 : (gKey === 'male2' ? -0.016 : (isFem ? 0.040 : -0.008));
         const torsoHalfW = gKey === 'female2' ? 0.098 : (gKey === 'male2' ? 0.106 : (isFem ? 0.098 : 0.130));
@@ -3745,7 +3751,8 @@ function applyTripoDynamicTexture(p, gear) {
       } else if (reg === 4) {
         if (dyeHair && hairC1) {
           // HAIR DYE: recolor hair preserving 3D strand highlights (normalized for dark charcoal male2/female2 hair too!)
-          const lumaDiv = isV2 ? 76 : 160;
+          // Normalize the light rear cap separately from the orange fringe.
+          const lumaDiv = isV2 ? 76 : (gKey === 'male' && wz < .008 ? 177 : 160);
           const lumaH = (0.299 * br + 0.587 * bg + 0.114 * bb) / lumaDiv;
           const hi = Math.max(0, Math.min(1, (lumaH - (isV2 ? 0.88 : 0.70)) * 2.0));
           const shadeH = Math.max(isV2 ? 0.44 : 0.34, Math.min(1.22, lumaH));
@@ -3756,12 +3763,12 @@ function applyTripoDynamicTexture(p, gear) {
           dst[p4 + 1] = Math.min(255, Math.round(hg));
           dst[p4 + 2] = Math.min(255, Math.round(hb));
           dst[p4 + 3] = 255;
-        } else if (gKey === 'male' && ((br - bg) < 75 || (br - bb) < 105 || br > 195)) {
+        } else if (gKey === 'male' && (wz < .008 || (br - bg) < 75 || (br - bb) < 105)) {
           // Male1 (Taeo) original orange hair on back-of-head dome (never applied to Sijun/male2!)
           const lumaH = Math.max(0.38, Math.min(1.12, (0.299 * br + 0.587 * bg + 0.114 * bb) / 168));
           dst[p4]     = Math.min(255, Math.round(218 * lumaH));
-          dst[p4 + 1] = Math.min(255, Math.round(108 * lumaH));
-          dst[p4 + 2] = Math.min(255, Math.round(44 * lumaH));
+          dst[p4 + 1] = Math.min(255, Math.round(99 * lumaH));
+          dst[p4 + 2] = Math.min(255, Math.round(34 * lumaH));
           dst[p4 + 3] = 255;
         } else {
           dst[p4] = br; dst[p4 + 1] = bg; dst[p4 + 2] = bb; dst[p4 + 3] = 255;
@@ -3887,10 +3894,10 @@ function applyTripoDynamicTexture(p, gear) {
           dst[p4 + 2] = Math.min(255, Math.round(sb * 0.85 + bb * 0.15));
           dst[p4 + 3] = 255;
         } else {
-          // ORIGINAL SKIN ('orig'): preserve authentic character face/skin with subtle warm anti-gray glow!
-          dst[p4]     = Math.min(255, Math.round(br * 1.05 + 6));
-          dst[p4 + 1] = Math.min(255, Math.round(bg * 1.02 + 2));
-          dst[p4 + 2] = Math.min(255, Math.round(bb * 0.98));
+          // Keep original skin unchanged when only equipment changes.
+          dst[p4]     = Math.min(255, br);
+          dst[p4 + 1] = Math.min(255, bg);
+          dst[p4 + 2] = Math.min(255, bb);
           dst[p4 + 3] = 255;
         }
       } else {
@@ -3904,7 +3911,7 @@ function applyTripoDynamicTexture(p, gear) {
       for (let x = 1; x < S - 1; x++) {
         const idx = row + x;
         const rc = region[idx];
-        if (rc === 0) continue;
+        if (rc === 0 || (rc === 5 && !tintSkin && posYMap[idx] > 7150)) continue;
         const rL = region[idx - 1], rR = region[idx + 1], rU = region[idx - S], rD = region[idx + S];
         if ((rL && rL !== rc) || (rR && rR !== rc) || (rU && rU !== rc) || (rD && rD !== rc)) {
           const p4 = idx * 4;
