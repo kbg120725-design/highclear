@@ -8307,6 +8307,7 @@ function cleanupP2P() {
     state.specConns = [];
   }
   syncSpectatorCrowd([]);
+  state._p2pRxInSeq1 = 0; _p2pLastInAt = 0;
   _p2pTxSeq = 0; _p2pRxStSeq = 0; _p2pRxInSeq = 0; _p2pLastInX = 9; _p2pLastInY = 9;
   if (_p2pFlushTimer) { clearTimeout(_p2pFlushTimer); _p2pFlushTimer = null; }
   if (state.conn) { try { state.conn.close(); } catch (_) {} state.conn = null; }
@@ -9823,16 +9824,26 @@ function sendP2PAction(extra = {}) {
     }
   }
   if (_p2pFlushTimer) { clearTimeout(_p2pFlushTimer); _p2pFlushTimer = null; }
-  _p2pLastInAt = nowMs; _p2pLastInX = nx; _p2pLastInY = ny;
+
   const r2p = (n) => Math.round((n || 0) * 100) / 100;
   const inCh = (!isAction && !isStop && state.fastConn && state.fastConn.open) ? state.fastConn : state.conn;
-  safeP2PSend(inCh, { t: 'in', sq: ++_p2pTxSeq, x: nx, y: ny, px: r2p(locPl.x), pz: r2p(locPl.z), ...extra });
+  const packet = { t: 'in', sq: ++_p2pTxSeq, x: nx, y: ny, px: r2p(locPl.x), pz: r2p(locPl.z), ...extra };
+  if (safeP2PSend(inCh, packet) || (inCh !== state.conn && safeP2PSend(state.conn, packet))) {
+    _p2pLastInAt = nowMs; _p2pLastInX = nx; _p2pLastInY = ny;
+  }
+}
+function refreshMovement(now) {
+  if (now - _p2pLastInAt < 100 || !state.conn?.open) return;
+  if (state.p2pRole !== 'guest' && state.p2pRole !== 'client_p1') return;
+  const {joyInput:j,keyInput:k} = getLocalControlledPlayer();
+  if (_p2pLastInX || _p2pLastInY || j.x || j.y || k.left || k.right || k.up || k.down) sendP2PAction();
 }
 
 function getLocalControlledPlayer() {
   return (state.mode === 'p2p' && state.p2pRole === 'guest') ? p2 : p1;
 }
 
+let releaseStick, releaseMagnet;
 function bindJoystick() {
   const pad = document.getElementById('joyPad');
   const zone = document.getElementById('joyZone');
@@ -9881,15 +9892,16 @@ function bindJoystick() {
     sendP2PAction();
   };
 
-  const resetJoy = () => {
+  const resetJoy = (notify = true) => {
     activeTouchId = null; mouseDown = false;
     knob.style.transform = 'translate3d(0px, 0px, 0)';
     zone.style.left = ''; zone.style.top = ''; zone.style.bottom = '';
     zone.style.opacity = '';
     const p = getLocalControlledPlayer();
     p.joyInput.x = 0; p.joyInput.y = 0;
-    sendP2PAction();
+    if (notify) sendP2PAction();
   };
+  releaseStick = () => resetJoy(false);
 
   // Native multi-touch tracking on the wide left #joyPad (touch ANYWHERE on bottom-left!)
   pad.addEventListener('touchstart', (e) => {
@@ -9928,6 +9940,14 @@ function bindJoystick() {
   window.addEventListener('mouseup', () => { if (mouseDown) resetJoy(); });
 }
 
+function cancelPendingPadShot(btn) {
+  const p = btn._pendingPlayer;
+  if (p && p.swingBufferAct === btn._pendingShot) {
+    p.swingBufferAct = null;
+    p.swingBufferTimer = 0;
+  }
+  btn._pendingPlayer = null;
+}
 function bindTouchControls() {
   document.querySelectorAll('#touchControls button[data-act]').forEach((btn) => {
     const act = btn.dataset.act;
@@ -9939,6 +9959,7 @@ function bindTouchControls() {
         if (spans[i].textContent !== origTexts[i]) spans[i].textContent = origTexts[i];
       }
     };
+    btn._restoreLabel = restoreBtnText;
     const setBtnText = (a, b, c) => {
       if (spans[0]) spans[0].textContent = a;
       if (spans[1]) spans[1].textContent = b;
@@ -9952,6 +9973,8 @@ function bindTouchControls() {
       const tid = explicitTid !== null
         ? explicitTid
         : (e && e.changedTouches && e.changedTouches.length ? e.changedTouches[0].identifier : 'mouse');
+      if (btn._activeTouchId !== null) return;
+      btn._pendingPlayer = null;
       btn._activeTouchId = tid;
       btn.classList.add('pressed');
       const p = getLocalControlledPlayer();
@@ -9987,6 +10010,7 @@ function bindTouchControls() {
           return;
         }
         if (state.phase === 'rally') {
+          btn._pendingPlayer = p; btn._pendingShot = act;
           p.swingBufferAct = act;
           p.swingBufferTimer = hcBuffer(p);
         }
@@ -10006,6 +10030,7 @@ function bindTouchControls() {
           const curP = getLocalControlledPlayer();
           const hitNow = attemptHit(curP, specialAct, null);
           if (!hitNow) {
+            btn._pendingPlayer = curP; btn._pendingShot = specialAct;
             curP.swingBufferAct = specialAct;
             curP.swingBufferTimer = 1.25;
           }
@@ -10030,7 +10055,9 @@ function bindTouchControls() {
       restoreBtnText();
       if (act === 'clear' || act === 'drop') {
         if (btn._holdTimer) { clearTimeout(btn._holdTimer); btn._holdTimer = null; }
-        const wasQuickTap = btn._holdActive && !btn._holdArmed;
+        if (e?.type === 'touchcancel') cancelPendingPadShot(btn);
+        else btn._pendingPlayer = null;
+        const wasQuickTap = e?.type !== 'touchcancel' && btn._holdActive && !btn._holdArmed;
         btn._holdActive = false;
         btn._holdArmed = false;
         if (wasQuickTap) {
@@ -10080,6 +10107,7 @@ function bindTouchControls() {
   const rightPad = document.getElementById('rightActionPad');
   if (rightPad) {
     const _magActive = new Map();
+    releaseMagnet = () => _magActive.clear();
     rightPad.addEventListener('touchstart', (e) => {
       if (e.target && e.target.closest('button[data-act]')) return;
       if (!e.changedTouches || !e.changedTouches.length) return;
@@ -13313,11 +13341,16 @@ function showResultModal(winnerId) {
 }
 
 function resetArmedShotButtons() {
+  releaseStick?.();
+  releaseMagnet?.();
   document.querySelectorAll('#touchControls button[data-act]').forEach((b) => {
     b.classList.remove('pressed', 'armed-feint', 'armed-driven');
     if (b._holdTimer) { clearTimeout(b._holdTimer); b._holdTimer = null; }
     b._holdActive = false; b._holdArmed = false;
-    if (b._origHtml) b.innerHTML = b._origHtml;
+    b._activeTouchId = null;
+    b._slideFired = false;
+    cancelPendingPadShot(b);
+    b._restoreLabel?.();
   });
 }
 
@@ -14542,20 +14575,21 @@ document.getElementById('btnFullscreen').onclick = () => {
   else document.exitFullscreen?.().catch(() => {});
 };
 
-let _lastResizeW = 0, _lastResizeH = 0;
+let _lastResizeW = 0, _lastResizeH = 0, lastDpr = 0, lastBloom = null;
 let _fpsEmaMs = 16.6, _lowFpsAccum = 0, _autoShadowDown = false, _autoDprDown = false;
 function handleResize() {
   const w = window.innerWidth || document.documentElement.clientWidth || 360;
   const h = window.innerHeight || document.documentElement.clientHeight || 640;
   if (w < 16 || h < 16) return;
-  _lastResizeW = w; _lastResizeH = h;
+
   const dprCap=hcDpr(state.gfxQuality,isMobileViewport);
   const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
-  renderer.setPixelRatio(dpr);
+  const renderBloom=!isMobileViewport && !_autoDprDown && !['eco','standard'].includes(state.gfxQuality);
+  if (w===_lastResizeW && h===_lastResizeH && lastDpr===dpr && lastBloom===renderBloom) return;
+  if (lastDpr!==dpr) renderer.setPixelRatio(dpr);
   renderer.setSize(w, h);
   if(composer){
-    const renderBloom=!isMobileViewport && !_autoDprDown && !['eco','standard'].includes(state.gfxQuality);
-    composer.setPixelRatio(renderBloom?dpr:1);
+    if (lastBloom!==renderBloom || (renderBloom && lastDpr!==dpr)) composer.setPixelRatio(renderBloom?dpr:1);
     composer.setSize(renderBloom?w:64,renderBloom?h:64);
   }
   const fxDpr = Math.min(dpr, isMobileViewport ? 1.25 : 2);
@@ -14564,6 +14598,7 @@ function handleResize() {
   // Golden Broadcast FOV: tighter telephoto perspective reduces far-court foreshortening & enlarges characters!
   camera.fov = w < h ? 54 : 42;
   camera.updateProjectionMatrix();
+  _lastResizeW=w; _lastResizeH=h; lastDpr=dpr; lastBloom=renderBloom;
 }
 window.addEventListener('resize', handleResize);
 let _lastEmoteAt = 0;
@@ -14603,6 +14638,10 @@ handleResize(); bindJoystick(); bindTouchControls();
 // ============================================================
 const _shuttleVel = new THREE.Vector3(), _upVec = new THREE.Vector3(0, 1, 0), _quat = new THREE.Quaternion();
 let lastTime = performance.now();
+document.addEventListener('visibilitychange', () => {
+  lastTime = 0;
+  if (!document.hidden) handleResize();
+});
 
 window.addEventListener('error', (ev) => {
   if (window._hcGlobalErrShown) return;
@@ -14614,6 +14653,9 @@ function animate(now) {
   requestAnimationFrame(animate);
   if (document.hidden) { lastTime = now; return; }
   if(recovery){lastTime=now;return;}
+  // Limit idle lobby rendering on high refresh screens. Keep previews and play responsive.
+  if (state.phase==='menu' && !state.fxPreviewActive && state.mode!=='p2p' &&
+      lastTime>0 && now-lastTime<32) return;
   if (!Number.isFinite(lastTime) || lastTime <= 0) lastTime = now;
   const frameMs = Math.max(0, Math.min(100, now - lastTime));
   const rawDt = Math.min(0.05, frameMs / 1000);
@@ -14674,6 +14716,7 @@ function animate(now) {
       dt = rawDt * 0.35;
     }
     if (state.mode === 'p2p' && state.conn && state.conn.open) {
+      if (state.phase === 'rally' || state.phase === 'serve') refreshMovement(now);
       state.p2pPingTimer += rawDt;
       if (state.p2pPingTimer >= 1.5) {
         state.p2pPingTimer = 0;
