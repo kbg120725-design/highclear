@@ -287,7 +287,7 @@
     <!-- Slim Translucent Broadcast Scoreboard HUD (Maximizes Open Court View!) -->
     <div class="pointer-events-none absolute top-1.5 inset-x-2 sm:top-2.5 sm:inset-x-4 z-10 flex items-start justify-center">
       <!-- Brawl Stars Arcade Scoreboard -->
-      <div id="mainScoreboard" class="brawl-card bg-slate-900/95 rounded-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 flex flex-col items-center min-w-[248px] sm:min-w-[355px]">
+      <div id="mainScoreboard" class="brawl-card bg-slate-900/95 rounded-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 flex flex-col items-center min-w-[242px] max-w-[calc(100vw-46px)] sm:max-w-[440px] sm:min-w-[355px]">
         <div class="flex items-center gap-1.5 text-[9px] sm:text-[11px] tracking-wider text-amber-300 mb-0.5">
           <span class="px-1.5 py-0.2 rounded bg-rose-500 border border-slate-950 text-white text-[8px] sm:text-[9px]">LIVE</span>
           <span id="matchMetaHud">1세트 · 11점제</span>
@@ -338,25 +338,25 @@
         </div>
       </div>
 
-      <!-- Brawl Stars Labeled Top-Right Utility Bar -->
-      <div id="topRightHudBar" class="pointer-events-auto absolute right-0 top-0 flex flex-col sm:flex-row items-center gap-1 brawl-card bg-slate-900/92 rounded-2xl p-1">
-        <button id="btnMute" type="button" class="min-w-[36px] px-1.5 py-1 rounded-xl hover:bg-white/15 text-slate-100 flex flex-col items-center justify-center leading-none">
-          <span id="icoMute" class="text-xs">🔊</span><span class="text-[8px] font-extrabold text-slate-300 mt-0.5">소리</span>
+      <!-- Ultra-Clean Compact Top-Right Utility Strip (Zero Scoreboard Overlap!) -->
+      <div id="topRightHudBar" class="pointer-events-auto absolute right-0 top-1 sm:top-0 flex flex-col sm:flex-row items-center gap-1 rounded-2xl bg-slate-950/78 border border-slate-700/75 backdrop-blur-md p-1 shadow-lg">
+        <button id="btnMute" type="button" title="효과음" class="w-6 h-6 sm:w-auto sm:h-auto sm:px-2 sm:py-1 rounded-lg hover:bg-white/15 text-slate-100 inline-flex items-center justify-center gap-1 text-[10px] font-black leading-none">
+          <span id="icoMute" class="text-[11px]">🔊</span><span class="hidden sm:inline">소리</span>
         </button>
-        <button id="btnBgm" type="button" title="로비·상점 BGM 켜기/끄기" class="bgm-toggle-btn min-w-[36px] px-1.5 py-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 flex flex-col items-center justify-center leading-none transition">
-          <span class="bgm-ico text-xs">🎵</span><span class="bgm-lbl text-[8px] font-extrabold text-amber-200 mt-0.5">BGM</span>
+        <button id="btnBgm" type="button" title="BGM" class="bgm-toggle-btn w-6 h-6 sm:w-auto sm:h-auto sm:px-2 sm:py-1 rounded-lg hover:bg-white/15 text-amber-200 inline-flex items-center justify-center gap-1 text-[10px] font-black leading-none transition">
+          <span class="bgm-ico text-[11px]">🎵</span><span class="bgm-lbl hidden sm:inline">BGM</span>
         </button>
-        <button id="btnCamToggle" type="button" class="min-w-[36px] px-1.5 py-1 rounded-xl bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-200 flex flex-col items-center justify-center leading-none">
-          <span class="text-xs">🎥</span><span class="text-[8px] font-extrabold text-sky-200 mt-0.5">시점</span>
+        <button id="btnCamToggle" type="button" title="카메라 시점" class="w-6 h-6 sm:w-auto sm:h-auto sm:px-2 sm:py-1 rounded-lg hover:bg-white/15 text-sky-200 inline-flex items-center justify-center gap-1 text-[10px] font-black leading-none">
+          <span class="text-[11px]">🎥</span><span class="hidden sm:inline">시점</span>
         </button>
-        <button id="btnFullscreen" type="button" class="min-w-[36px] px-1.5 py-1 rounded-xl hover:bg-white/15 text-slate-100 flex flex-col items-center justify-center leading-none">
-          <span class="text-xs">⛶</span><span class="text-[8px] font-extrabold text-slate-300 mt-0.5">전체</span>
+        <button id="btnFullscreen" type="button" title="전체화면" class="w-6 h-6 sm:w-auto sm:h-auto sm:px-2 sm:py-1 rounded-lg hover:bg-white/15 text-slate-200 inline-flex items-center justify-center gap-1 text-[10px] font-black leading-none">
+          <span class="text-[11px]">⛶</span><span class="hidden sm:inline">전체</span>
         </button>
-        <button id="btnPause" type="button" class="min-w-[36px] px-1.5 py-1 rounded-xl hover:bg-white/15 text-amber-300 flex flex-col items-center justify-center leading-none">
-          <span id="icoPause" class="text-xs">⏸</span><span id="lblPause" class="text-[8px] font-extrabold text-amber-200 mt-0.5">정지</span>
+        <button id="btnPause" type="button" title="일시정지" class="w-6 h-6 sm:w-auto sm:h-auto sm:px-2 sm:py-1 rounded-lg hover:bg-white/15 text-amber-300 inline-flex items-center justify-center gap-1 text-[10px] font-black leading-none">
+          <span id="icoPause" class="text-[11px]">⏸</span><span id="lblPause" class="hidden sm:inline">정지</span>
         </button>
-        <button id="btnMenu" type="button" class="min-w-[36px] px-1.5 py-1 rounded-xl hover:bg-white/15 text-slate-100 flex flex-col items-center justify-center leading-none">
-          <span class="text-xs">⚙</span><span class="text-[8px] font-extrabold text-slate-300 mt-0.5">홈</span>
+        <button id="btnMenu" type="button" title="로비 홈" class="w-6 h-6 sm:w-auto sm:h-auto sm:px-2 sm:py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-white inline-flex items-center justify-center gap-1 text-[10px] font-black leading-none">
+          <span class="text-[11px]">🏠</span><span class="hidden sm:inline">홈</span>
         </button>
       </div>
     </div>
@@ -580,7 +580,7 @@
           <!-- Compact Glossy Title Lockup (Clean, No Debug Text, Maximum 3D Character Visibility!) -->
           <div class="text-center pt-0.5 pointer-events-none select-none">
             <div id="modelBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/75 border border-amber-400/65 backdrop-blur-md text-amber-300 text-[10px] font-extrabold tracking-wide shadow mb-0.5">
-              <span>🏆 1:1 단식 배드민턴 · v12.25</span>
+              <span>🏆 1:1 단식 배드민턴 · v12.26</span>
             </div>
             <h1 class="hc-logo-text text-[36px] sm:text-[44px] leading-none">하이클리어!</h1>
             <p class="stroke-sm text-[11px] sm:text-xs font-bold text-slate-100/95 mt-0.5 tracking-tight">
@@ -1583,7 +1583,7 @@
     <div id="onlineToastBanner" class="hidden pointer-events-none fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-slate-950/95 border border-amber-400/70 text-xs font-black text-amber-200 shadow-2xl whitespace-nowrap"></div>
   </main>
 
-  <script type="module" src="./main.js?v=20261215i"></script>
+  <script type="module" src="./main.js?v=20261215j"></script>
 
   <!-- Firebase Online Auth, Official 13-Tier Korean Badminton Rank, Auto-Matchmaking & Friend Manager -->
   <script type="module">

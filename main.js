@@ -14754,13 +14754,17 @@ function animate(now) {
       updatePlayerRigAnimation(p2, dt);
     }
 
+    if (shuttleMesh && state.phase !== 'menu') {
+      shuttleMesh.visible = true;
+    }
     shuttleMesh.position.set(shuttle.x, shuttle.y, shuttle.z);
+    const _shBaseScale = state.mode === 'practice' ? 1.72 : 1.38;
     if (shuttle.impactSquash > 0) {
       shuttle.impactSquash = Math.max(0, shuttle.impactSquash - rawDt * 8.5);
       const sq = Math.sin(shuttle.impactSquash * Math.PI);
-      shuttleMesh.scale.set(1.38 * (1 + sq * 0.22), 1.38 * (1 - sq * 0.26), 1.38 * (1 + sq * 0.22));
+      shuttleMesh.scale.set(_shBaseScale * (1 + sq * 0.22), _shBaseScale * (1 - sq * 0.26), _shBaseScale * (1 + sq * 0.22));
     } else {
-      shuttleMesh.scale.setScalar(1.38);
+      shuttleMesh.scale.setScalar(_shBaseScale);
     }
     const shSpd = Math.hypot(shuttle.vx, shuttle.vy, shuttle.vz);
     if (dt > 0 && shSpd > 0.35) {
