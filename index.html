@@ -1602,7 +1602,7 @@
 
   </main>
 
-  <script type="module" src="./main.js?v=20261215k"></script>
+  <script type="module" src="./main.js?v=20261215k-r1"></script>
 
   <!-- Firebase Online Auth, Official 13-Tier Korean Badminton Rank, Auto-Matchmaking & Friend Manager -->
   <script type="module">
@@ -2596,36 +2596,19 @@
       } catch (e) {}
     });
 
-    // 경기 종료 모달 감지: 공식 랭크전("ranked")일 때만 RP 반영, 그 외 모드는 등급 미반영 처리
-    const resultModalEl = document.getElementById("resultModal");
-    if (resultModalEl) {
-      const obs = new MutationObserver(() => {
-        if (!resultModalEl.classList.contains("hidden")) {
-          // main.js가 결과 모달을 채운 직후 실행되도록 짧은 지연 적용
-          setTimeout(() => {
-            const titleText = document.getElementById("resultTitle")?.textContent || "";
-            const isWin = titleText.includes("승리") || titleText.includes("우승");
-            const isLoss = titleText.includes("패배");
-            const modeSnapshot = currentMatchType;
-            if (currentMatchType === "ranked") {
-              if (isWin) {
-                window.updateRankScore(true);
-              } else if (isLoss) {
-                window.updateRankScore(false);
-              }
-            } else {
-              // AI 대전 / 스토리 투어 / 친구 1:1 / 연습 / PC 2인 -> 등급 점수 변동 차단
-              renderResultRankCard(false, 0, false);
-              syncOfficialRankUI();
-            }
-            if ((isWin || isLoss) && typeof window.addSchoolClubPoints === "function") {
-              window.addSchoolClubPoints(isWin, modeSnapshot);
-            }
-          }, 80);
-        }
-      });
-      obs.observe(resultModalEl, { attributes: true, attributeFilter: ["class"] });
-    }
+    let lastResultCycle = -1;
+    window.addEventListener('highclear:result', ({detail}) => {
+      if (!detail || lastResultCycle === detail.cycle) return;
+      lastResultCycle = detail.cycle;
+      const kind = detail.mode === 'p2p' ? currentMatchType :
+        detail.mode === 'ai' ? (detail.story ? 'story' : 'ai') : 'none';
+      if (kind === 'ranked') window.updateRankScore(detail.didWin);
+      else {
+        renderResultRankCard(false, 0, false);
+        syncOfficialRankUI();
+      }
+      if (['ranked','friend','story','ai'].includes(kind)) window.addSchoolClubPoints?.(detail.didWin, kind);
+    });
 
     // 설정창 / 선수 생성 모달에서 닉네임 저장 시 상단 바 & Firestore에 즉시 반영
     document.getElementById("btnSaveNick")?.addEventListener("click", () => {

@@ -7316,6 +7316,22 @@ function updatePlayerPhysics(p, dt, speedScale = 1.0) {
   p.stamina = Math.max(0, Math.min(100, p.stamina + stamDelta * dt));
 }
 
+function beginResultCycle() {
+  state.resultCycle = (state.resultCycle || 0) + 1;
+  state.resultHandled = false;
+  state.pendingLine = null;
+  document.getElementById('reviewOverlay')?.classList.add('hidden');
+}
+function resolveLine(reviewed) {
+  const d = state.pendingLine;
+  if (!d) return;
+  state.pendingLine = null;
+  const winner = reviewed ? d.trueWinner : d.calledWinner;
+  const inside = reviewed ? d.trueIn : d.calledIn;
+  state.phase = 'rally';
+  awardPoint(winner, inside ? winner + 'P 득점! (IN)' : 'OUT! 아웃');
+  if (state.phase === 'pointPause') state.pointPauseTimer = 1.1;
+}
 function awardPoint(winnerId, reasonText, allowChallenge = false) {
   if (state.phase !== 'rally') return;
   if (state.mode === 'practice') {
@@ -7325,21 +7341,31 @@ function awardPoint(winnerId, reasonText, allowChallenge = false) {
   state.phase = 'pointPause';
   const localId = (state.mode === 'p2p' && state.p2pRole === 'guest') ? 2 : 1;
   const myCh = localId === 1 ? state.p1Challenges : state.p2Challenges;
-  const canChallenge = allowChallenge && myCh > 0 && state.mode !== 'p2p';
-  state.pointPauseTimer = canChallenge ? 3.20 : 2.55;
+  const canChallenge = allowChallenge && myCh > 0 && state.mode === 'ai';
+  if (canChallenge) {
+    state.pendingLine = state.lastPointData;
+    state.pointPauseTimer = 3.2;
+    document.getElementById('challengeCountBadge').textContent = '남은 ' + myCh + '회';
+    document.getElementById('btnChallenge').classList.remove('hidden');
+    showCallout('잠정 판정 · ' + reasonText, 'bg-sky-950 text-white');
+    return;
+  }
+  state.pointPauseTimer = 2.55;
+  const smashWinner = !!shuttle.isSmash && shuttle.lastHitter === winnerId;
+
   const serviceOver = state.server !== winnerId;
   state.server = winnerId;
   const btnCh = document.getElementById('btnChallenge');
-  if (canChallenge) {
-    document.getElementById('challengeCountBadge').textContent = `남은 ${myCh}회`;
-    btnCh.classList.remove('hidden');
-  } else {
-    btnCh.classList.add('hidden');
-  }
+  btnCh.classList.add('hidden');
+
+
+
+
+
   if (winnerId === 1) state.p1Score++; else state.p2Score++;
-  const isHighlightWinner = Boolean(shuttle.isSmash || shuttle.isNetPush || shuttle.isCounterDrive || shuttle.isDrivenClear);
+  const isHighlightWinner = Boolean(smashWinner || shuttle.isNetPush || shuttle.isCounterDrive || shuttle.isDrivenClear);
   if (isHighlightWinner) {
-    if (shuttle.isSmash || shuttle.isNetPush) spawnCourtScorch(shuttle.x, shuttle.z, shuttle.hitGrade === 'perfect');
+    if (smashWinner || shuttle.isNetPush) spawnCourtScorch(shuttle.x, shuttle.z, shuttle.hitGrade === 'perfect');
     // Cinematic Kill-Cam Slow-Mo + Dramatic Zoom on Smash / Net-Push / Counter Winners!
     state.slowMoTimer = Math.max(state.slowMoTimer || 0, 0.62);
     state.camZoom = Math.max(state.camZoom || 0, 1.48);
@@ -7349,15 +7375,15 @@ function awardPoint(winnerId, reasonText, allowChallenge = false) {
   if (typeof recordAchievementStat === 'function' && state.rallyCount >= 12) {
     recordAchievementStat('maxRally', state.rallyCount, true);
   }
-  if (winnerId === getLocalControlledPlayer().id && shuttle.isSmash) state.smashWinners++;
+  if (winnerId === getLocalControlledPlayer().id && smashWinner) state.smashWinners++;
   p1.emote = winnerId === 1 ? 'win' : 'lose'; p1.emotePhase = 0;
   p2.emote = winnerId === 2 ? 'win' : 'lose'; p2.emotePhase = 0;
   const emBtn = document.getElementById('btnEmoteToggle');
   if (emBtn) emBtn.classList.add('border-amber-400', 'ring-2', 'ring-amber-400/50');
   // Playful occasional AI emote reaction on big rallies or smashes!
-  if (state.mode === 'ai' && (state.rallyCount >= 5 || shuttle.isSmash || Math.random() < 0.35)) {
+  if (state.mode === 'ai' && (state.rallyCount >= 5 || smashWinner || Math.random() < 0.35)) {
     const winPool = ['🔥', '😤', '😎', '💪', '👑'];
-    const losePool = shuttle.isSmash ? ['😱', '😭', '👏'] : ['👏', '👍', '🫡', '🙏'];
+    const losePool = smashWinner ? ['😱', '😭', '👏'] : ['👏', '👍', '🫡', '🙏'];
     const pool = winnerId === 2 ? winPool : losePool;
     const aiPick = pool[Math.floor(Math.random() * pool.length)];
     setTimeout(() => { if (state.phase === 'pointPause') spawnEmoteBubble(2, aiPick); }, 320);
@@ -7372,11 +7398,11 @@ function awardPoint(winnerId, reasonText, allowChallenge = false) {
     spawnStoryScorePillar(shuttle.x, shuttle.z, _mythicFx);
   }
   if (isP2PAuthoritativeHost()) {
-    const _ptPkt = { t: 'pt', w: winnerId, r: reasonText, sm: shuttle.isSmash ? 1 : 0, x: shuttle.x, z: shuttle.z, fx: _mythicFx }; sendToP2PPlayers(_ptPkt, false); triggerSpectatorCheer();
+    const _ptPkt = { t: 'pt', w: winnerId, r: reasonText, sm: smashWinner ? 1 : 0, x: shuttle.x, z: shuttle.z, fx: _mythicFx }; sendToP2PPlayers(_ptPkt, false); triggerSpectatorCheer();
   }
   const tiedAll = state.p1Score === state.p2Score ? ` · ${state.p1Score} ALL` : '';
   const srvOverTag = serviceOver ? ' · SERVICE OVER' : '';
-  const isMatchEnded = (Math.max(state.p1Score, state.p2Score) >= state.winPoints && Math.abs(state.p1Score - state.p2Score) >= 2) || Math.max(state.p1Score, state.p2Score) >= (state.winPoints + 9);
+  const isMatchEnded = (Math.max(state.p1Score, state.p2Score) >= state.winPoints && Math.abs(state.p1Score - state.p2Score) >= 2) || Math.max(state.p1Score, state.p2Score) >= (state.winPoints + (state.winPoints === 21 ? 9 : 4));
   const isDeuceNow = !isMatchEnded && state.p1Score >= state.winPoints - 1 && state.p1Score === state.p2Score;
   const isMatchPtNow = !isMatchEnded && !isDeuceNow && (state.p1Score >= state.winPoints - 1 || state.p2Score >= state.winPoints - 1);
   if (isMatchEnded) {
@@ -7400,9 +7426,9 @@ function awardPoint(winnerId, reasonText, allowChallenge = false) {
     const sbEl = document.getElementById('mainScoreboard');
     if (sbEl) sbEl.style.boxShadow = '';
   }
-  const winPrefix = shuttle.isNetPush ? '💥 네트 푸시 위너! ' : (shuttle.isCounterDrive ? '⚡ 카운터 위너! ' : (shuttle.isDrivenClear ? '💨 드리븐 클리어 위너! ' : (shuttle.isSmash ? '🔥 스매시 위너! ' : '')));
+  const winPrefix = shuttle.isNetPush ? '💥 네트 푸시 위너! ' : (shuttle.isCounterDrive ? '⚡ 카운터 위너! ' : (shuttle.isDrivenClear ? '💨 드리븐 클리어 위너! ' : (smashWinner ? '🔥 스매시 위너! ' : '')));
   const bannerTitle = (winPrefix && !isMatchEnded) ? `${winPrefix}${reasonText}` : `${reasonText}${tiedAll}${srvOverTag}`;
-  showCallout(bannerTitle, shuttle.isSmash ? 'bg-amber-400 border-slate-950 text-slate-950' : (winnerId === 1 ? 'bg-sky-950/95 border-sky-400 text-sky-200' : 'bg-rose-950/95 border-rose-400 text-rose-200'));
+  showCallout(bannerTitle, smashWinner ? 'bg-amber-400 border-slate-950 text-slate-950' : (winnerId === 1 ? 'bg-sky-950/95 border-sky-400 text-sky-200' : 'bg-rose-950/95 border-rose-400 text-rose-200'));
   const target = state.winPoints;
   // BWF Law 7.5: 2-point lead to win, capped at 30 points for 21pt games (+4 cap for 7/11pt games)!
   const cap = target === 21 ? 30 : (target + 4);
@@ -7417,7 +7443,10 @@ function awardPoint(winnerId, reasonText, allowChallenge = false) {
       if (isP2PAuthoritativeHost()) {
         const _ovPkt = { t: 'over', w: matchWinner, s1: state.p1Sets, s2: state.p2Sets, br: state.bestRally }; sendToP2PPlayers(_ovPkt, false);
       }
-      setTimeout(() => showResultModal(matchWinner), 750);
+      const cycle = state.resultCycle;
+      setTimeout(() => {
+        if (state.resultCycle === cycle && state.phase === 'matchOver') showResultModal(matchWinner);
+      }, 750);
     } else { state.p1Score = 0; state.p2Score = 0; state.p1Challenges = 2; state.p2Challenges = 2; }
   }
   updateHud();
@@ -7679,7 +7708,7 @@ function updateShuttlePhysics(dt) {
     // Strict, Fair Line Judging: human line-judge mis-call ONLY on true razor-thin <= 9cm line kisses (~18%),
     // NEVER on a ball clearly inside or clearly outside the court!
     let calledIn = trueIn;
-    if (edgeDist <= 0.09 && Math.random() < 0.18) calledIn = !trueIn;
+    if (state.mode === 'ai' && state.p1Challenges > 0 && edgeDist <= 0.09 && Math.random() < 0.18) calledIn = !trueIn;
 
     const calledWinner = calledIn ? (shuttle.z < 0 ? 1 : 2) : (shuttle.lastHitter === 1 ? 2 : 1);
     const trueWinner   = trueIn   ? (shuttle.z < 0 ? 1 : 2) : (shuttle.lastHitter === 1 ? 2 : 1);
@@ -8709,6 +8738,7 @@ function requestMoveSlot(action, specIdx = 0) {
 }
 
 function launchP2PCountdown() {
+  beginResultCycle();
   clearP2PCountdown();
   applyCourtTheme('green');
   state._p2pCountingDown = true;
@@ -9514,7 +9544,7 @@ function setupConn(conn) {
       audio.playScore(msg.w === _myWinId);
       if (msg.sm) {
         spawnCourtScorch(msg.x || 0, msg.z || 0, true);
-        if (msg.w === _myWinId) state.smashWinners++;
+        if (state.p2pRole !== "spectator" && msg.w === _myWinId) state.smashWinners++;
       }
       const _guestMythicFx = (msg.fx === 'neon' || msg.fx === 'gold')
         ? msg.fx
@@ -12964,6 +12994,19 @@ function startTutorial() {
 function advanceTutorial() { /* Handled by selectLesson & handlePracticePoint */ }
 
 function showResultModal(winnerId) {
+  if (state.resultHandled) return;
+  state.resultHandled = true;
+  const watching = state.mode === 'p2p' && ['spec_host','spectator'].includes(state.p2pRole);
+  for (const el of [document.getElementById('trophyRewardCard'), document.getElementById('statMaxSpeed')?.parentElement?.parentElement, document.getElementById('btnRematch')]) {
+    if (el) el.style.display = watching ? 'none' : '';
+  }
+  if (watching) {
+    document.getElementById('resultEmoji').textContent = '🏸';
+    document.getElementById('resultTitle').textContent = '관전 종료 · ' + winnerId + 'P 승리';
+    document.getElementById('resultSub').textContent = '세트 ' + state.p1Sets + ' : ' + state.p2Sets + ' · 최장 랠리 ' + state.bestRally + '회';
+    document.getElementById('resultModal').classList.remove('hidden');
+    return;
+  }
   const localId = getLocalControlledPlayer().id;
   const didWin = winnerId === localId;
   let isNewRecord = false;
@@ -13110,6 +13153,9 @@ function showResultModal(winnerId) {
   const sNr = document.getElementById('statNewRecordBadge'); if (sNr) sNr.classList.toggle('hidden', !isNewRecord);
   const sPrf = document.getElementById('statPerfects'); if (sPrf) sPrf.textContent = `${state.perfectCount}회`;
   const sSmw = document.getElementById('statSmashWins'); if (sSmw) sSmw.textContent = `${state.smashWinners}회`;
+  window.dispatchEvent(new CustomEvent('highclear:result', {detail: {
+    cycle: state.resultCycle, didWin, mode: state.mode, story: state.storyStageIdx != null
+  }}));
 }
 
 function resetArmedShotButtons() {
@@ -13122,6 +13168,7 @@ function resetArmedShotButtons() {
 }
 
 function startMatch(mode = state.mode) {
+  beginResultCycle();
   if (mode !== 'p2p') {
     document.getElementById('spectatorHudBar')?.classList.add('hidden');
     document.getElementById('touchControls')?.classList.remove('hidden');
@@ -14154,7 +14201,7 @@ renderRacketSelector();
 applyRacketToPlayer(p1, selectedRacketId);
 
     document.getElementById('btnChallenge').onclick = () => {
-  if (state.phase !== 'pointPause' || !state.lastPointData || state.p1Challenges <= 0) return;
+  if (state.phase !== 'pointPause' || !state.pendingLine || state.p1Challenges <= 0) return;
   document.getElementById('btnChallenge').classList.add('hidden');
   document.getElementById('reviewOverlay').classList.remove('hidden');
   document.getElementById('reviewVerdictText').textContent = '라인 정밀 판독 중...';
@@ -14482,21 +14529,24 @@ function animate(now) {
     const _isP2pGuestLoop = state.mode === 'p2p' && (state.p2pRole === 'guest' || state.p2pRole === 'spectator' || state.p2pRole === 'client_p1');
     if (state.phase === 'pointPause' && !_isP2pGuestLoop) {
       state.pointPauseTimer -= rawDt;
-      if (state.pointPauseTimer <= 0) resetServePosition();
+      if (state.pointPauseTimer <= 0) {
+        if (state.pendingLine) resolveLine(false);
+        else resetServePosition();
+      }
     } else if (state.phase === 'review') {
       state.reviewTimer -= rawDt;
       if (!state.reviewResolved && state.reviewTimer <= 1.55) {
         state.reviewResolved = true;
-        const d = state.lastPointData;
+        const d = state.pendingLine;
         const overturned = d.calledIn !== d.trueIn;
         const verdictWord = d.trueIn ? 'IN (인)!' : 'OUT (아웃)!';
         if (overturned) {
-          if (d.calledWinner === 1) state.p1Score = Math.max(0, state.p1Score - 1);
-          else state.p2Score = Math.max(0, state.p2Score - 1);
-          if (d.trueWinner === 1) state.p1Score++; else state.p2Score++;
-          state.server = d.trueWinner;
+
+
+
+
           triggerOfficialSignals(!d.trueIn, d.trueWinner);
-          audio.playScore(d.trueWinner === 1);
+
           document.getElementById('reviewVerdictText').textContent = `판독 결과: ${verdictWord} · 판정 번복! (기회 유지)`;
           updateHud();
         } else {
@@ -14506,7 +14556,7 @@ function animate(now) {
       }
       if (state.reviewTimer <= 0) {
         document.getElementById('reviewOverlay').classList.add('hidden');
-        resetServePosition();
+        resolveLine(true);
       }
     }
     if ((state._bgAnimTick = ((state._bgAnimTick || 0) + 1) & 1) === 0) {
