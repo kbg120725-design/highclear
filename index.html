@@ -1602,7 +1602,7 @@
 
   </main>
 
-  <script type="module" src="./main.js?v=20261215k-r2"></script>
+  <script type="module" src="./main.js?v=20261215k-r211"></script>
 
   <!-- Firebase Online Auth, Official 13-Tier Korean Badminton Rank, Auto-Matchmaking & Friend Manager -->
   <script type="module">
@@ -1829,6 +1829,8 @@
               nickname: clean,
               customNickname: true
             });
+          const code=window.currentUserData?.friendCode;
+          if(code) await setDoc(doc(db,'friend_codes',code),{uid:auth.currentUser.uid,nickname:clean.slice(0,40)});
           } catch (e) {
             console.warn("Nickname sync skipped:", e);
           }
@@ -1925,43 +1927,29 @@ function generateFriendCode(){
 }
 async function registerCode(ref,data){
   for(let i=0;i<8;i++){
-    const code=generateFriendCode();
-    const found=await getDocs(query(collection(db,'users'),where('friendCode','==',code)));
-    if(!found.empty)continue;
-    const reservation=doc(db,'friend_codes',code);
-    async function claim(reserve){
-      return runTransaction(db,async tx=>{
-        const current=await tx.get(ref);
-        if(current.exists()&&current.data().friendCode!==data.friendCode)return current.data();
-        if(reserve){
-          const used=await tx.get(reservation);if(used.exists())return null;
-          tx.set(reservation,{uid:ref.id});
-        }
-        const next={...(current.exists()?current.data():data),friendCode:code};
-        if(current.exists())tx.update(ref,{friendCode:code});else tx.set(ref,next);
-        return next;
-      });
-    }
-    let result;
-    try{result=await claim(true);}
-    catch(e){
-      if(e.code!=='permission-denied')throw e;
-      console.warn('friend_codes unavailable; using collision detection');
-      result=await claim(false);
-    }
+    const random=generateFriendCode();
+    const result=await runTransaction(db,async tx=>{
+      const user=await tx.get(ref);
+      const u=user.exists()?user.data():data;
+      const existing=user.exists() && /^HC-(?:[0-9]{4}|[0-9]{8})$/.test(u.friendCode||'');
+      const code=existing&&i===0?u.friendCode:random;
+      const dir=doc(db,'friend_codes',code);
+      const entry=await tx.get(dir);
+      if(entry.exists()&&entry.data().uid!==ref.id)return null;
+      const nickname=String(u.nickname||'플레이어').slice(0,40);
+      if(!entry.exists()||entry.data().nickname!==nickname)tx.set(dir,{uid:ref.id,nickname});
+      if(!user.exists())tx.set(ref,{...u,friendCode:code});
+      else if(code!==u.friendCode)tx.update(ref,{friendCode:code});
+      return {...u,friendCode:code};
+    });
     if(result)return result;
   }
-  throw Error('친구 ID 발급을 다시 시도해 주세요.');
+  throw Error('친구 ID 재발급 실패');
 }
 async function checkFriendCode(ref,data){
-  if(!/^HC-(?:\d{4}|\d{8})$/.test(data.friendCode||''))return registerCode(ref,data);
-  const same=await getDocs(query(collection(db,'users'),where('friendCode','==',data.friendCode)));
-  if(same.size>1 && same.docs.map(v=>v.id).sort()[0]!==ref.id){
-    const next=await registerCode(ref,data);
-    showToast('중복된 친구 ID를 새로 발급했습니다. '+next.friendCode,5000);
-    return next;
-  }
-  return data;
+  const u=await registerCode(ref,data);
+  if(u.friendCode!==data.friendCode)showToast('중복 번호 변경 · '+u.friendCode,5000);
+  return u;
 }
 
 
@@ -2171,7 +2159,7 @@ async function commitResult(x){
           Object.assign(patch,{schoolDailyDate:todayKey,schoolDailyPts:prior+add});
           const team=doc(db,'school_weekly',weekKey,'schools',u.schoolId);
           const score={score:increment(add),updatedAt:Date.now()};
-          tx.set(team,{...score,schoolName:u.schoolName||'',region:u.schoolRegion||'',level:u.schoolLevel||''},{merge:true});
+          patch.hcWeek=weekKey; tx.set(team,{...score,schoolName:u.schoolName||'',region:u.schoolRegion||'',level:u.schoolLevel||''},{merge:true});
           tx.set(doc(team,'members',x.uid),{...score,nickname:u.nickname||'플레이어'},{merge:true});
         }
       }
@@ -2335,7 +2323,7 @@ window.startAutoMatchmaking=async function(){
         if(!live()||!a.exists()||!b.exists())return;
         const mine=a.data(),other=b.data();
         if(mine.status!=='waiting2'||other.status!=='waiting2'||other.hostUid===user.uid||Date.now()>=Math.min(mine.expires,other.expires))return;
-        const pair={status:'paired2',gameId:c.id+'-'+ref.id,leader:c.id,matchedAt:Date.now()};
+        const pair={status:'paired2',gameId:c.id+'-'+ref.id,leader:c.id,guest:ref.id,matchedAt:Date.now()};
         tx.update(c.ref,pair);tx.update(ref,pair);
       });
     }catch(e){if(e.code==='permission-denied')fail(e);}
@@ -2409,14 +2397,10 @@ window.startAutoMatchmaking=async function(){
       }
 
       try {
-        const q = query(collection(db, "users"), where("friendCode", "==", raw));
-        const snap = await getDocs(q);
-        if (snap.empty) {
-          alert(`해당 ID(${raw})를 가진 플레이어를 찾을 수 없습니다.`);
-          return;
-        }
-        if(snap.size!==1)return alert('중복된 ID입니다. 친구가 다시 로그인한 뒤 새 번호를 확인해 주세요.');
-        const targetDoc=snap.docs[0].data();
+        const snap=await getDoc(doc(db,'friend_codes',raw));
+        if(!snap.exists()||!snap.data().nickname)return alert('친구가 새 버전에 로그인한 뒤 ID를 다시 확인해 주세요.');
+        const targetDoc={...snap.data(),friendCode:raw};
+        if(targetDoc.uid===auth.currentUser.uid)return alert('자신은 추가할 수 없습니다.');
         if(!confirm((targetDoc.nickname||'플레이어')+' ('+raw+') 님을 친구로 추가할까요?'))return;
         const existing = window.currentUserData.friends || [];
         if (existing.some((f) => f.uid === targetDoc.uid)) {
@@ -2692,17 +2676,11 @@ window.startAutoMatchmaking=async function(){
             userData = snap.data();
             const updates = {};
 
-            // 구 1000점 테스트 계정을 한국 배드민턴 13단계(지역 E조 0 RP)로 자동 전환
-            if (!userData.tierSystemV2) {
-              userData.rankScore = 0;
-              userData.wins = 0;
-              userData.losses = 0;
-              userData.tierSystemV2 = true;
-              updates.rankScore = 0;
-              updates.wins = 0;
-              updates.losses = 0;
-              updates.tierSystemV2 = true;
+            // Preserve legacy records. Only add missing counters.
+            for(const field of ['rankScore','wins','losses']){
+              if(!Object.prototype.hasOwnProperty.call(userData,field)) updates[field]=userData[field]=0;
             }
+            if(userData.tierSystemV2!==true) updates.tierSystemV2=userData.tierSystemV2=true;
 
             // 기존에 구글 실명이 저장되어 있었다면 게임 내 닉네임으로 자동 교체
             const hasGoogleRealName = !userData.customNickname && realName && userData.nickname === realName;
@@ -2724,7 +2702,7 @@ window.startAutoMatchmaking=async function(){
             }
           }
 
-      try{userData=await checkFriendCode(userRef,userData);}catch(e){console.warn('friend check',e.code);}
+      try{userData=await checkFriendCode(userRef,userData);}catch(e){console.warn('friend check',e.code);showToast('친구 번호 동기화 실패 · 다시 로그인해 주세요.');}
       if(auth.currentUser?.uid!==user.uid)return;
       window.currentUserData=userData;
       resumeResults();
