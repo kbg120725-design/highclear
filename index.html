@@ -1439,7 +1439,7 @@
     </div>
 
     <!-- Real-Time Official Ranked Matchmaking Radar Modal -->
-    <div id="autoMatchModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div id="autoMatchModal" style="z-index:10001" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
       <div class="glass w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl border-2 border-blue-400/60 space-y-4">
         <div class="relative mx-auto w-20 h-20 flex items-center justify-center">
           <span class="absolute inset-0 rounded-full bg-blue-500/30 animate-ping"></span>
@@ -1447,7 +1447,7 @@
         </div>
         <div class="space-y-1">
           <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/60 text-[11px] font-black text-amber-300">
-            ⏱️ <span id="autoMatchTimer">15초 후 매칭 종료</span>
+            ⏱️ <span id="autoMatchTimer">30초 후 매칭 종료</span>
           </div>
           <h2 class="brawl-title text-2xl text-white pt-1">공식 랭크전 상대 찾는 중...</h2>
           <p id="autoMatchStatus" class="text-xs font-bold text-sky-200 leading-relaxed">비슷한 등급의 실시간 온라인 상대를 검색하고 있습니다.</p>
@@ -1470,7 +1470,7 @@
         <div class="flex items-center justify-between shrink-0">
           <div>
             <h2 class="brawl-title text-xl text-sky-300 leading-none">👥 온라인 친구 목록</h2>
-            <p class="text-[11px] text-slate-300 mt-1">친구 ID(HC-XXXX)로 추가하고 바로 초대하세요</p>
+            <p class="text-[11px] text-slate-300 mt-1">친구 ID(HC-4자리 또는 8자리)로 추가하고 바로 초대하세요</p>
           </div>
           <button id="btnCloseFriendModal" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-slate-200">✕ 닫기</button>
         </div>
@@ -1481,7 +1481,7 @@
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
-          <input id="friendSearchInput" type="text" maxlength="8" placeholder="친구 ID 입력 (예: HC-1234)" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 focus:border-sky-400 rounded-xl px-3 py-2 text-xs font-black text-white uppercase focus:outline-none" />
+          <input id="friendSearchInput" type="text" maxlength="11" placeholder="친구 ID 입력 (예: HC-12345678)" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 focus:border-sky-400 rounded-xl px-3 py-2 text-xs font-black text-white uppercase focus:outline-none" />
           <button id="btnAddFriend" type="button" class="arcade-btn shrink-0 px-3.5 py-2 rounded-xl bg-gradient-to-b from-sky-400 to-blue-500 text-slate-950 text-xs font-black">+ 추가</button>
         </div>
 
@@ -1602,7 +1602,7 @@
 
   </main>
 
-  <script type="module" src="./main.js?v=20261215k-r1"></script>
+  <script type="module" src="./main.js?v=20261215k-r2"></script>
 
   <!-- Firebase Online Auth, Official 13-Tier Korean Badminton Rank, Auto-Matchmaking & Friend Manager -->
   <script type="module">
@@ -1715,12 +1715,10 @@
     }
 
     let isMatchmaking = false;
-    let matchTimerId = null;
-    let matchUnsubscribe = null;
-    let activeTicketRef = null;
+
     let inviteUnsubscribe = null;
     let activeInvite = null;
-    let lastScoreSyncAt = 0;
+
 
     // 공식 랭크전 여부 추적 ("ranked"일 때만 RP 변동!)
     let currentMatchType = "none";
@@ -1922,10 +1920,50 @@
       el._t = setTimeout(() => el.classList.add("hidden"), duration);
     }
 
-    function generateFriendCode() {
-      const num = Math.floor(1000 + Math.random() * 9000);
-      return `HC-${num}`;
+function generateFriendCode(){
+  return 'HC-'+String(10000000+crypto.getRandomValues(new Uint32Array(1))[0]%90000000);
+}
+async function registerCode(ref,data){
+  for(let i=0;i<8;i++){
+    const code=generateFriendCode();
+    const found=await getDocs(query(collection(db,'users'),where('friendCode','==',code)));
+    if(!found.empty)continue;
+    const reservation=doc(db,'friend_codes',code);
+    async function claim(reserve){
+      return runTransaction(db,async tx=>{
+        const current=await tx.get(ref);
+        if(current.exists()&&current.data().friendCode!==data.friendCode)return current.data();
+        if(reserve){
+          const used=await tx.get(reservation);if(used.exists())return null;
+          tx.set(reservation,{uid:ref.id});
+        }
+        const next={...(current.exists()?current.data():data),friendCode:code};
+        if(current.exists())tx.update(ref,{friendCode:code});else tx.set(ref,next);
+        return next;
+      });
     }
+    let result;
+    try{result=await claim(true);}
+    catch(e){
+      if(e.code!=='permission-denied')throw e;
+      console.warn('friend_codes unavailable; using collision detection');
+      result=await claim(false);
+    }
+    if(result)return result;
+  }
+  throw Error('친구 ID 발급을 다시 시도해 주세요.');
+}
+async function checkFriendCode(ref,data){
+  if(!/^HC-(?:\d{4}|\d{8})$/.test(data.friendCode||''))return registerCode(ref,data);
+  const same=await getDocs(query(collection(db,'users'),where('friendCode','==',data.friendCode)));
+  if(same.size>1 && same.docs.map(v=>v.id).sort()[0]!==ref.id){
+    const next=await registerCode(ref,data);
+    showToast('중복된 친구 ID를 새로 발급했습니다. '+next.friendCode,5000);
+    return next;
+  }
+  return data;
+}
+
 
     function isInAppBrowser() {
       const ua = navigator.userAgent || "";
@@ -2094,84 +2132,116 @@
       }
     }
 
-    // 공식 랭크전 경기 종료 후에만 등급 점수 반영 (승리: +25 RP, 패배: -15 RP)
-    window.updateRankScore = async function (isWin) {
-      if (currentMatchType !== "ranked") return;
-      const user = auth.currentUser;
-      if (!user || !window.currentUserData) return;
-      const now = Date.now();
-      if (now - lastScoreSyncAt < 5000) return;
-      lastScoreSyncAt = now;
-
-      currentMatchType = "ranked_done";
-      const prevRp = Math.max(0, Number(window.currentUserData.rankScore) || 0);
-      const prevInfo = getTierInfo(prevRp);
-      const delta = isWin ? 25 : -15;
-      const nextRp = Math.max(0, prevRp + delta);
-      const nextInfo = getTierInfo(nextRp);
-      const promoted = nextInfo.idx > prevInfo.idx;
-
-      window.currentUserData.rankScore = nextRp;
-      window.currentUserData.wins = (Number(window.currentUserData.wins) || 0) + (isWin ? 1 : 0);
-      window.currentUserData.losses = (Number(window.currentUserData.losses) || 0) + (isWin ? 0 : 1);
-
-      renderStatusBar(window.currentUserData);
-      renderResultRankCard(true, delta, promoted);
-
-      try {
-        const userRef = doc(db, "users", user.uid);
-        await updateDoc(userRef, {
-          rankScore: nextRp,
-          wins: increment(isWin ? 1 : 0),
-          losses: increment(isWin ? 0 : 1),
-          tierSystemV2: true
-        });
-        if (promoted) {
-          showToast(`🎉 승급 축하합니다! [${nextInfo.tier.name}] 달성! (+25 RP)`, 4200);
-        } else {
-          showToast(isWin ? `🏆 공식 랭크전 승리! +25 RP (${nextInfo.tier.name})` : `💪 공식 랭크전 패배! -15 RP (${nextInfo.tier.name})`);
-        }
-      } catch (e) {
-        console.warn("Rank score update skipped:", e);
+// Stage 2: one transaction for the rank, daily allowance and both weekly totals.
+const resultQueue=new Map(), inflight=new Set();
+const pendingKey=x=>'hc:r2:'+x.uid+':'+x.id;
+let latestResultId='';
+function rememberResult(x){
+  resultQueue.set(pendingKey(x),x);
+  try {localStorage.setItem(pendingKey(x),JSON.stringify(x));} catch {showToast('임시 저장 공간이 부족합니다. 저장 완료까지 페이지를 유지해 주세요.');}
+}
+function forgetResult(x){
+  resultQueue.delete(pendingKey(x));
+  try { localStorage.removeItem(pendingKey(x)); } catch {}
+}
+function schoolAward(kind,win){
+  return ({ranked:[15,50],friend:[10,25],ai:[5,15],story:[5,20]}[kind]||[0,0])[+win];
+}
+async function commitResult(x){
+  const ref=doc(db,'users',x.uid);
+  return runTransaction(db,async tx=>{
+    const snap=await tx.get(ref);
+    if(!snap.exists() || auth.currentUser?.uid!==x.uid) throw Error('account');
+    const u=snap.data(), ids=Array.isArray(u.hcReceipts)?u.hcReceipts:[];
+    const old=Math.max(0,Number(u.rankScore)||0);
+    const already=ids.includes(x.id);
+    const patch={}, ranked=x.kind==='ranked';
+    let add=0,delta=0;
+    if(!already){
+      if(ranked){
+        const next=Math.max(0,old+(x.win?25:-15));
+        delta=next-old;
+        Object.assign(patch,{rankScore:next,wins:(Number(u.wins)||0)+Number(x.win),losses:(Number(u.losses)||0)+Number(!x.win),tierSystemV2:true});
       }
-    };
-
-    // =========================================================
-    // 공식 실시간 랭크전 자동 매칭 엔진 (Firestore 대기열 + PeerJS)
-    // =========================================================
-    async function cleanupMatchmaking(leaveRoom = false) {
-      isMatchmaking = false;
-      if (matchTimerId) {
-        clearInterval(matchTimerId);
-        matchTimerId = null;
-      }
-      if (matchUnsubscribe) {
-        matchUnsubscribe();
-        matchUnsubscribe = null;
-      }
-      if (activeTicketRef) {
-        const refToDel = activeTicketRef;
-        activeTicketRef = null;
-        try {
-          await deleteDoc(refToDel);
-        } catch (e) {}
-      }
-      const modal = document.getElementById("autoMatchModal");
-      if (modal) modal.classList.add("hidden");
-
-      if (leaveRoom) {
-        const leaveBtn = document.getElementById("btnP2pReadyLeave");
-        const readyModal = document.getElementById("p2pReadyModal");
-        if (readyModal && !readyModal.classList.contains("hidden") && leaveBtn) {
-          leaveBtn.click();
-        }
-        const closeP2p = document.getElementById("btnCloseP2p");
-        const p2pSheet = document.getElementById("p2pSheet");
-        if (p2pSheet && !p2pSheet.classList.contains("hidden") && closeP2p) {
-          closeP2p.click();
+      const {weekKey,todayKey}=getKstWeekInfo();
+      if(x.school && x.school===u.schoolId && x.day===todayKey){
+        const prior=u.schoolDailyDate===todayKey?Math.max(0,Number(u.schoolDailyPts)||0):0;
+        add=Math.min(schoolAward(x.kind,x.win),Math.max(0,300-prior));
+        if(add){
+          Object.assign(patch,{schoolDailyDate:todayKey,schoolDailyPts:prior+add});
+          const team=doc(db,'school_weekly',weekKey,'schools',u.schoolId);
+          const score={score:increment(add),updatedAt:Date.now()};
+          tx.set(team,{...score,schoolName:u.schoolName||'',region:u.schoolRegion||'',level:u.schoolLevel||''},{merge:true});
+          tx.set(doc(team,'members',x.uid),{...score,nickname:u.nickname||'플레이어'},{merge:true});
         }
       }
+      patch.hcReceipts=[...ids.slice(-511),x.id];
+      tx.update(ref,patch);
     }
+    const latest={...u,...patch};
+    return {already,add,delta,old,latest};
+  });
+}
+let serial=Promise.resolve();
+function scheduleResult(x,attempt=0){
+  const key=pendingKey(x);
+  if(inflight.has(key)||!resultQueue.has(key))return;
+  inflight.add(key);
+  serial=serial.then(async()=>{
+    if(auth.currentUser?.uid!==x.uid)return;
+    if(Date.now()-x.time>86400000){forgetResult(x);showToast('24시간이 지난 미저장 결과가 있습니다. 기록을 확인해 주세요.');return;}
+    let r;
+    try{r=await commitResult(x);}
+    catch(e){
+      console.warn('Result pending',e.code);
+      if(!attempt)showToast('경기 결과 저장 대기 중 · 연결 후 자동 재시도',4000);
+      if(attempt<4)setTimeout(()=>scheduleResult(x,attempt+1),[1500,4000,10000,30000][attempt]);
+      else showToast('저장 미완료 · 재접속 시 다시 시도합니다.',4500);
+      return;
+    }
+    forgetResult(x);
+    if(auth.currentUser?.uid!==x.uid||!window.currentUserData)return;
+    const u=r.latest;
+    for(const k of ['rankScore','wins','losses','schoolDailyDate','schoolDailyPts']) if(k in u)window.currentUserData[k]=u[k];
+    renderStatusBar(window.currentUserData);
+    syncOfficialRankUI();
+    if(x.kind==='ranked' && latestResultId===x.id){
+      renderResultRankCard(true,r.delta,getTierInfo(u.rankScore).idx>getTierInfo(r.old).idx);
+      if(r.already)document.getElementById('resTrophyDelta').textContent='저장 완료';
+    }
+    if(!r.already)showToast([x.kind==='ranked'?'공식 '+(r.delta>0?'+':'')+r.delta+' RP':'', x.school?(r.add?'학교 +'+r.add+'점':(x.day!==getKstWeekInfo().todayKey?'날짜 변경으로 학교 점수 미적립':x.school!==u.schoolId?'소속 변경으로 미적립':'오늘 학교 기여 한도 도달')):''].filter(Boolean).join(' · '));
+  }).catch(console.warn).finally(()=>inflight.delete(key));
+}
+function resumeResults(){
+  const uid=auth.currentUser?.uid;
+  if(!uid)return;
+  try{for(const key of Object.keys(localStorage)){
+    if(!key.startsWith('hc:r2:'+uid+':'))continue;
+    try{const x=JSON.parse(localStorage.getItem(key));
+      if(x.uid===uid && key===pendingKey(x) && typeof x.win==='boolean' && ['ranked','ai','story','friend'].includes(x.kind))resultQueue.set(key,x);
+    }catch{}
+  }}catch{}
+  for(const x of resultQueue.values())if(x.uid===uid)scheduleResult(x);
+}
+window.addEventListener('online',resumeResults);
+let rankedSession=null;
+window.addEventListener('highclear:closed',()=>{rankedSession=null;if(currentMatchType==='ranked')currentMatchType='none';});
+function recordFinish(kind,win){
+  const uid=auth.currentUser?.uid, school=window.currentUserData?.schoolId||'';
+  const id=kind==='ranked'?rankedSession?.id:crypto.randomUUID();
+  latestResultId=id;
+  renderResultRankCard(false,0,false);
+  if(kind==='ranked'){
+    currentMatchType='ranked_done';
+    const own=rankedSession?.uid;rankedSession=null;
+    if(!id||own!==uid||!uid)return;
+    document.getElementById('resTrophyDelta').textContent='저장 중';
+    document.getElementById('resTrophyNext').textContent='공식 점수 동기화 대기';
+  }else if(!school || !['friend','ai','story'].includes(kind))return;
+  if(!uid)return;
+  const x={uid,id,school,kind,win,day:getKstWeekInfo().todayKey,time:Date.now()};
+  rememberResult(x);scheduleResult(x);
+}
 
     function waitForGeneratedRoomCode(timeoutMs = 4500) {
       return new Promise((resolve) => {
@@ -2179,7 +2249,7 @@
         const iv = setInterval(() => {
           const disp = document.getElementById("roomCodeDisplay");
           const code = disp ? disp.textContent.trim() : "";
-          if (/^\d{4}$/.test(code)) {
+          if (window.hcMatch?.opened(code) && /^\d{4}$/.test(code)) {
             clearInterval(iv);
             resolve(code);
           } else if (Date.now() - start > timeoutMs) {
@@ -2190,180 +2260,99 @@
       });
     }
 
-    window.startAutoMatchmaking = async function () {
-      const user = auth.currentUser;
-      if (!user || !window.currentUserData) {
-        const goLogin = confirm("공식 실시간 랭크전은 구글 로그인 후 참가할 수 있습니다!\n지금 로그인할까요?");
-        if (goLogin) window.loginWithGoogle();
-        return;
-      }
-
-      if (isMatchmaking) return;
-      await cleanupMatchmaking(false);
-      isMatchmaking = true;
-      currentMatchType = "none";
-
-      const modal = document.getElementById("autoMatchModal");
-      const statusTxt = document.getElementById("autoMatchStatus");
-      const timerTxt = document.getElementById("autoMatchTimer");
-      const myRp = Math.max(0, Number(window.currentUserData.rankScore) || 0);
-      const myTierInfo = getTierInfo(myRp);
-
-      if (modal) modal.classList.remove("hidden");
-      if (statusTxt) statusTxt.textContent = `[${myTierInfo.tier.name} · ${myRp} RP] 비슷한 등급의 상대를 찾는 중...`;
-
-      let remainSec = 15;
-      if (timerTxt) timerTxt.textContent = `${remainSec}초 후 매칭 종료`;
-
-      matchTimerId = setInterval(async () => {
-        if (!isMatchmaking) return;
-        remainSec -= 1;
-        if (timerTxt) timerTxt.textContent = `${Math.max(0, remainSec)}초 후 매칭 종료`;
-        if (remainSec <= 0) {
-          await cleanupMatchmaking(true);
-          currentMatchType = "none";
-          showToast("📡 현재 동시 접속 중인 랭크 상대가 없습니다. 잠시 후 다시 시도해 주세요!", 4000);
+let search=null;
+const rankWindow=ms=>ms<5000?100:ms<10000?250:ms<20000?500:Infinity;
+function cleanupMatchmaking(leaveRoom=false){
+  const q=search;search=null;isMatchmaking=false;
+  if(!q)return;
+  clearInterval(q.timer);q.off?.();q.poolOff?.();
+  document.getElementById('autoMatchModal').classList.add('hidden');
+  if(leaveRoom && q.opened) window.hcMatch?.cancel();
+  deleteDoc(q.ref).catch(()=>{});
+}
+window.startAutoMatchmaking=async function(){
+  const user=auth.currentUser;
+  if(!user||!window.currentUserData){if(confirm('랭크전은 구글 로그인이 필요합니다. 로그인할까요?'))window.loginWithGoogle();return;}
+  if(search)return;
+  if(!window.hcMatch)return showToast('게임 로딩이 끝난 뒤 다시 시도해 주세요.');
+  currentMatchType='none'; rankedSession=null;isMatchmaking=true;
+  const queue=collection(db,'matchmaking_queue');
+  const ref=doc(queue);
+  const start=Date.now(),rp=Math.max(0,Number(window.currentUserData.rankScore)||0);
+  const q=search={ref,pool:[],deadline:start+30000};
+  const live=()=>search===q && auth.currentUser?.uid===user.uid;
+  const status=document.getElementById('autoMatchStatus'),timer=document.getElementById('autoMatchTimer');
+  document.getElementById('autoMatchModal').classList.remove('hidden');
+  function stop(message){if(search!==q)return;cleanupMatchmaking(true);showToast(message,4200);}
+  function fail(e){console.warn(e?.code);stop('매칭을 완료하지 못했습니다. 연결 및 대기열 권한을 확인해 주세요.');}
+  function connected(){
+    if(!live())return;
+    const id=q.id;
+    cleanupMatchmaking(false);
+    rankedSession={id,uid:user.uid};currentMatchType='ranked';
+    showToast('랭크전 연결 완료 · 양쪽 모두 준비를 눌러 주세요.');
+  }
+  function ticket(s){
+    if(!live()||s.metadata?.hasPendingWrites||!s.exists())return;
+    const data=s.data();
+    if(data.status!=='paired2'||q.opened||q.waiting)return;
+    q.paired=true;q.poolOff?.();
+    if(!q.id){q.id=data.gameId;q.deadline=Date.now()+18000;}
+    status.textContent='상대 확정 · 온라인 경기방 연결 중';
+    if(data.leader===ref.id){
+      q.opened=true;
+      window.hcMatch.host(q.id,code=>{
+        if(live())updateDoc(ref,{roomCode:code}).catch(fail);
+      },connected);
+    }else if(!q.waiting){
+      q.waiting=true;
+      const other=doc(queue,data.leader);
+      q.poolOff=onSnapshot(other,snap=>{
+        if(!live()||q.opened)return;
+        const d=snap.data();
+        if(!d||d.gameId!==q.id)return;
+        if(/^\d{4}$/.test(d.roomCode)){
+          q.opened=true;window.hcMatch.join(q.id,d.roomCode,connected);
         }
-      }, 1000);
+      },fail);
+    }
+  }
+  async function tick(){
+    if(!live())return stop('로그인 상태가 바뀌어 매칭을 종료했습니다.');
+    const now=Date.now(),left=q.deadline-now;
+    if(left<=0)return stop(q.paired?'경기방 연결 시간이 초과됐습니다. 다시 검색해 주세요.':'상대를 찾지 못했습니다. 다시 검색해 주세요.');
+    timer.textContent=Math.ceil(left/1000)+'초 남음';
+    if(q.paired||q.busy)return;
+    const range=rankWindow(now-start);
+    status.textContent=rp+' RP · '+(range===Infinity?'전체 등급':'±'+range+' RP')+' 상대 검색 중';
+    const candidates=q.pool.filter(c=>c.hostUid!==user.uid && (c.createdAt<start || (c.createdAt===start && c.id<ref.id)) && now<c.expires && Math.abs(c.rankScore-rp)<=Math.min(range,rankWindow(now-c.createdAt)))
+      .sort((a,b)=>Math.abs(a.rankScore-rp)-Math.abs(b.rankScore-rp)||a.createdAt-b.createdAt);
+    const c=candidates[0];if(!c)return;
+    q.busy=true;
+    try{
+      await runTransaction(db,async tx=>{
+        const [a,b]=await Promise.all([tx.get(ref),tx.get(c.ref)]);
+        if(!live()||!a.exists()||!b.exists())return;
+        const mine=a.data(),other=b.data();
+        if(mine.status!=='waiting2'||other.status!=='waiting2'||other.hostUid===user.uid||Date.now()>=Math.min(mine.expires,other.expires))return;
+        const pair={status:'paired2',gameId:c.id+'-'+ref.id,leader:c.id,matchedAt:Date.now()};
+        tx.update(c.ref,pair);tx.update(ref,pair);
+      });
+    }catch(e){if(e.code==='permission-denied')fail(e);}
+    finally{q.busy=false;}
+  }
+  q.timer=setInterval(tick,1000);tick();
+  try{
+    await setDoc(ref,{hostUid:user.uid,rankScore:rp,createdAt:start,expires:start+30000,status:'waiting2'});
+    if(!live()){deleteDoc(ref).catch(()=>{});return;}
+    q.off=onSnapshot(ref,{includeMetadataChanges:true},ticket,fail);
+    q.poolOff=onSnapshot(query(queue,where('status','==','waiting2')),snap=>{
+      if(!live()||q.paired)return;
+      q.pool=snap.docs.map(s=>({...s.data(),id:s.id,ref:s.ref}));tick();
+    },fail);
+  }catch(e){fail(e);}
+};
 
-      const myNickname = getActiveNickname();
-      const myFriendCode = window.currentUserData.friendCode || "HC-0000";
-
-      try {
-        // 1. 대기 중인 랭크전 방이 있는지 조회
-        const q = query(collection(db, "matchmaking_queue"), where("status", "==", "waiting"));
-        const snap = await getDocs(q);
-        const now = Date.now();
-        const candidates = [];
-
-        snap.forEach((docSnap) => {
-          const d = docSnap.data();
-          if (
-            d.hostUid !== user.uid &&
-            /^\d{4}$/.test(d.roomCode || "") &&
-            now - (d.createdAt || 0) < 30000
-          ) {
-            candidates.push({ id: docSnap.id, ref: docSnap.ref, ...d });
-          }
-        });
-
-        // 비슷한 등급(RP) 순 정렬
-        candidates.sort((a, b) => Math.abs((Number(a.rankScore) || 0) - myRp) - Math.abs((Number(b.rankScore) || 0) - myRp));
-
-        // 2. 대기자가 있으면 트랜잭션으로 안전하게 공식 랭크전 성사
-        for (const cand of candidates) {
-          try {
-            await runTransaction(db, async (tx) => {
-              const fresh = await tx.get(cand.ref);
-              if (!fresh.exists() || fresh.data().status !== "waiting") {
-                throw new Error("ALREADY_MATCHED");
-              }
-              tx.update(cand.ref, {
-                status: "matched",
-                guestUid: user.uid,
-                guestNickname: myNickname,
-                guestRankScore: myRp,
-                matchedAt: Date.now()
-              });
-            });
-
-            // 공식 랭크전 매칭 성공!
-            isMatchmaking = false;
-            currentMatchType = "ranked";
-            if (matchTimerId) {
-              clearInterval(matchTimerId);
-              matchTimerId = null;
-            }
-            const oppTier = getTierInfo(cand.rankScore || 0).tier.name;
-            if (statusTxt) {
-              statusTxt.textContent = `🏆 공식 랭크전 매칭! [${oppTier}] ${cand.hostNickname} 님과 대결합니다!`;
-            }
-
-            const joinInput = document.getElementById("joinCodeInput");
-            const joinBtn = document.getElementById("btnJoinRoom");
-            if (joinInput && joinBtn) {
-              joinInput.value = cand.roomCode;
-              internalAutoMatchClick = true;
-              joinBtn.click();
-              internalAutoMatchClick = false;
-            }
-
-            setTimeout(() => {
-              if (modal) modal.classList.add("hidden");
-            }, 900);
-            setTimeout(() => {
-              deleteDoc(cand.ref).catch(() => {});
-            }, 5000);
-            return;
-          } catch (txErr) {
-            // 다른 유저가 먼저 잡았으면 다음 후보 확인
-          }
-        }
-
-        // 3. 대기자가 없으면 내가 호스트가 되어 4자리 방 생성 후 대기표 등록
-        const createBtn = document.getElementById("btnCreateRoom");
-        if (createBtn) {
-          internalAutoMatchClick = true;
-          createBtn.click();
-          internalAutoMatchClick = false;
-        }
-
-        const generatedCode = await waitForGeneratedRoomCode(4500);
-        if (!isMatchmaking) return;
-
-        if (!generatedCode) {
-          await cleanupMatchmaking(true);
-          alert("온라인 방 생성에 실패했습니다. 네트워크 상태를 확인 후 다시 시도해 주세요.");
-          return;
-        }
-
-        const ticketRef = await addDoc(collection(db, "matchmaking_queue"), {
-          hostUid: user.uid,
-          hostNickname: myNickname,
-          hostFriendCode: myFriendCode,
-          rankScore: myRp,
-          roomCode: generatedCode,
-          status: "waiting",
-          createdAt: Date.now()
-        });
-        activeTicketRef = ticketRef;
-
-        if (statusTxt) {
-          statusTxt.textContent = `📡 [${myTierInfo.tier.name}] 랭크 대기열 등록 완료! 상대 접속 대기 중...`;
-        }
-
-        matchUnsubscribe = onSnapshot(ticketRef, (docSnap) => {
-          if (!isMatchmaking) return;
-          const d = docSnap.data();
-          if (d && d.status === "matched") {
-            isMatchmaking = false;
-            currentMatchType = "ranked";
-            if (matchTimerId) {
-              clearInterval(matchTimerId);
-              matchTimerId = null;
-            }
-            const oppTier = getTierInfo(d.guestRankScore || 0).tier.name;
-            if (statusTxt) {
-              statusTxt.textContent = `🏆 공식 랭크전 매칭! [${oppTier}] ${d.guestNickname || "상대"} 님이 입장했습니다!`;
-            }
-            setTimeout(() => {
-              if (modal) modal.classList.add("hidden");
-            }, 800);
-            setTimeout(() => {
-              if (matchUnsubscribe) {
-                matchUnsubscribe();
-                matchUnsubscribe = null;
-              }
-              deleteDoc(ticketRef).catch(() => {});
-              activeTicketRef = null;
-            }, 5000);
-          }
-        });
-      } catch (err) {
-        await cleanupMatchmaking(true);
-        alert("매칭 서버 연결 오류: " + (err?.message || err));
-      }
-    };
 
     // =========================================================
     // 친구 ID 검색 · 추가 · 친선전 1:1 초대 (등급 점수 미반영)
@@ -2385,7 +2374,7 @@
       if (!box || !window.currentUserData) return;
       const friends = window.currentUserData.friends || [];
       if (friends.length === 0) {
-        box.innerHTML = `<div class="text-center text-xs text-slate-400 py-6">등록된 친구가 없습니다.<br/>위 입력창에 친구의 HC-XXXX 코드를 입력해 보세요!</div>`;
+        box.innerHTML = `<div class="text-center text-xs text-slate-400 py-6">등록된 친구가 없습니다.<br/>위 입력창에 친구의 HC-4자리 또는 8자리 코드를 입력해 보세요!</div>`;
         return;
       }
       box.innerHTML = friends
@@ -2409,8 +2398,8 @@
       const input = document.getElementById("friendSearchInput");
       if (!input || !auth.currentUser || !window.currentUserData) return;
       let raw = input.value.trim().toUpperCase();
-      if (/^\d{4}$/.test(raw)) raw = `HC-${raw}`;
-      if (!/^HC-\d{4}$/.test(raw)) {
+      if (/^(?:\d{4}|\d{8})$/.test(raw)) raw = `HC-${raw}`;
+      if (!/^HC-(?:\d{4}|\d{8})$/.test(raw)) {
         alert("친구 ID 형식을 정확히 입력해 주세요. (예: HC-2522)");
         return;
       }
@@ -2426,7 +2415,9 @@
           alert(`해당 ID(${raw})를 가진 플레이어를 찾을 수 없습니다.`);
           return;
         }
-        const targetDoc = snap.docs[0].data();
+        if(snap.size!==1)return alert('중복된 ID입니다. 친구가 다시 로그인한 뒤 새 번호를 확인해 주세요.');
+        const targetDoc=snap.docs[0].data();
+        if(!confirm((targetDoc.nickname||'플레이어')+' ('+raw+') 님을 친구로 추가할까요?'))return;
         const existing = window.currentUserData.friends || [];
         if (existing.some((f) => f.uid === targetDoc.uid)) {
           alert("이미 친구 목록에 등록된 플레이어입니다.");
@@ -2600,14 +2591,9 @@
     window.addEventListener('highclear:result', ({detail}) => {
       if (!detail || lastResultCycle === detail.cycle) return;
       lastResultCycle = detail.cycle;
-      const kind = detail.mode === 'p2p' ? currentMatchType :
-        detail.mode === 'ai' ? (detail.story ? 'story' : 'ai') : 'none';
-      if (kind === 'ranked') window.updateRankScore(detail.didWin);
-      else {
-        renderResultRankCard(false, 0, false);
-        syncOfficialRankUI();
-      }
-      if (['ranked','friend','story','ai'].includes(kind)) window.addSchoolClubPoints?.(detail.didWin, kind);
+      const kind = detail.mode==='p2p' ? (currentMatchType==='ranked_done'?'friend':currentMatchType) :
+        detail.mode==='ai'?(detail.story?'story':'ai'):'none';
+      recordFinish(kind,detail.didWin);
     });
 
     // 설정창 / 선수 생성 모달에서 닉네임 저장 시 상단 바 & Firestore에 즉시 반영
@@ -2701,7 +2687,7 @@
               friends: [],
               tierSystemV2: true
             };
-            await setDoc(userRef, userData);
+      userData=await registerCode(userRef,userData);
           } else {
             userData = snap.data();
             const updates = {};
@@ -2738,7 +2724,10 @@
             }
           }
 
-          window.currentUserData = userData;
+      try{userData=await checkFriendCode(userRef,userData);}catch(e){console.warn('friend check',e.code);}
+      if(auth.currentUser?.uid!==user.uid)return;
+      window.currentUserData=userData;
+      resumeResults();
           renderStatusBar(userData);
           listenIncomingInvites(user.uid);
           // main.js가 뒤늦게 닉네임을 로드했을 경우 한 번 더 확인
@@ -2767,7 +2756,7 @@
     // 🏫 학교스포츠클럽대회 (주간 학교 대항전 + 1인 평균 + 지난주 결과 + 경기 중 표시)
     // =========================================================
     let activeSchoolTab = "rank";
-    let lastSchoolPointSyncAt = 0;
+
 
     function getKstWeekInfo() {
       const now = new Date();
@@ -3046,56 +3035,7 @@
       }
     }
 
-    window.addSchoolClubPoints = async function (isWin, modeType) {
-      const user = auth.currentUser;
-      const ud = window.currentUserData;
-      if (!user || !ud || !ud.schoolId || !ud.schoolName) return;
-      const now = Date.now();
-      if (now - lastSchoolPointSyncAt < 4000) return;
-      lastSchoolPointSyncAt = now;
 
-      let pts = 0;
-      if (modeType === "ranked" || modeType === "ranked_done") pts = isWin ? 50 : 15;
-      else if (modeType === "friend") pts = isWin ? 25 : 10;
-      else if (modeType === "story") pts = isWin ? 20 : 5;
-      else if (modeType === "ai") pts = isWin ? 15 : 5;
-      else return;
-
-      const { weekKey, todayKey } = getKstWeekInfo();
-      const prevDaily = (ud.schoolDailyDate === todayKey) ? (Number(ud.schoolDailyPts) || 0) : 0;
-      const DAILY_CAP = 300;
-      const addPts = Math.min(pts, Math.max(0, DAILY_CAP - prevDaily));
-      if (addPts <= 0) {
-        showToast(`🏫 [${ud.schoolName}] 오늘 기여 한도(300점)를 모두 채웠습니다!`, 3000);
-        return;
-      }
-
-      const nextDaily = prevDaily + addPts;
-      ud.schoolDailyDate = todayKey;
-      ud.schoolDailyPts = nextDaily;
-
-      try {
-        await updateDoc(doc(db, "users", user.uid), {
-          schoolDailyDate: todayKey,
-          schoolDailyPts: nextDaily
-        });
-        await setDoc(doc(db, "school_weekly", weekKey, "schools", ud.schoolId), {
-          schoolName: ud.schoolName,
-          region: ud.schoolRegion || "",
-          level: ud.schoolLevel || "",
-          score: increment(addPts),
-          updatedAt: Date.now()
-        }, { merge: true });
-        await setDoc(doc(db, "school_weekly", weekKey, "schools", ud.schoolId, "members", user.uid), {
-          nickname: getActiveNickname(),
-          score: increment(addPts),
-          updatedAt: Date.now()
-        }, { merge: true });
-        showToast(`🏫 [${ud.schoolName}] +${addPts}점 적립! (오늘 ${nextDaily}/${DAILY_CAP}점)`, 3500);
-      } catch (e) {
-        console.warn("School club points sync skipped:", e);
-      }
-    };
 
     function setSchoolTabStyle(tabName) {
       activeSchoolTab = tabName;
