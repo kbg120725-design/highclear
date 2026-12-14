@@ -6119,8 +6119,8 @@ function spawnHitFX(wx, wy, wz, color = '#facc15', grade = 'good', isPower = fal
       state.impactLightTimer = 0.22;
     }
     // 5 delicate fast outward wind-streaks (stays crisp & never covers the shuttlecock!)
-    const cnt = isPower ? 6 : 4;
-    for (let i = 0; i < cnt; i++) {
+    const cnt=state.gfxQuality==='eco'?2:(isPower?6:4);
+    for (let i = 0; i < cnt && state.fxParticles.length<96; i++) {
       const ang = (i / cnt) * Math.PI * 2 + Math.random() * 0.35;
       const spd = (isPower ? 145 : 95) + Math.random() * 45;
       state.fxParticles.push({
@@ -6134,6 +6134,7 @@ function spawnHitFX(wx, wy, wz, color = '#facc15', grade = 'good', isPower = fal
 }
 
 function spawnDustPuff(wx, wz, count = 2) {
+  count=Math.min(count,state.gfxQuality==='eco'?2:6,Math.max(0,48-state.fxDust.length));
   for (let i = 0; i < count; i++) {
     const ang = Math.random() * Math.PI * 2;
     const spd = 8 + Math.random() * 14;
@@ -6153,6 +6154,7 @@ function spawnEmoteBubble(playerId, emoji) {
 }
 
 function spawnConfetti(count = 42) {
+  count=Math.min(count,state.gfxQuality==='eco'?14:70,Math.max(0,96-state.fxConfetti.length));
   const cols = ['#facc15', '#f43f5e', '#38bdf8', '#34d399', '#c084fc', '#fb923c'];
   for (let i = 0; i < count; i++) {
     state.fxConfetti.push({
@@ -6171,7 +6173,7 @@ function triggerJump(p) {
   if (p.stamina < 8) return;
   const fatigueJump = p.stamina < 25 ? 0.88 : 1.0;
   p.vy = 6.85 * fatigueJump; p.onGround = false; p.jumpBuffer = 0; p.jumpStretch = 1.0; p.stamina = Math.max(0, p.stamina - 14);
-  if (p.swingBufferTimer > 0 && p.swingBufferAct) p.swingBufferTimer = Math.max(p.swingBufferTimer, 0.46);
+  if (p.swingBufferTimer > 0 && p.swingBufferAct) p.swingBufferTimer = Math.max(p.swingBufferTimer, hcBuffer(p));
   audio.playShoeSqueak(0.62);
   spawnDustPuff(p.x, p.z, 4);
 }
@@ -6333,7 +6335,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
     const incomingPre = state.phase === 'rally' && aiAimX === null && shuttle.lastHitter !== p.id
       && ((p.id === 1 && (shuttle.vz > -0.25 || shuttle.z > -4.8)) || (p.id === 2 && (shuttle.vz < 0.25 || shuttle.z < 4.8)));
     if (incomingPre) {
-      p.swingBufferTimer = p.onGround ? 0.55 : 0.65;
+      p.swingBufferTimer = hcBuffer(p);
       p.swingBufferAct = buttonType;
     }
     return false;
@@ -6459,7 +6461,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
     const incomingToP = shuttle.lastHitter !== p.id && ((p.id === 1 && (shuttle.vz > -0.25 || shuttle.z > -1.2)) || (p.id === 2 && (shuttle.vz < 0.25 || shuttle.z < 1.2)));
     // 0.15s Pro Input Buffer + Auto-Lunge Assist: pressing slightly early buffers the shot instead of punishing with a whiff!
     if (aiAimX === null && incomingToP && dist < (p.onGround ? 7.8 : 8.2)) {
-      p.swingBufferTimer = p.onGround ? 0.55 : 0.65;
+      p.swingBufferTimer = hcBuffer(p);
       p.swingBufferAct = buttonType;
       // Gentle micro-lunge nudge toward shuttle if just half a step short!
       const dxS = shuttle.x - p.x, dzS = shuttle.z - p.z, dH = Math.hypot(dxS, dzS);
@@ -6480,9 +6482,9 @@ function attemptHit(p, buttonType, aiAimX = null) {
 
   // 5-Tier Precision Timing Evaluation (Sweet-Spot Distance -> Speed, Sharpness & Depth!)
   const rkSpec = p.racketSpec || RACKETS.bs12;
-  const rkCtrl = rkSpec.ctrlMul || 1.0;
-  const rkPwr  = rkSpec.powerMul || 1.0;
-  const rkSpd  = rkSpec.speedMul || 1.0;
+  const rkCtrl = hcFactor(rkSpec,'ctrlMul');
+  const rkPwr  = hcFactor(rkSpec,'powerMul');
+  const rkSpd  = hcFactor(rkSpec,'speedMul');
   const adjDist = dist / rkCtrl;
   const grade = adjDist <= 0.44 ? 'perfect'
               : (adjDist <= 0.78 ? 'great'
@@ -6593,6 +6595,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
     p.swingDuration = 0.38; p.swingTimer = 0.38;
     (p.id === 1 ? p2 : p1).splitStepTimer = 0.20;
     state.rallyCount++; if (state.rallyCount > state.bestRally) state.bestRally = state.rallyCount;
+  hcContact(p.id,grade);
   if (state.rallyCount >= 4 && state.rallyCount % 2 === 0) audio.playRallyTensionSwell(state.rallyCount);
     audio.playShuttleHit(shotType, grade);
   if ((shotType === 'under' || shotType === 'hairpin' || shotType === 'feint') && p.onGround && p.brakeSqueakCd <= 0) {
@@ -6885,6 +6888,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
 
   (p.id === 1 ? p2 : p1).splitStepTimer = 0.22;
   state.rallyCount++; if (state.rallyCount > state.bestRally) state.bestRally = state.rallyCount;
+  hcContact(p.id,grade);
 
   const isPowerShot = shotType === 'jumpSmash' || shotType === 'smash';
   audio.playShuttleHit(shotType, grade);
@@ -7044,6 +7048,8 @@ function updateAI(dt) {
   } else {
     cfg = { ...cfg, missSmash: state.aiDiff === 'easy' ? 0.38 : (state.aiDiff === 'normal' ? 0.14 : 0), allowEmerg: state.aiDiff !== 'easy' };
   }
+  const tactic=state.storyStageIdx==null?(userProfile.aiStyle||'auto'):'auto';
+  if(tactic!=='auto')cfg=hcAI(cfg,tactic);
 
   if (state.phase === 'serve' && state.server === 2) {
     p2.aiThinkTimer += dt;
@@ -7104,7 +7110,7 @@ function updateAI(dt) {
       // Tactical Style-Based Waiting Position (Stance) + Anti-Cheese Adaptation!
       const bossStylePos = (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx])
         ? STORY_STAGES[state.storyStageIdx].style
-        : (state.aiDiff === 'hard' ? 'legend' : (state.aiDiff === 'easy' ? 'clear' : 'corner'));
+        : tactic!=='auto'?tactic : (state.aiDiff === 'hard' ? 'legend' : (state.aiDiff === 'easy' ? 'clear' : 'corner'));
       const stanceMap = {
         net:       { z: -2.80, trackX: 0.20 }, // Front-court hunter (punishes drops, open to deep clears)
         drive:     { z: -3.08, trackX: 0.24 }, // Flat mid-front interceptor
@@ -7160,7 +7166,7 @@ function updateAI(dt) {
       if (shuttle.isSmash && shuttle.lastHitter !== 2) {
         // Defending a hard smash: high defensive lift or soft block, never an aggressive counter-smash!
         const defAimX = openSide * (0.12 + Math.random() * 0.30) * Math.max(0.35, cfg.cornerAim);
-        const defChoice = Math.random() < 0.72 ? 'clear' : 'drop';
+        const defChoice = Math.random() < (tactic==='defense'?.91:tactic==='net'?.38:.72) ? 'clear' : 'drop';
         attemptHit(p2, defChoice, defAimX);
       } else if (state.rallyCount === 1 && shuttle.hitGrade !== 'bad') {
         // Opening serve return: smooth rally-building clear or gentle drop
@@ -7174,8 +7180,9 @@ function updateAI(dt) {
           : openSide * (0.68 + Math.random() * 0.32) * cfg.cornerAim;
         let choice = 'clear';
         const spProb = cfg.smashProb ?? 0.42;
-        const bossStyle = (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) ? STORY_STAGES[state.storyStageIdx].style : '';
-        if (bossStyle === 'net' && Math.random() < 0.58) {
+        const bossStyle = (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) ? STORY_STAGES[state.storyStageIdx].style : tactic;
+        if(tactic==='defense'&&Math.random()<.48)choice=p1.z>4.1?'drop':'clear';
+      else if (bossStyle === 'net' && Math.random() < 0.58) {
           choice = (Math.abs(p2.z) < 3.0 && p1.z < 2.5) ? 'clear' : 'drop';
         } else if (bossStyle === 'drive' && shuttle.y >= 1.2 && shuttle.y <= 2.2 && Math.random() < 0.65) {
           choice = (p1.z < 3.1 && shuttle.y >= 1.55 && Math.random() < 0.45) ? 'drivenClear' : 'smash';
@@ -7279,10 +7286,10 @@ function updatePlayerPhysics(p, dt, speedScale = 1.0) {
     return;
   }
 
-  const moveSpeed = 6.15 * speedScale * ((p.racketSpec && p.racketSpec.speedMul) ? (0.5 + p.racketSpec.speedMul * 0.5) : 1.0);
+  const moveSpeed=6.15*speedScale*(.5+.5*hcFactor(p.racketSpec,'speedMul'));
   // Smooth athletic inertia (responsive yet weighty — zero twitchy '샤샤샥' snapping!)
-  p.vx = damp(p.vx, p.moveX * moveSpeed, p.onGround ? 26.0 : 12.0, dt);
-  p.vz = damp(p.vz, p.moveZ * moveSpeed, p.onGround ? 26.0 : 12.0, dt);
+  p.vx = damp(p.vx, p.moveX * moveSpeed, hcAccel(p), dt);
+  p.vz = damp(p.vz, p.moveZ * moveSpeed, hcAccel(p), dt);
 
   if (!p.onGround) {
     p.vy -= 19.5 * dt; p.y += p.vy * dt;
@@ -7321,6 +7328,7 @@ function beginResultCycle() {
   state.resultCycle = (state.resultCycle || 0) + 1;
   state.resultHandled = false;
   state.pendingLine = null;
+  state.hcStats=[hcBlank(),hcBlank()];
   document.getElementById('reviewOverlay')?.classList.add('hidden');
 }
 function resolveLine(reviewed) {
@@ -7353,6 +7361,7 @@ function awardPoint(winnerId, reasonText, allowChallenge = false) {
   }
   state.pointPauseTimer = 2.55;
   const smashWinner = !!shuttle.isSmash && shuttle.lastHitter === winnerId;
+  hcPoint(winnerId);
 
   const serviceOver = state.server !== winnerId;
   state.server = winnerId;
@@ -7442,7 +7451,7 @@ function awardPoint(winnerId, reasonText, allowChallenge = false) {
       const matchWinner = state.p1Sets >= 2 ? 1 : 2;
       state.phase = 'matchOver'; audio.playWin(); audio.playCrowdCheer(1.3); spawnConfetti(60);
       if (isP2PAuthoritativeHost()) {
-        const _ovPkt = { t: 'over', w: matchWinner, s1: state.p1Sets, s2: state.p2Sets, br: state.bestRally }; sendToP2PPlayers(_ovPkt, false);
+        const _ovPkt = { t: 'over', stats:state.hcStats, w: matchWinner, s1: state.p1Sets, s2: state.p2Sets, br: state.bestRally }; sendToP2PPlayers(_ovPkt, false);
       }
       const cycle = state.resultCycle;
       setTimeout(() => {
@@ -7494,6 +7503,7 @@ function resetServePosition() {
   shuttle.vx = 0; shuttle.vy = 0; shuttle.vz = 0;
   shuttle.inPlay = false; shuttle.lastHitter = 0; shuttle.hitLockTimer = 0; shuttle.isSmash = false; shuttle.isCounterDrive = false; shuttle.isNetPush = false; shuttle.isDrivenClear = false; shuttle.feintReadable = false;
   state.shuttleTrail = []; state.rallyCount = 0; state.phase = 'serve'; state.serveClock = 8.0; state.serveWarnSec = 4; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden');
+  for(const pl of [p1,p2]){pl.swingBufferAct=null;pl.swingBufferTimer=0;pl.jumpBuffer=0;}
   updateHud();
 }
 
@@ -9379,6 +9389,7 @@ function setupConn(conn) {
       applyHandednessToPlayer(myP, userProfile.handedness || 'right');
       } catch (gearErr) { console.warn('P2P gear sync warn:', gearErr); }
       if (state.p2pRole === 'guest' && (msg.wp === 7 || msg.wp === 11 || msg.wp === 21)) {
+    hcAcceptStats(msg.stats);
         state.winPoints = msg.wp;
       }
       if (state.p2pRole === 'host') {
@@ -9545,6 +9556,7 @@ function setupConn(conn) {
         shuttle.isSmash = Boolean(msg.sm); shuttle.isDrivenClear = Boolean(msg.dc); shuttle.isNetPush = Boolean(msg.np); shuttle.isCounterDrive = Boolean(msg.cd); shuttle.feintReadable = Boolean(msg.fr);
         state.phase = 'rally';
         state.rallyCount = validSrv ? 1 : (state.rallyCount + 1);
+      if(validRly)hcContact(hId,shuttle.hitGrade);
         if (state.rallyCount > state.bestRally) state.bestRally = state.rallyCount;
         state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
         hPl.swingMotion = msg.m || 'fhOverhead'; hPl.swingDuration = msg.d || 0.33; hPl.swingTimer = hPl.swingDuration;
@@ -9963,7 +9975,7 @@ function bindTouchControls() {
         triggerHaptic(16);
         if (!attemptHit(p, 'smash', null) && state.phase === 'rally') {
           p.swingBufferAct = 'smash';
-          p.swingBufferTimer = p.onGround ? 0.55 : 0.65;
+          p.swingBufferTimer = hcBuffer(p);
         }
       } else if (act === 'clear' || act === 'drop') {
         if (btn._holdTimer) { clearTimeout(btn._holdTimer); btn._holdTimer = null; }
@@ -9976,7 +9988,7 @@ function bindTouchControls() {
         }
         if (state.phase === 'rally') {
           p.swingBufferAct = act;
-          p.swingBufferTimer = p.onGround ? 0.55 : 0.65;
+          p.swingBufferTimer = hcBuffer(p);
         }
         const isClearBtn = (act === 'clear');
         const specialAct = isClearBtn ? 'drivenClear' : 'feint';
@@ -10026,7 +10038,7 @@ function bindTouchControls() {
           const curP = getLocalControlledPlayer();
           if (!attemptHit(curP, act, null)) {
             curP.swingBufferAct = act;
-            curP.swingBufferTimer = curP.onGround ? 0.45 : 0.56;
+            curP.swingBufferTimer = hcBuffer(curP);
           }
         }
       }
@@ -10140,7 +10152,7 @@ window.addEventListener('keydown', (e) => {
   const _bufShot = (pl, act) => {
     if (!attemptHit(pl, act) && state.phase === 'rally') {
       pl.swingBufferAct = act;
-      pl.swingBufferTimer = pl.onGround ? 0.42 : 0.54;
+      pl.swingBufferTimer = hcBuffer(pl);
     }
   };
   if (code === 'Space') { triggerJump(p); if (isP2pGuest) sendP2PAction({ j: 1 }); }
@@ -12534,8 +12546,7 @@ function renderEquipSheet() {
   const emojiMap = { minjun: '👦', seoyeon: '👧', taeo: '👦', taehee: '👧', sijun: '🧑', siyeon: '👩', jia: '👧' };
   document.getElementById('equipCharAvatar').textContent = emojiMap[cp.id] || '👦';
   document.getElementById('equipCharName').textContent = `${getDisplayNickname()} (${cp.name})`;
-  const _eqR = getRankInfo(userProfile.trophies || 0);
-  document.getElementById('equipCharTier').innerHTML = `<span class="inline-flex items-center gap-1">${makeTierEmblemSVG(_eqR.idx, 18)}<span>${_eqR.name} · ${_eqR.isMax ? `${_eqR.tierRp} RP` : `${_eqR.tierRp}/100 RP`}</span></span>`;
+  window.hcSyncRank?.();
   document.getElementById('equipRecordMini').textContent = `최고 ${userProfile.recordSpeedKmh || 0}km/h · 스토리 ${userProfile.storyCleared || 0}/${STORY_STAGES.length} · ${getTotalStoryStars()}★`;
 
   const eqOut = SHOP_ITEMS.outfit.find((x) => x.id === userProfile.equippedOutfit) || SHOP_ITEMS.outfit[0];
@@ -12739,7 +12750,7 @@ function getRankInfo(trophies = userProfile.trophies || 0) {
   };
 }
 function getRankTier() {
-  return getRankInfo(userProfile.trophies || 0).name;
+  return window.hcTierName?.() || '게스트';
 }
 
 function loadProfile() {
@@ -12778,12 +12789,7 @@ function loadProfile() {
       if (!validOutfitIds.has(userProfile.equippedOutfit)) userProfile.equippedOutfit = 'default';
     }
   } catch (_) {}
-  // One-time silent purge of any stale browser Cache Storage entries
-  try {
-    if ('caches' in window && window.caches?.keys) {
-      window.caches.keys().then((ks) => ks.forEach((k) => window.caches.delete(k))).catch(() => {});
-    }
-  } catch (_) {}
+
 }
 
 let _profileSaveDirty = false;
@@ -12830,48 +12836,124 @@ function applyNickname(raw) {
 }
 
 function refreshProfileUI() {
-  const rInfo = getRankInfo(userProfile.trophies || 0);
-  const nick = getDisplayNickname();
-  const hem = document.getElementById('homeTierEmblem'); if (hem) hem.innerHTML = makeTierEmblemSVG(rInfo.idx, 32);
-  const hb = document.getElementById('homeRankBadge'); if (hb) hb.textContent = `${rInfo.name} · ${nick}`;
-  const hr = document.getElementById('homeRecordText');
-  if (hr) hr.textContent = `${rInfo.isMax ? `${rInfo.tierRp} RP` : `${rInfo.tierRp}/100 RP`} · ${userProfile.wins}승 ${userProfile.losses}패`;
+  hcXPView();window.hcSyncRank?.();
   const hc = document.getElementById('homeCoinsText'); if (hc) hc.textContent = `${userProfile.coins || 0} P`;
   const sni = document.getElementById('settingsNickInput'); if (sni && document.activeElement !== sni) sni.value = userProfile.nickname || '';
-  const stem = document.getElementById('settingsTierEmblem');
-  if (stem) stem.innerHTML = makeTierEmblemSVG(rInfo.idx, 40);
-  const st = document.getElementById('settingsRankTier');
-  if (st) st.textContent = `${rInfo.name} · ${rInfo.isMax ? `${rInfo.tierRp} RP` : `${rInfo.tierRp}/100 RP`}${userProfile.demotionShield ? ' 🛡️' : ''}`;
-  const stBar = document.getElementById('settingsTierBar');
-  if (stBar) stBar.style.width = `${rInfo.pct}%`;
-  const stNext = document.getElementById('settingsTierNext');
-  if (stNext) stNext.textContent = rInfo.isMax ? '최고 등급 👑' : `${rInfo.nextName}까지 ${rInfo.rem} RP`;
+
   const rw = document.getElementById('recWinLoss'); if (rw) rw.textContent = `${userProfile.wins}승 ${userProfile.losses}패`;
   const rs = document.getElementById('recBestStreak'); if (rs) rs.textContent = `${userProfile.bestStreak}연승`;
   const rm = document.getElementById('recMaxSpeed'); if (rm) rm.textContent = `${userProfile.recordSpeedKmh} km/h`;
   const rp = document.getElementById('recPerfects'); if (rp) rp.textContent = `${userProfile.totalPerfects}회`;
 }
 
-function applyGraphicsQuality(q) {
-  state.gfxQuality = q === 'eco' ? 'eco' : 'high';
-  userProfile.gfxQuality = state.gfxQuality;
-  const isHigh = state.gfxQuality === 'high';
-  const useShadow = isHigh && !isMobileViewport;
-  renderer.shadowMap.enabled = useShadow;
-  mainLight.castShadow = useShadow;
-  const bH = document.getElementById('btnGfxHigh');
-  const bE = document.getElementById('btnGfxEco');
-  if (bH && bE) {
-    bH.className = isHigh
-      ? 'py-1.5 rounded-lg text-[11px] font-black border bg-emerald-500/25 border-emerald-400 text-emerald-200'
-      : 'py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
-    bE.className = !isHigh
-      ? 'py-1.5 rounded-lg text-[11px] font-black border bg-emerald-500/25 border-emerald-400 text-emerald-200'
-      : 'py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300';
-  }
-  handleResize();
-  saveProfile();
+// Device development and rally statistics. Only the scoring host counts online contacts.
+function hcXP(){return Math.max(0,Math.floor(Number(userProfile.playerXP)||0));}
+function hcLevel(x){return 1+Math.floor(x/200);}
+function hcGrant(value){
+  const prev=hcXP(); userProfile.playerXP=prev+value;
+  return hcLevel(prev)<hcLevel(hcXP());
 }
+function hcXPView(){
+  const x=hcXP(),label='Lv.'+hcLevel(x)+' · '+x%200+'/200 EXP';
+  const el=document.getElementById('hcXP');if(el)el.textContent=label;
+  const bar=document.getElementById('hcXPBar');if(bar)bar.style.width=(x%200/2)+'%';
+  const note=document.getElementById('hcXPInfo');if(note)note.textContent='선수 레벨 '+hcLevel(x)+'  ·  누적 '+x+' EXP  ·  이 기기에 저장';
+}
+function hcBlank(){return {points:0,contacts:0,perfect:0,smash:0,drop:0,net:0,out:0,serve:0};}
+function hcContact(id,grade){
+  if(state.mode==='practice'||(state.mode==='p2p'&&!isP2PAuthoritativeHost()))return;
+  const a=state.hcStats?.[id-1]; if(!a)return;
+  a.contacts++;if(grade==='perfect')a.perfect++;
+}
+function hcPoint(id){
+  const stats=state.hcStats;if(!stats)return;
+  stats[id-1].points++;
+  const h=shuttle.lastHitter;
+  if(!h){stats[2-id].serve++;return;}
+  const a=stats[h-1];if(!a)return;
+  if(h===id){
+    if(shuttle.isSmash)a.smash++;
+    else if(shuttle.shotStyle==='drop' && state.rallyCount>1)a.drop++;
+  }else if(state.rallyCount===1)a.serve++;
+  else if(h===1?shuttle.z>=0:shuttle.z<=0)a.net++;
+  else a.out++;
+}
+function hcAcceptStats(rows){
+  if(!Array.isArray(rows)||rows.length!==2)return;
+  const keys=Object.keys(hcBlank());
+  if(rows.every(a=>a&&keys.every(k=>Number.isSafeInteger(a[k])&&a[k]>=0&&a[k]<=100000)))
+    state.hcStats=rows.map(a=>Object.fromEntries(keys.map(k=>[k,a[k]])));
+}
+function hcReport(watching,localId){
+  const box=document.getElementById('hcReport');
+  if(!box)return;
+  const rows=state.hcStats||[hcBlank(),hcBlank()];
+  const local=state.mode==='local'||watching;
+  const [a,b]=local||localId===1?rows:[rows[1],rows[0]];
+  const row=(label,x,y)=>'<div><b>'+x+'</b><span>'+label+'</span><b>'+y+'</b></div>';
+  const rate=t=>t.contacts?Math.round(100*t.perfect/t.contacts)+'%':'—';
+  const valid=t=>t.contacts?Math.round(100*Math.max(0,t.contacts-t.out-t.net)/t.contacts)+'%':'—';
+  document.getElementById('hcRows').innerHTML=row('경기 분석',local?'1P':'나',local?'2P':'상대')+
+    row('전체 득점',a.points,b.points)+row('스매시 득점',a.smash,b.smash)+row('드롭 득점',a.drop,b.drop)+
+    row('네트 실수',a.net,b.net)+row('아웃',a.out,b.out)+row('서브 실수',a.serve,b.serve)+
+    row('랠리 타격',a.contacts,b.contacts)+row('유효 타구율',valid(a),valid(b))+row('퍼펙트 비율',rate(a),rate(b));
+  box.open=false;
+  const xp=document.getElementById('hcGain');
+  xp.textContent=local?'':('Lv.'+hcLevel(hcXP())+'   +'+state.hcGain+' EXP'+(state.hcUp?'  ·  레벨 업!':''));
+}
+function hcFactor(spec,key){
+  if(state.mode==='p2p' && window.hcIsRanked?.())return 1;
+  const x=Number(spec?.[key])||1;
+  return Math.max(.94,Math.min(1.06,1+(x-1)*.70));
+}
+function hcAI(base,style){
+  const cfg={...base};
+  if(style==='smash'){cfg.smashProb+=.20;cfg.jumpProb+=.12;cfg.err*=1.10;}
+  if(style==='defense'){cfg.smashProb*=.55;cfg.missSmash*=.6;cfg.recovSpd+=.08;cfg.hitWindow+=.05;}
+  if(style==='net'){cfg.smashProb*=.6;cfg.cornerAim+=.06;cfg.jumpProb*=.65;}
+  if(style==='corner'){cfg.cornerAim+=.14;cfg.smashProb*=.76;cfg.err*=.90;}
+  for(const k of ['cornerAim','jumpProb','smashProb','recovSpd'])cfg[k]=Math.min(.98,cfg[k]);
+  return cfg;
+}
+function hcPreferences(){
+  const style=document.getElementById('hcStyle'), response=document.getElementById('hcResponse');
+  if(!style||!response)return;
+  const explain=()=>{
+    document.getElementById('hcStyleHint').textContent=({
+      auto:'난이도에 맞춰 전술을 선택해요.',smash:'후방에서 점프 스매시를 자주 시도해요.',
+      defense:'수비 범위가 넓고 높은 클리어를 선호해요.',net:'네트 가까이에서 짧은 드롭을 노려요.',
+      corner:'빈 곳과 코트 양 끝으로 공격해요.'
+    })[style.value]||'';
+  };
+  style.value=userProfile.aiStyle||'auto';response.value=userProfile.response||'balanced';explain();
+  style.onchange=()=>{userProfile.aiStyle=style.value;explain();saveProfile();};
+  response.onchange=()=>{userProfile.response=response.value;saveProfile();};
+}
+function hcBuffer(p){
+  if(state.mode==='p2p'||state.mode==='local')return p.onGround?.45:.55;
+  return (userProfile.response==='quick'?.26:userProfile.response==='assist'?.56:.42)+(p.onGround?0:.10);
+}
+function hcAccel(p){
+  if(!p.onGround)return 12;
+  if(state.mode==='p2p'||state.mode==='local'||p.id!==1)return 26;
+  return userProfile.response==='quick'?38:userProfile.response==='assist'?23:28;
+}
+function hcDpr(q,mobile){
+  return q==='eco'?1:q==='standard'?1.35:q==='high'?(mobile?1.65:2):(_autoDprDown?1.2:mobile?1.5:2);
+}
+function applyGraphicsQuality(q) {
+  const modes=['auto','eco','standard','high'];
+  state.gfxQuality=modes.includes(q)?q:'auto';
+  userProfile.gfxQuality=state.gfxQuality;userProfile.graphicsV3=true;
+  _autoShadowDown=false;_autoDprDown=false;_lowFpsAccum=0;_fpsEmaMs=16.6;
+  const shadow=!isMobileViewport&&['auto','high'].includes(state.gfxQuality);
+  renderer.shadowMap.enabled=shadow;mainLight.castShadow=shadow;
+  document.querySelectorAll('[data-hcgfx]').forEach(el=>{
+    el.setAttribute('aria-pressed',String(el.dataset.hcgfx===state.gfxQuality));
+  });
+  handleResize();saveProfile();
+}
+
 
 
 function planNextMachineFeed() {
@@ -13082,9 +13164,9 @@ function handlePracticePoint(winnerId, reasonText) {
           audio.playWin(); spawnConfetti(55);
           if (!userProfile.tutorialDone) {
             userProfile.tutorialDone = true;
-            userProfile.trophies = (userProfile.trophies || 0) + 30;
+      hcGrant(30);
             saveProfile();
-            showCallout('🎓 아카데미 전체 수료! 보너스 +30 RP (계속 자유 연습 가능!)', 'bg-amber-400 border-slate-950 text-slate-950');
+            showCallout('🎓 아카데미 전체 수료! 보너스 +30 EXP (계속 자유 연습 가능!)', 'bg-amber-400 border-slate-950 text-slate-950');
           } else {
             showCallout('🔥 종합 훈련 완벽 달성! 머신 방향을 바꿔가며 계속 연습해보세요!', 'bg-amber-400 border-slate-950 text-slate-950');
           }
@@ -13131,6 +13213,7 @@ function showResultModal(winnerId) {
     if (el) el.style.display = watching ? 'none' : '';
   }
   if (watching) {
+    hcReport(true,1);
     document.getElementById('resultEmoji').textContent = '🏸';
     document.getElementById('resultTitle').textContent = '관전 종료 · ' + winnerId + 'P 승리';
     document.getElementById('resultSub').textContent = '세트 ' + state.p1Sets + ' : ' + state.p2Sets + ' · 최장 랠리 ' + state.bestRally + '회';
@@ -13139,10 +13222,12 @@ function showResultModal(winnerId) {
   }
   const localId = getLocalControlledPlayer().id;
   const didWin = winnerId === localId;
+  if(state.hcStats){
+    const own=state.hcStats[localId-1];
+    state.perfectCount=own.perfect;state.smashWinners=own.smash;
+  }
   let isNewRecord = false;
-  const prevInfo = getRankInfo(userProfile.trophies || 0);
-  let rpDelta = 0;
-  let shieldUsed = false;
+  state.hcGain=0;state.hcUp=false;
   if (state.mode !== 'local') {
     const isP2pMatch = (state.mode === 'p2p');
     if (didWin) {
@@ -13150,39 +13235,15 @@ function showResultModal(winnerId) {
       trackDailyMission('win', 1);
       userProfile.winStreak++;
       if (userProfile.winStreak > userProfile.bestStreak) userProfile.bestStreak = userProfile.winStreak;
-      if (isP2pMatch) {
-        const streakBonus = userProfile.winStreak >= 3 ? 10 : (userProfile.winStreak >= 2 ? 5 : 0);
-        const speedBonus = state.maxSpeedKmh >= 300 ? 5 : 0;
-        rpDelta = 25 + streakBonus + speedBonus;
-      } else {
-        rpDelta = 10;
-      }
-      userProfile.trophies = Math.max(0, (userProfile.trophies || 0) + rpDelta);
-      const nextInfo = getRankInfo(userProfile.trophies);
-      if (nextInfo.idx > prevInfo.idx) userProfile.demotionShield = true;
+
     } else {
       userProfile.losses++;
       userProfile.winStreak = 0;
-      if (isP2pMatch) {
-        const rawAfter = (userProfile.trophies || 0) - 15;
-        if (rawAfter < prevInfo.min && prevInfo.idx > 0 && userProfile.demotionShield) {
-          // FC Online style 1-match demotion shield right after promotion!
-          userProfile.trophies = prevInfo.min;
-          userProfile.demotionShield = false;
-          rpDelta = prevInfo.min - prevInfo.totalRp;
-          shieldUsed = true;
-        } else if (rawAfter < prevInfo.min && prevInfo.idx > 0) {
-          // Demote to lower tier at 75 RP (prevInfo.min - 25)
-          userProfile.trophies = Math.max(0, prevInfo.min - 25);
-          rpDelta = userProfile.trophies - prevInfo.totalRp;
-        } else {
-          userProfile.trophies = Math.max(0, rawAfter);
-          rpDelta = userProfile.trophies - prevInfo.totalRp;
-        }
-      } else {
-        rpDelta = 0;
-      }
+
     }
+    state.hcGain=(isP2pMatch?(didWin?50:20):(didWin?30:12))+Math.min(15,Math.max(0,userProfile.winStreak-1)*5);
+    state.hcUp=hcGrant(state.hcGain);
+    if(state.hcUp)spawnConfetti(50);
     let coinDelta = 0;
     let earnedStarsNow = 0, unlockedStoryRewards = [];
     if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
@@ -13230,45 +13291,8 @@ function showResultModal(winnerId) {
     }
     saveProfile();
   }
-  const rInfo = getRankInfo(userProfile.trophies || 0);
-  const promoted = rInfo.idx > prevInfo.idx;
-  const demoted = rInfo.idx < prevInfo.idx;
-  if (promoted) spawnConfetti(70);
-  const tCard = document.getElementById('trophyRewardCard');
-  if (tCard) {
-    tCard.classList.toggle('hidden', state.mode === 'local');
-    const remEl = document.getElementById('resTierEmblem');
-    if (remEl) remEl.innerHTML = makeTierEmblemSVG(rInfo.idx, 44);
-    document.getElementById('resRankTier').textContent = rInfo.name;
-    const badgeEl = document.getElementById('resRankUpBadge');
-    if (badgeEl) {
-      if (promoted) {
-        badgeEl.textContent = '🎉 승급!';
-        badgeEl.className = 'px-2 py-0.5 rounded-lg bg-amber-400 border border-slate-950 text-[10px] font-black text-slate-950 animate-bounce';
-      } else if (demoted) {
-        badgeEl.textContent = '📉 강등';
-        badgeEl.className = 'px-2 py-0.5 rounded-lg bg-rose-500 border border-slate-950 text-[10px] font-black text-white';
-      } else if (shieldUsed) {
-        badgeEl.textContent = '🛡️ 강등 보호';
-        badgeEl.className = 'px-2 py-0.5 rounded-lg bg-sky-400 border border-slate-950 text-[10px] font-black text-slate-950';
-      } else {
-        badgeEl.className = 'hidden';
-      }
-    }
-    const dEl = document.getElementById('resTrophyDelta');
-    if (dEl) {
-      const sign = rpDelta > 0 ? '+' : '';
-      dEl.textContent = `${sign}${rpDelta} RP`;
-      dEl.className = rpDelta >= 0
-        ? 'brawl-pill px-2.5 py-0.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-black'
-        : 'brawl-pill px-2.5 py-0.5 rounded-lg bg-rose-500 text-white text-xs font-black';
-    }
-    document.getElementById('resTrophyBar').style.width = `${rInfo.pct}%`;
-    document.getElementById('resTrophyNow').textContent = rInfo.isMax ? `👑 자강 ${rInfo.tierRp} RP` : `${rInfo.tierRp} / 100 RP`;
-    document.getElementById('resTrophyNext').textContent = rInfo.isMax
-      ? '최고 티어 달성! 👑'
-      : `${rInfo.nextName} 승급까지 ${rInfo.rem} RP`;
-  }
+  document.getElementById('trophyRewardCard').classList.toggle('hidden',state.mode==='local');
+  hcReport(false,localId);
   document.getElementById('resultModal').classList.remove('hidden');
   document.getElementById('resultEmoji').textContent = didWin ? '🏆' : '🔥';
   document.getElementById('resultTitle').textContent = state.mode === 'local' ? (winnerId === 1 ? '1P 승리!' : '2P 승리!') : (didWin ? '승리했습니다!' : '아쉬운 패배!');
@@ -13976,8 +14000,7 @@ document.querySelectorAll('.mdir-btn').forEach((b) => {
 document.getElementById('btnSkipTutorial').onclick = () => {
   document.getElementById('btnMenu').click();
 };
-document.getElementById('btnGfxHigh').onclick = () => applyGraphicsQuality('high');
-document.getElementById('btnGfxEco').onclick = () => applyGraphicsQuality('eco');
+document.querySelectorAll('[data-hcgfx]').forEach(b=>b.onclick=()=>applyGraphicsQuality(b.dataset.hcgfx));
 document.getElementById('btnCopyRoomLink').onclick = () => {
   if (!state.p2pRoomCode) return;
   const base = `${window.location.origin}${window.location.pathname}`;
@@ -14520,19 +14543,20 @@ document.getElementById('btnFullscreen').onclick = () => {
 };
 
 let _lastResizeW = 0, _lastResizeH = 0;
+let _fpsEmaMs = 16.6, _lowFpsAccum = 0, _autoShadowDown = false, _autoDprDown = false;
 function handleResize() {
   const w = window.innerWidth || document.documentElement.clientWidth || 360;
   const h = window.innerHeight || document.documentElement.clientHeight || 640;
   if (w < 16 || h < 16) return;
   _lastResizeW = w; _lastResizeH = h;
-  const dprCap = state.gfxQuality === 'eco' ? 1.15 : (isMobileViewport ? 1.5 : 2);
+  const dprCap=hcDpr(state.gfxQuality,isMobileViewport);
   const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h);
-  if (composer) {
-    composer.setPixelRatio(dpr);
-    composer.setSize(w, h);
-    if (bloomPass) bloomPass.setSize(w, h);
+  if(composer){
+    const renderBloom=!isMobileViewport && !_autoDprDown && !['eco','standard'].includes(state.gfxQuality);
+    composer.setPixelRatio(renderBloom?dpr:1);
+    composer.setSize(renderBloom?w:64,renderBloom?h:64);
   }
   const fxDpr = Math.min(dpr, isMobileViewport ? 1.25 : 2);
   fxCanvas.width = Math.floor(w * fxDpr); fxCanvas.height = Math.floor(h * fxDpr);
@@ -14585,7 +14609,7 @@ window.addEventListener('error', (ev) => {
   window._hcGlobalErrShown = true;
   try { showCallout('⚠️ 실행 오류: ' + (ev?.message || 'unknown').slice(0, 65), 'bg-rose-950/95 border-rose-400 text-rose-200'); } catch (_) {}
 });
-let _fpsEmaMs = 16.6, _lowFpsAccum = 0, _autoShadowDown = false, _autoDprDown = false;
+
 function animate(now) {
   requestAnimationFrame(animate);
   if (document.hidden) { lastTime = now; return; }
@@ -14594,7 +14618,7 @@ function animate(now) {
   const frameMs = Math.max(0, Math.min(100, now - lastTime));
   const rawDt = Math.min(0.05, frameMs / 1000);
   lastTime = now;
-  if (state.phase === 'rally') {
+  if(state.phase==='rally'&&state.gfxQuality==='auto'){
     _fpsEmaMs = _fpsEmaMs * 0.94 + frameMs * 0.06;
     if (!_autoShadowDown && renderer.shadowMap.enabled) {
       if (_fpsEmaMs > 20.5) {
@@ -14608,13 +14632,12 @@ function animate(now) {
       } else {
         _lowFpsAccum = Math.max(0, _lowFpsAccum - rawDt * 0.5);
       }
-    } else if (!_autoDprDown && renderer.getPixelRatio() > 1.55) {
+    } else if (!_autoDprDown && renderer.getPixelRatio() > 1.21) {
       if (_fpsEmaMs > 24.0) {
         _lowFpsAccum += rawDt;
         if (_lowFpsAccum > 1.2) {
           _autoDprDown = true;
-          renderer.setPixelRatio(1.5);
-          if (composer) composer.setPixelRatio(1.5);
+          handleResize();
         }
       } else {
         _lowFpsAccum = Math.max(0, _lowFpsAccum - rawDt * 0.5);
@@ -14815,7 +14838,7 @@ function animate(now) {
         } else if (!isSpectator) {
         const { ix, iy } = getGuestInputVec();
         const gMoveX = -ix, gMoveZ = -iy;
-        const gSpd = 6.15 * ((p2.racketSpec && p2.racketSpec.speedMul) ? (0.5 + p2.racketSpec.speedMul * 0.5) : 1.0);
+  const gSpd=6.15*(.5+.5*hcFactor(p2.racketSpec,'speedMul'));
         p2.vx = damp(p2.vx, gMoveX * gSpd, p2.onGround ? 26.0 : 12.0, dt);
         p2.vz = damp(p2.vz, gMoveZ * gSpd, p2.onGround ? 26.0 : 12.0, dt);
         const gSpdNow = Math.hypot(p2.vx, p2.vz);
@@ -15283,7 +15306,7 @@ function animate(now) {
     camera.lookAt(0, 0.65, 0.25);
   }
   try {
-    if (state.gfxQuality === 'eco' || isMobileViewport || !composer) renderer.render(scene, camera);
+    if (['standard','eco'].includes(state.gfxQuality) || _autoDprDown || isMobileViewport || !composer) renderer.render(scene, camera);
     else composer.render();
   } catch (renderErr) {
     if (!window._hcRenderErrShown) {
@@ -15339,7 +15362,7 @@ const _unlockBgmOnGesture = () => {
 window.addEventListener('pointerdown', _unlockBgmOnGesture, { passive: true });
 window.addEventListener('keydown', _unlockBgmOnGesture, { passive: true });
 state.camMode = userProfile.camMode === 'wide' ? 'wide' : 'hero';
-_safeBoot('gfx', () => applyGraphicsQuality(userProfile.gfxQuality || 'high'));
+_safeBoot('gfx',()=>{hcPreferences();applyGraphicsQuality(userProfile.graphicsV3 ? userProfile.gfxQuality : (userProfile.gfxQuality==='eco'?'eco':'auto'));});
 _safeBoot('resize', () => handleResize());
 _safeBoot('cosmetics', () => applyCosmeticsToPlayer(p1));
 _safeBoot('profileUI', () => refreshProfileUI());

@@ -277,6 +277,16 @@
       display: inline-flex;
     }
   </style>
+<style>
+.hcOptions,#hcReport{background:#101e34;border:1px solid #2b425f;border-radius:14px;padding:12px;color:#e0f2fe;font-size:12px;text-align:left}
+.hcOptions>div{display:flex;gap:8px;margin-top:6px}.hcOptions label{flex:1;font-weight:800;min-width:0}
+.hcOptions select,.hcGfx button{display:block;min-height:36px;background:#192c48;color:white;font-weight:800;border-radius:9px;border:1px solid #395373;padding:5px}
+.hcOptions select{width:100%;margin-top:5px}.hcGfx button{flex:1}.hcGfx button[aria-pressed=true]{background:#07453e;border-color:#34d399;color:#a7f3d0}
+.hcOptions p,#hcReport small{color:#bad0e6;font-size:11px;line-height:1.5;margin:5px 0 0}
+#hcReport{margin-bottom:12px;padding:10px 12px}#hcReport summary{cursor:pointer;color:#93e4ff;font-weight:bold}
+#hcRows>div{display:grid;grid-template-columns:1fr 1.5fr 1fr;text-align:center;border-bottom:1px solid #263955;padding:5px 0;font-variant-numeric:tabular-nums}
+#hcRows b:first-child,#hcGain{color:#6ee7b7}#hcRows b:last-child{color:#fbbf24}#hcGain{font-weight:900;font-size:13px;margin:0 0 8px}
+</style>
 </head>
 <body class="in-menu flex flex-col bg-[#060a14] text-slate-100">
 
@@ -549,6 +559,7 @@
                 <div class="w-full h-1.5 bg-slate-950/90 rounded-full overflow-hidden border border-slate-700/70">
                   <div id="homeTierBar" class="h-full bg-gradient-to-r from-sky-400 to-amber-300 transition-all duration-500" style="width: 0%"></div>
                 </div>
+<div id="hcXP" style="color:#6ee7b7;font-size:10px;font-weight:800">Lv.1 · 0/200 EXP</div>
               </div>
             </button>
 
@@ -944,7 +955,7 @@
       </div>
 
       <!-- EQUIPMENT & MATCH SETTINGS SHEET -->
-      <div id="settingsSheet" class="hidden glass w-full max-w-md rounded-3xl p-5 shadow-2xl border border-amber-400/35 my-auto space-y-3">
+      <div id="settingsSheet" style="max-height:91dvh;overflow-y:auto;overscroll-behavior:contain" class="hidden glass w-full max-w-md rounded-3xl p-5 shadow-2xl border border-amber-400/35 my-auto space-y-3">
         <div class="flex items-center justify-between">
           <h2 class="brawl-title text-xl text-amber-300 leading-none">⚙ 경기 · 프로필 설정</h2>
           <div class="flex items-center gap-1.5">
@@ -972,6 +983,8 @@
             </div>
           </div>
         </div>
+<section class="hcOptions"><div><label>AI 전술<select id="hcStyle"><option value="auto">자동</option><option value="smash">공격형</option><option value="defense">수비형</option><option value="net">네트형</option><option value="corner">코스 공략형</option></select></label><label>조작 반응<select id="hcResponse"><option value="balanced">기본</option><option value="quick">민첩</option><option value="assist">여유</option></select></label></div>
+<p id="hcStyleHint"></p><p>전술은 AI 대전에 적용됩니다. 민첩은 방향 전환이 빠르고 여유는 미리 누른 타격을 더 오래 기억합니다. 2인전은 공통 조작을 사용합니다.</p></section>
 
         <!-- Handedness + Cosmetic-Only Pro Racket Showroom -->
         <div class="bg-slate-900/75 border border-slate-800 rounded-2xl p-3 space-y-2.5">
@@ -1015,16 +1028,7 @@
         </div>
 
         <!-- Graphics Quality Mode (High vs Battery-Saving 60fps) -->
-        <div class="bg-slate-900/75 border border-slate-800 rounded-2xl p-2.5 flex items-center justify-between gap-2">
-          <div class="text-[11px] font-black text-emerald-300 leading-tight">
-            ✨ 그래픽 모드
-            <div class="text-[9px] text-slate-400 font-normal">보급형 폰은 절전 60fps 추천</div>
-          </div>
-          <div class="grid grid-cols-2 gap-1.5 w-44">
-            <button id="btnGfxHigh" type="button" class="py-1.5 rounded-lg text-[11px] font-black border bg-emerald-500/25 border-emerald-400 text-emerald-200">고화질</button>
-            <button id="btnGfxEco" type="button" class="py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300">절전 60fps</button>
-          </div>
-        </div>
+<section class="hcOptions"><b>그래픽 품질</b><div class="hcGfx"><button data-hcgfx="auto">자동</button><button data-hcgfx="eco" id="btnGfxEco">절전</button><button data-hcgfx="standard">기본</button><button data-hcgfx="high" id="btnGfxHigh">고화질</button></div><p>자동은 경기 중 프레임이 떨어지면 그림자와 해상도를 낮춥니다.</p></section>
 
         <!-- Mobile Haptic Feedback Toggle (ON / OFF) -->
         <div class="bg-slate-900/75 border border-slate-800 rounded-2xl p-2.5 flex items-center justify-between gap-2">
@@ -1096,9 +1100,10 @@
               </div>
             </div>
           </div>
+<section class="hcOptions"><b id="hcXPInfo"></b><div style="background:#253552;border-radius:5px"><i id="hcXPBar" style="height:5px;border-radius:5px;background:#34d399"></i></div><p>200 EXP마다 레벨이 올라갑니다. 아래 전적은 이 기기의 AI·스토리·온라인 합산 기록입니다.</p></section>
           <div class="grid grid-cols-4 gap-1.5 text-center">
             <div class="bg-slate-950/80 rounded-lg py-1.5 px-1">
-              <div class="text-[8px] text-slate-400">전적</div>
+              <div class="text-[8px] text-slate-400">기기 전적</div>
               <div id="recWinLoss" class="text-[11px] font-black text-white tabular-nums">0승 0패</div>
             </div>
             <div class="bg-slate-950/80 rounded-lg py-1.5 px-1">
@@ -1134,7 +1139,7 @@
         <div class="bg-slate-900/80 border border-slate-700/80 rounded-2xl p-3 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-black text-sky-300">💾 데이터 백업 · 기기 이전</span>
-            <span class="text-[10px] font-bold text-slate-400">스토리·RP·장비 보존</span>
+            <span class="text-[10px] font-bold text-slate-400">스토리·EXP·장비 보존</span>
           </div>
           <div class="flex items-center gap-1.5 w-full min-w-0">
             <input id="saveCodeInput" type="text" placeholder="여기에 백업 코드(HC1:...) 붙여넣기" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-[11px] font-bold text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400 select-text" style="user-select:text;-webkit-user-select:text;" />
@@ -1387,7 +1392,7 @@
 
     <!-- Match Over Modal (BWF Broadcast Match Stats Report!) -->
     <div id="resultModal" class="hidden fixed inset-0 z-30 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4">
-      <div class="glass w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl border border-amber-400/40">
+      <div style="max-height:92dvh;overflow-y:auto;overscroll-behavior:contain;padding:18px" class="glass w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl border border-amber-400/40">
         <div id="resultEmoji" class="text-5xl mb-2">🏆</div>
         <h2 id="resultTitle" class="text-2xl font-black text-white">경기 종료</h2>
         <p id="resultSub" class="text-xs text-slate-300 mt-1 mb-4">세트 2 : 0 · 최장 랠리 12회</p>
@@ -1431,6 +1436,7 @@
             <div id="statSmashWins" class="text-sm font-black text-rose-300 tabular-nums mt-0.5">0회</div>
           </div>
         </div>
+<div id="hcGain"></div><details id="hcReport"><summary>상세 경기 기록</summary><div id="hcRows"></div><small>서브 제외 · 유효 타구율은 네트 실수와 아웃을 뺀 타격 비율입니다.</small></details>
         <div class="grid grid-cols-2 gap-2.5">
           <button id="btnRematch" type="button" class="arcade-btn py-3 rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 font-black text-sm">다시 경기</button>
           <button id="btnBackLobby" type="button" class="arcade-btn py-3 rounded-2xl bg-slate-800 text-slate-100 font-black text-sm">홈으로</button>
@@ -1452,6 +1458,7 @@
           <h2 class="brawl-title text-2xl text-white pt-1">공식 랭크전 상대 찾는 중...</h2>
           <p id="autoMatchStatus" class="text-xs font-bold text-sky-200 leading-relaxed">비슷한 등급의 실시간 온라인 상대를 검색하고 있습니다.</p>
           <p class="text-[10px] font-bold text-slate-400 pt-0.5">※ 등급 점수(RP)는 실시간 온라인 랭크전에서만 변동됩니다.</p>
+<p class="text-[11px] text-emerald-300">공식전은 모든 라켓의 성능이 동일합니다.</p>
         </div>
         <div class="space-y-2 pt-1">
           <button id="btnAutoMatchNowAi" type="button" class="arcade-btn w-full py-3 rounded-2xl bg-gradient-to-b from-slate-700 to-slate-800 border border-slate-500 text-slate-100 font-black text-xs">
@@ -1602,7 +1609,7 @@
 
   </main>
 
-  <script type="module" src="./main.js?v=20261215k-r211"></script>
+  <script type="module" src="./main.js?v=20261215k-r3"></script>
 
   <!-- Firebase Online Auth, Official 13-Tier Korean Badminton Rank, Auto-Matchmaking & Friend Manager -->
   <script type="module">
@@ -1874,8 +1881,8 @@
         const homeRec = document.getElementById("homeRecordText");
         const homeEmb = document.getElementById("homeTierEmblem");
         const homeBar = document.getElementById("homeTierBar");
-        const targetBadge = `${info.tier.name} · ${st.nickname}`;
-        const targetRec = info.nextTier
+        const targetBadge = `${st.loggedIn?info.tier.name:'게스트'} · ${st.nickname}`;
+        const targetRec = !st.loggedIn?'로그인 후 공식 RP 확인':info.nextTier
           ? `${info.inTierRp}/${info.tierSpan} RP · ${st.wins}승 ${st.losses}패`
           : `${info.rp} RP (최고) · ${st.wins}승 ${st.losses}패`;
 
@@ -1912,6 +1919,8 @@
         isSyncingDom = false;
       }
     }
+window.hcSyncRank=syncOfficialRankUI;
+window.hcTierName=()=>window.currentUserData?getTierInfo(getOfficialState().rp).tier.name:'게스트';
 
     function showToast(msg, duration = 3200) {
       const el = document.getElementById("onlineToastBanner");
@@ -2144,10 +2153,15 @@ async function commitResult(x){
     const old=Math.max(0,Number(u.rankScore)||0);
     const already=ids.includes(x.id);
     const patch={}, ranked=x.kind==='ranked';
+    const rated=ranked && Number.isInteger(x.gap) && !already;
+    const claim=rated?doc(db,'rank_games',x.id,'claims',x.uid):null;
+    if(rated && (await tx.get(claim)).exists())return {already:true,add:0,delta:0,old,latest:u};
     let add=0,delta=0;
     if(!already){
       if(ranked){
-        const next=Math.max(0,old+(x.win?25:-15));
+        const shift=rated?(x.gap>=300?15:x.gap>=100?8:x.gap<=-300?-15:x.gap<=-100?-8:0):0;
+        const next=Math.max(0,old+(rated?((x.win?20:-20)+shift):(x.win?25:-15)));
+        if(rated){patch.hcRated=x.id;tx.set(claim,{win:x.win});}
         delta=next-old;
         Object.assign(patch,{rankScore:next,wins:(Number(u.wins)||0)+Number(x.win),losses:(Number(u.losses)||0)+Number(!x.win),tierSystemV2:true});
       }
@@ -2213,10 +2227,12 @@ function resumeResults(){
 }
 window.addEventListener('online',resumeResults);
 let rankedSession=null;
+window.hcIsRanked=()=>currentMatchType==='ranked'&&!!rankedSession;
 window.addEventListener('highclear:closed',()=>{rankedSession=null;if(currentMatchType==='ranked')currentMatchType='none';});
 function recordFinish(kind,win){
   const uid=auth.currentUser?.uid, school=window.currentUserData?.schoolId||'';
   const id=kind==='ranked'?rankedSession?.id:crypto.randomUUID();
+  const gap=rankedSession?.gap;
   latestResultId=id;
   renderResultRankCard(false,0,false);
   if(kind==='ranked'){
@@ -2228,6 +2244,7 @@ function recordFinish(kind,win){
   }else if(!school || !['friend','ai','story'].includes(kind))return;
   if(!uid)return;
   const x={uid,id,school,kind,win,day:getKstWeekInfo().todayKey,time:Date.now()};
+  if(kind==='ranked'&&Number.isInteger(gap))x.gap=gap;
   rememberResult(x);scheduleResult(x);
 }
 
@@ -2277,13 +2294,14 @@ window.startAutoMatchmaking=async function(){
     if(!live())return;
     const id=q.id;
     cleanupMatchmaking(false);
-    rankedSession={id,uid:user.uid};currentMatchType='ranked';
-    showToast('랭크전 연결 완료 · 양쪽 모두 준비를 눌러 주세요.');
+    rankedSession={id,uid:user.uid,gap:q.gap};currentMatchType='ranked';
+    showToast('랭크전 연결 · '+(Number.isInteger(q.gap)?'상대 등급 차등 RP':'기본 RP +25 / −15')+' · 준비를 눌러 주세요.');
   }
   function ticket(s){
     if(!live()||s.metadata?.hasPendingWrites||!s.exists())return;
     const data=s.data();
     if(data.status!=='paired2'||q.opened||q.waiting)return;
+    if(Number.isInteger(data.versus))q.gap=data.versus-data.rankScore;
     q.paired=true;q.poolOff?.();
     if(!q.id){q.id=data.gameId;q.deadline=Date.now()+18000;}
     status.textContent='상대 확정 · 온라인 경기방 연결 중';
@@ -2318,14 +2336,20 @@ window.startAutoMatchmaking=async function(){
     const c=candidates[0];if(!c)return;
     q.busy=true;
     try{
-      await runTransaction(db,async tx=>{
+      const claimPair=withRating=>runTransaction(db,async tx=>{
         const [a,b]=await Promise.all([tx.get(ref),tx.get(c.ref)]);
         if(!live()||!a.exists()||!b.exists())return;
         const mine=a.data(),other=b.data();
         if(mine.status!=='waiting2'||other.status!=='waiting2'||other.hostUid===user.uid||Date.now()>=Math.min(mine.expires,other.expires))return;
         const pair={status:'paired2',gameId:c.id+'-'+ref.id,leader:c.id,guest:ref.id,matchedAt:Date.now()};
-        tx.update(c.ref,pair);tx.update(ref,pair);
+        if(withRating){
+          tx.set(doc(db,'rank_games',pair.gameId),{host:other.hostUid,guest:mine.hostUid,first:c.id,second:ref.id,a:other.rankScore,b:mine.rankScore});
+          tx.update(c.ref,{...pair,versus:mine.rankScore});tx.update(ref,{...pair,versus:other.rankScore});
+        }else{tx.update(c.ref,pair);tx.update(ref,pair);}
       });
+      try{await claimPair(!q.legacy);}
+      catch(err){if(err.code!=='permission-denied'||q.legacy||!live())throw err;
+        q.legacy=true;await claimPair(false);}
     }catch(e){if(e.code==='permission-denied')fail(e);}
     finally{q.busy=false;}
   }
