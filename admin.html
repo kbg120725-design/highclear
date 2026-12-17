@@ -6,10 +6,7 @@
 <h1>게임 운영 현황</h1><p id="status" role="status">로그인 준비 중…</p><button id="login" disabled>Google 계정으로 로그인</button>
 <div id="panel" hidden>
 <div class="line"><small id="time"></small><button id="refresh">새로고침</button></div>
-<section><div class="grid"><article>가입 계정<b id="total">–</b></article><article>오늘 접속<b id="today">–</b></article><article>최근 5분<b id="recent">–</b></article></div></section>
-<section><div class="line"><h2>일별 접속 계정</h2><small>한국 시간 · 최근 7일</small></div><div id="chart"></div><p>게임 화면이 열려 있고 접속 집계에 동의한 로그인 계정만 포함해요. 최근 5분에는 방금 나간 사람도 포함됩니다.</p><a href="https://analytics.google.com/" target="_blank" rel="noopener">Google Analytics ↗</a></section>
-<section><h2>선수 조회</h2><input id="search" placeholder="닉네임 또는 친구 코드 검색" aria-label="선수 검색" autocomplete="off"><div class="line"><button id="find">검색</button><button id="list">선수 목록</button></div><p id="note">목록은 30명씩 표시됩니다. 검색어는 전체 이름이나 코드를 입력하세요.</p><table><thead><tr><th>선수</th><th>RP</th><th>승</th><th>패</th></tr></thead><tbody id="rows"></tbody></table><button id="more" hidden>다음 30명</button></section>
-</div></main>
+<section><div class="grid"><article>가입 계정<b id="total">–</b></article><article>삭제 정리 대기<b id="pending">–</b></article></div><p>접속 기록 수집과 선수 명단 표시를 중지했습니다. 삭제 정리 대기가 있으면 운영자 도구를 실행하세요.</p></section></div></main>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {initializeAuth,inMemoryPersistence,browserPopupRedirectResolver,GoogleAuthProvider,signInWithPopup,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
@@ -27,44 +24,16 @@ const app=initializeApp(firebaseConfig,'hc-admin'),auth=initializeAuth(app,{pers
 const $=id=>document.getElementById(id),statusEl=$('status'),users=collection(db,'users');
 let session=0,seq=0,cursor=null,term='';
 const count=async q=>(await getCountFromServer(q)).data().count;
-function range(from,to){
- const dates=[from,to-1].map(t=>new Date(t+32400000).getUTCDay());
- return Promise.all([...new Set(dates)].map(d=>count(query(collection(db,'hc_activity',String(d),'accounts'),where('at','>=',new Date(from)),where('at','<',new Date(to)))))).then(a=>a.reduce((x,y)=>x+y,0))
-}
-function chart(values,start){
- const max=Math.max(1,...values);
- $('chart').replaceChildren(...values.map((n,k)=>{
- const d=new Date(start+k*86400000+32400000),box=document.createElement('div'),bar=document.createElement('i');
- box.style.alignSelf='end';bar.style.height=Math.max(2,90*n/max)+'px';if(!n)bar.style.opacity='.2';
- box.append(String(n),bar,(d.getUTCMonth()+1)+'/'+d.getUTCDate());return box}))
-}
 async function refresh(){
- const id=session,now=Date.now(),day=86400000,start=Math.floor((now+32400000)/day)*day-32400000-6*day;
- $('refresh').disabled=true;
+ const id=session;$('refresh').disabled=true;
  try{
- const [all,last,...days]=await Promise.all([count(users),range(now-300000,now+1),...Array.from({length:7},(_,i)=>range(start+i*day,Math.min(now+1,start+(i+1)*day)))]);
- if(id!==session)return;
- $('total').textContent=all;$('today').textContent=days[6];$('recent').textContent=last;chart(days,start);
- $('time').textContent=new Date(now).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' 기준';
- }catch(e){if(id===session)$('time').textContent='조회 실패 · 규칙과 연결을 확인하세요.'}
- finally{if(id===session)$('refresh').disabled=false}
+ const [all,pending]=await Promise.all([count(users),count(collection(db,'hc_erasure'))]);
+ if(id!==session)return;$('total').textContent=all;$('pending').textContent=pending;
+ $('time').textContent=new Date().toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' 기준';
+ }catch{$('time').textContent='조회 실패 · 4.7.3 규칙과 인터넷 연결을 확인해 주세요.'}
+ finally{$('refresh').disabled=false}
 }
-async function players(value,next=false){
- const n=++seq;term=value;$('more').hidden=true;$('note').textContent='조회 중…';$('rows').replaceChildren();
- const clauses=value?[where(/^HC-\d+$/i.test(value)?'friendCode':'nickname','==',/^HC-\d+$/i.test(value)?value.toUpperCase():value)]:[];
- if(next&&cursor)clauses.push(startAfter(cursor));
- try{
- const res=await getDocsFromServer(query(users,...clauses,limit(31)));if(n!==seq)return;
- for(const doc of res.docs.slice(0,30)){
- const d=doc.data(),tr=document.createElement('tr');
- for(const v of [d.nickname||'플레이어',d.rankScore??0,d.wins??0,d.losses??0]){const td=document.createElement('td');td.textContent=String(v);tr.append(td)}
- const code=document.createElement('small');code.style.display='block';code.textContent=d.friendCode||'';tr.firstChild.append(code);$('rows').append(tr);cursor=doc;
- }
- $('more').hidden=res.size<=30;$('note').textContent=res.empty?'일치하는 선수가 없습니다.':'현재 페이지 '+Math.min(30,res.size)+'명';
- }catch{if(n===seq)$('note').textContent='조회 권한과 연결을 확인하세요.'}
-}
-$('find').onclick=()=>players($('search').value.trim());$('search').onkeydown=e=>{if(e.key==='Enter')$('find').click()};
-$('list').onclick=()=>{ $('search').value='';players('') };$('more').onclick=()=>players(term,true);$('refresh').onclick=refresh;
+$('refresh').onclick=refresh;
 $('logout').onclick=async()=>{session++;seq++;document.body.replaceChildren();try{await signOut(auth)}finally{location.reload()}};
 statusEl.textContent='관리자 전용 · 새로고침하면 다시 로그인합니다.';$('login').disabled=false;
 $('login').onclick=async()=>{

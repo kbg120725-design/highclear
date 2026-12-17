@@ -318,6 +318,28 @@
 <h1 id="hcEntryTitle"><span class="hc43" role="img" aria-label="HIGH CLEAR"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 494 104" width="494" height="104" aria-hidden="true" aria-label="High Clear"><path fill="#FFCE44" d="M58 22A15.556 15.556 0 0 1 80 44L76 48 54 26Z"/><path fill="#48EAD2" d="M49 29L54 34 20 64 2 59ZM58 38L64 44 38 84 24 69ZM68 48L73 53 43 100 41 87Z"/><g fill-rule="evenodd" transform="translate(108 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/><path transform="translate(42 0)" fill="#F4F9FF" d="M0 0H11V42H0Z"/><path transform="translate(57 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/><path transform="translate(100 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/></g><g fill-rule="evenodd" transform="translate(279 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#48EAD2" d="M9 0H36V10H13L11 12V30L13 32H36V42H9L0 33V9Z"/><path transform="translate(40 0)" fill="#48EAD2" d="M0 0H11V32H34V42H0Z"/><path transform="translate(78 0)" fill="#48EAD2" d="M0 0H35V10H11V16H32V25H11V32H35V42H0Z"/><path transform="translate(117 0)" fill="#48EAD2" d="M0 42L11 0H32L43 42H31L29 34H14L12 42ZM16 25H27L23 10H20Z"/><path transform="translate(164 0)" fill="#48EAD2" d="M0 0H32L39 7V22L32 29L41 42H28L20 30H11V42H0ZM11 10V20H26L28 18V12L26 10Z"/></g><path fill="#FFCE44" d="M263 28H269L256 72H250Z"/></svg></span>하이클리어</h1>
 <p style="color:#cbd5e1;font-size:14px;line-height:1.65">전적과 랭크를 계속 관리하려면<br><strong style="color:#60ebcf">Google 로그인을 추천해요.</strong></p>
 <p id="hcEntryMsg" role="status" style="margin:20px 0;font-size:13px;color:#fbd46d;line-height:1.6">계정을 확인하고 있어요…</p>
+<style>
+#hcEntry{overflow:auto!important;max-height:92dvh;touch-action:pan-y}
+#hcEntry p,#hcEntry label{word-break:keep-all}
+#hcEntry a,#private473 a{color:#7dd3fc;text-decoration:underline}
+#hcEntry #age473{padding:10px 0;font-size:13px;line-height:1.65;text-align:left}
+#age473 label{display:block;margin:9px 0}
+#age473 input{accent-color:#38bdf8;width:17px;height:17px;vertical-align:middle}
+#age473 button,#private473 button{color:#fff;background:#164169;border-radius:12px;padding:12px;width:100%;font-weight:800;margin-top:6px}
+#age473 #guest473{background:#ffcf54;color:#101d30}
+#private473{display:grid;gap:7px;padding:14px;background:#0e1e33;color:#ddd;border-radius:14px;font-size:13px;text-align:center}
+#private473 button[hidden]{display:none}
+#private473 #erase473{background:#412233;color:#ffc0c9}
+</style>
+<div id="age473" hidden>
+<p>만 14세 미만이거나 연령 확인을 원하지 않으면 게스트로 시작해 주세요. AI 대전과 스토리를 즐길 수 있어요.</p>
+<button id="guest473" type="button">게스트로 바로 플레이</button>
+<label><input type="checkbox" id="adult473"> 만 14세 이상입니다.</label>
+<label><input type="checkbox" id="terms473"> <a href="./terms.html" target="_blank" rel="noopener">이용약관</a>에 동의합니다.</label>
+<p>계정과 전적 관리에 Google 로그인 정보(UID·이메일·표시 이름·프로필 사진 등), 닉네임, 친구 코드, 전적을 사용합니다. 탈퇴 시 삭제하며 연관 기록 정리에는 최대 7일을 목표로 합니다. 동의를 거부해도 게스트로 이용할 수 있어요.</p>
+<label><input type="checkbox" id="privacy473"> 계정 이용을 위한 개인정보 수집·이용에 동의합니다. <a href="./privacy.html" target="_blank" rel="noopener">처리방침</a></label>
+<button type="button" id="continue473">계정으로 계속하기</button>
+</div>
 <button id="hcSign" type="button" hidden>Google 계정으로 계속하기</button>
 <button id="hcGuest" type="button" hidden>로그인 없이 시작하기</button>
 <button id="hcReload" type="button" hidden onclick="location.reload()">다시 불러오기</button>
@@ -640,7 +662,7 @@
           <!-- Compact Glossy Title Lockup (Clean, No Debug Text, Maximum 3D Character Visibility!) -->
           <div class="text-center pt-0.5 pointer-events-none select-none">
             <div id="modelBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/75 border border-amber-400/65 backdrop-blur-md text-amber-300 text-[10px] font-extrabold tracking-wide shadow mb-0.5">
-              <span>🏆 1:1 단식 배드민턴 · v4.7</span>
+              <span>🏆 1:1 단식 배드민턴 · v4.7.3</span>
             </div>
             <h1><span class="hc43" role="img" aria-label="하이클리어 HIGH CLEAR"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 494 104" width="494" height="104" aria-hidden="true" aria-label="High Clear"><path fill="#FFCE44" d="M58 22A15.556 15.556 0 0 1 80 44L76 48 54 26Z"/><path fill="#48EAD2" d="M49 29L54 34 20 64 2 59ZM58 38L64 44 38 84 24 69ZM68 48L73 53 43 100 41 87Z"/><g fill-rule="evenodd" transform="translate(108 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/><path transform="translate(42 0)" fill="#F4F9FF" d="M0 0H11V42H0Z"/><path transform="translate(57 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/><path transform="translate(100 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/></g><g fill-rule="evenodd" transform="translate(279 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#48EAD2" d="M9 0H36V10H13L11 12V30L13 32H36V42H9L0 33V9Z"/><path transform="translate(40 0)" fill="#48EAD2" d="M0 0H11V32H34V42H0Z"/><path transform="translate(78 0)" fill="#48EAD2" d="M0 0H35V10H11V16H32V25H11V32H35V42H0Z"/><path transform="translate(117 0)" fill="#48EAD2" d="M0 42L11 0H32L43 42H31L29 34H14L12 42ZM16 25H27L23 10H20Z"/><path transform="translate(164 0)" fill="#48EAD2" d="M0 0H32L39 7V22L32 29L41 42H28L20 30H11V42H0ZM11 10V20H26L28 18V12L26 10Z"/></g><path fill="#FFCE44" d="M263 28H269L256 72H250Z"/></svg></span></h1>
             <p class="stroke-sm text-[11px] sm:text-xs font-bold text-slate-100/95 mt-0.5 tracking-tight">
@@ -1205,8 +1227,10 @@
           <button type="button" onclick="logoutUser()" class="shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-600/85 border border-slate-600 text-slate-200 hover:text-white text-[10.5px] font-black transition">로그아웃</button>
         </div>
 
-<button type="button" id="hcNewsOpen">업데이트 소식 · 이용 통계 설정</button>
-        <div style="text-align:center;background:#07172d;border:1px solid #324962;border-radius:16px;padding:14px 8px;font-size:12px;overflow-wrap:anywhere"><span class="kbg43" role="img" aria-label="KBG STUDIO"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 304 58" width="304" height="58" aria-hidden="true" aria-label="KBG Studio"><path fill="#48EAD2" d="M2 6H14V52H2ZM19 26L36 6H51L32 28 51 52H36L19 32Z"/><path fill="#FFCE44" d="M39 28L50 16V40Z"/><g fill-rule="evenodd" transform="translate(65 11) scale(0.86) skewX(0)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V17L26 0H40L22 20L41 42H26L11 24V42H0Z"/><path transform="translate(45 0)" fill="#F4F9FF" d="M0 0H31L38 7V16L33 21L39 26V35L32 42H0ZM11 9V17H25L27 15V11L25 9ZM11 25V33H26L28 31V27L26 25Z"/><path transform="translate(88 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/></g><g fill-rule="evenodd" transform="translate(185 20) scale(0.43) skewX(0)"><path transform="translate(0 0)" fill="#48EAD2" d="M8 0H35V9H13L11 11V15L13 17H29L36 24V35L29 42H0V33H24L26 31V27L24 25H8L0 17V8Z"/><path transform="translate(46 0)" fill="#48EAD2" d="M0 0H37V10H24V42H13V10H0Z"/><path transform="translate(93 0)" fill="#48EAD2" d="M0 0H11V30L13 32H25L27 30V0H38V34L30 42H8L0 34Z"/><path transform="translate(141 0)" fill="#48EAD2" d="M0 0H29L39 10V32L29 42H0ZM11 10V32H24L28 28V14L24 10Z"/><path transform="translate(190 0)" fill="#48EAD2" d="M0 0H11V42H0Z"/><path transform="translate(211 0)" fill="#48EAD2" d="M9 0H30L39 9V33L30 42H9L0 33V9ZM13 10L11 12V30L13 32H26L28 30V12L26 10Z"/></g></svg></span><p style="color:#f0f7ff;margin-bottom:5px">하이클리어 4.7 · 제작 김체육</p>
+<button type="button" id="hcNewsOpen">업데이트 소식</button>
+<div id="private473"><div><a href="./privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a> · <a href="./terms.html" target="_blank" rel="noopener">이용약관</a></div>
+<button id="logout473" hidden>계정 로그아웃</button><button id="erase473">계정 및 기기 기록 관리</button></div>
+        <div style="text-align:center;background:#07172d;border:1px solid #324962;border-radius:16px;padding:14px 8px;font-size:12px;overflow-wrap:anywhere"><span class="kbg43" role="img" aria-label="KBG STUDIO"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 304 58" width="304" height="58" aria-hidden="true" aria-label="KBG Studio"><path fill="#48EAD2" d="M2 6H14V52H2ZM19 26L36 6H51L32 28 51 52H36L19 32Z"/><path fill="#FFCE44" d="M39 28L50 16V40Z"/><g fill-rule="evenodd" transform="translate(65 11) scale(0.86) skewX(0)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V17L26 0H40L22 20L41 42H26L11 24V42H0Z"/><path transform="translate(45 0)" fill="#F4F9FF" d="M0 0H31L38 7V16L33 21L39 26V35L32 42H0ZM11 9V17H25L27 15V11L25 9ZM11 25V33H26L28 31V27L26 25Z"/><path transform="translate(88 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/></g><g fill-rule="evenodd" transform="translate(185 20) scale(0.43) skewX(0)"><path transform="translate(0 0)" fill="#48EAD2" d="M8 0H35V9H13L11 11V15L13 17H29L36 24V35L29 42H0V33H24L26 31V27L24 25H8L0 17V8Z"/><path transform="translate(46 0)" fill="#48EAD2" d="M0 0H37V10H24V42H13V10H0Z"/><path transform="translate(93 0)" fill="#48EAD2" d="M0 0H11V30L13 32H25L27 30V0H38V34L30 42H8L0 34Z"/><path transform="translate(141 0)" fill="#48EAD2" d="M0 0H29L39 10V32L29 42H0ZM11 10V32H24L28 28V14L24 10Z"/><path transform="translate(190 0)" fill="#48EAD2" d="M0 0H11V42H0Z"/><path transform="translate(211 0)" fill="#48EAD2" d="M9 0H30L39 9V33L30 42H9L0 33V9ZM13 10L11 12V30L13 32H26L28 30V12L26 10Z"/></g></svg></span><p style="color:#f0f7ff;margin-bottom:5px">하이클리어 4.7.3 · 제작 김체육</p>
           <a href="mailto:kbg120725@gmail.com" class="text-sky-300 hover:text-amber-200 underline underline-offset-2">kbg120725@gmail.com</a>
         </div>
       </div>
@@ -1597,7 +1621,7 @@
                   <span id="mySchoolRegionTag" class="px-1.5 py-0.5 rounded bg-violet-500/30 border border-violet-400/60 text-[10px] font-black text-violet-200">충남</span>
                   <span id="mySchoolNameDisplay" class="text-sm font-black text-white truncate">송악고등학교</span>
                 </div>
-                <div id="mySchoolMetaText" class="text-[10.5px] font-bold text-sky-300 mt-0.5">이번 주 내 기여: 0점 · 오늘 0/300점</div>
+                <div id="mySchoolMetaText" class="text-[10.5px] font-bold text-sky-300 mt-0.5">오늘 적립 0 / 300점</div>
               </div>
               <button id="btnChangeSchool" type="button" class="shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-black text-slate-300">학교 변경</button>
             </div>
@@ -1605,9 +1629,9 @@
         </div>
 
         <!-- Tabs: Weekly School Ranking / My School MVP / Last Week Result -->
-        <div class="grid grid-cols-3 gap-1.5 shrink-0">
+        <div class="grid grid-cols-2 gap-1.5 shrink-0">
           <button id="btnSchoolTabRank" type="button" class="py-2 rounded-xl text-[11px] font-black border bg-amber-400 text-slate-950 border-amber-300 transition">🏆 주간 랭킹</button>
-          <button id="btnSchoolTabMvp" type="button" class="py-2 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-300 border-slate-700 transition">🔥 학교 MVP</button>
+          
           <button id="btnSchoolTabPrev" type="button" class="py-2 rounded-xl text-[11px] font-black border bg-slate-800 text-slate-300 border-slate-700 transition">📜 지난주 결과</button>
         </div>
 
@@ -1660,7 +1684,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import {
-      getAuth,
+      getAuth, initializeAuth, inMemoryPersistence, deleteUser, reauthenticateWithPopup,
       GoogleAuthProvider,
       signInWithPopup,
       signInWithRedirect,
@@ -1696,48 +1720,96 @@
       measurementId: "G-6Y8M2G5EVL"
     };
 
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
-    const db = getFirestore(app);
-(() => {
-      const input=document.getElementById('hcPresence'),entryGate=document.getElementById('hcEntry');
-      let entered47=false, last=-Infinity, selected='', lastDay=-1;
-      const choice=u=>'hc.presence.1.'+u.uid;
-      function active(){const u=auth.currentUser;return u && u.uid===window.currentUserData?.uid ? u:null}
-      function allowed(u){try{return localStorage.getItem(choice(u))==='yes'}catch{return false}}
-      function pulse(){
-        const u=active();
-        if(!entered47||!u||!allowed(u)||document.hidden||!navigator.onLine||entryGate.open)return;
-        const day=new Date(Date.now()+32400000).getUTCDay(), now=performance.now();
-        if(now-last<120000 && lastDay===day)return;
-        last=now;lastDay=day;
-        setDoc(doc(db,'hc_activity',String(day),'accounts',u.uid),{at:serverTimestamp()}).catch(()=>{});
+    const by473=id=>document.getElementById(id);
+    clearTimeout(window.hcEntryTimer);
+    by473('hcEntryMsg').textContent='이용 방법을 선택해 주세요.';
+    by473('hcReload').hidden=true;
+    by473('age473').hidden=false;
+    const offline473=await new Promise(resolve=>{
+      by473('guest473').onclick=()=>resolve(true);
+      by473('continue473').onclick=()=>{
+        if(!['adult473','terms473','privacy473'].every(id=>by473(id).checked)){
+          by473('hcEntryMsg').textContent='계정 이용은 만 14세 이상 확인과 필수 동의가 필요해요.';return
+        }
+        resolve(false)
       }
-      window.hcRefreshChoice=()=>{
-        const u=active();selected=u?.uid||'';
-        input.disabled=!u;input.checked=!!u&&allowed(u);
-      };
-      window.hcSaveChoice=()=>{
-        const u=active();if(!u||selected!==u.uid)return;
-        try{localStorage.setItem(choice(u),input.checked?'yes':'no')}catch{return}
-        pulse();
-      };
-      entryGate.addEventListener('close',()=>{entered47=true;last=-Infinity;window.hcRefreshChoice();pulse()});
-      document.addEventListener('visibilitychange',pulse);
-      window.addEventListener('online',pulse);
-      setInterval(pulse,120000);
-    })();
+    });
+    by473('age473').hidden=true;
+    by473('hcEntryMsg').textContent='입장 준비 중…';
+    window.hcEntryTimer=setTimeout(()=>{if(by473('hcEntry').open)by473('hcReload').hidden=false},18000);
+    const app=offline473?initializeApp(firebaseConfig,'hcGuest473'):initializeApp(firebaseConfig);
+    const auth=offline473?initializeAuth(app,{persistence:inMemoryPersistence}):getAuth(app);
+    const db=getFirestore(app);
+    window.hcLocalOnly473=offline473;
+    if(offline473){
+      for(const id of ['btnOpenP2p','btnAutoMatchLobby'])by473(id)?.style.setProperty('display','none','important');
+    }
+    let retiring473=false;
+    try{localStorage.removeItem('hc.ga.choice.1')}catch{}
+    const local473=(uid)=>{
+      try{
+        if(!uid)localStorage.removeItem('highclear_guest_v1');
+        else{
+          for(const k of ['highclear_profile_v1_'+uid,'hc_custom_nickname_'+uid,'hc.presence.1.'+uid,...Object.keys(localStorage).filter(x=>x.startsWith('hc:r2:'+uid+':'))])localStorage.removeItem(k);
+          if(localStorage.getItem('hc_first_uid_v42')===uid){localStorage.removeItem('highclear_profile_v1');localStorage.removeItem('hc_first_uid_v42')}
+        }
+      }catch{alert('기기 기록을 지우지 못했어요. 이 사이트의 브라우저 저장 공간을 확인해 주세요.')}
+    };
+    function controls473(){
+      const u=auth.currentUser;
+      by473('logout473').hidden=!u;
+      by473('erase473').textContent=u?'회원 탈퇴 및 계정 삭제':'이 브라우저의 게스트 기록 삭제';
+    }
+    by473('hcEntry').addEventListener('close',controls473);
+    by473('logout473').onclick=()=>signOut(auth);
+    by473('erase473').onclick=async()=>{
+      const u=auth.currentUser;
+      if(!u){
+        if(confirm('이 브라우저의 게스트 캐릭터와 진행 기록을 삭제할까요? 복구할 수 없습니다.')){
+          window.hcStopSave473=true;local473(null);location.reload()
+        }
+        return
+      }
+      if(retiring473||!window.currentUserData||u.uid!==window.currentUserData.uid)return;
+      if(!confirm('다른 게임 탭을 모두 닫아 주세요. 하이클리어 계정·전적·친구 코드와 이 기기의 계정 기록이 삭제되며 복구할 수 없습니다. 학교 합계는 유지되고 초대·친구 목록 등 연관 기록은 운영자가 별도로 정리합니다. Google 계정 자체는 유지됩니다. 계속할까요?'))return;
+      if(prompt('진행하려면 탈퇴 두 글자를 입력한 뒤 같은 Google 계정으로 본인 확인을 해주세요.')!=='탈퇴')return;
+      const b=by473('erase473');b.disabled=true;retiring473=true;
+      let done=false;
+      try{
+        await reauthenticateWithPopup(u,provider);await u.getIdToken(true);
+        if(auth.currentUser?.uid!==u.uid)throw Error('account');
+        const ref=doc(db,'users',u.uid),request=doc(db,'hc_erasure',u.uid);
+        await runTransaction(db,async tx=>{
+          const snap=await tx.get(ref);if(!snap.exists())throw Error('missing');
+          const code=snap.data().friendCode;
+          if(/^HC-(?:[0-9]{4}|[0-9]{8})$/.test(code||'')){
+            const dir=doc(db,'friend_codes',code),found=await tx.get(dir);
+            if(found.exists()&&found.data().uid===u.uid)tx.delete(dir);
+          }
+          tx.set(request,{at:serverTimestamp()});tx.delete(ref)
+        });
+        done=true;window.hcStopSave473=true;local473(u.uid);
+        await deleteUser(u);
+        alert('게임 계정이 삭제됐습니다. 연관 기록 정리가 접수됐습니다.');
+      }catch(e){
+        alert(done?'프로필은 삭제됐고 로그인 계정 삭제는 운영자 확인이 필요합니다. 문의 kbg120725@gmail.com':'삭제를 완료하지 못했습니다. 로그인 계정과 연결 상태를 확인해 주세요. '+(e.code||''));
+      }finally{
+        if(done){await signOut(auth).catch(()=>{});location.reload()}
+        else{retiring473=false;b.disabled=false}
+      }
+    };
     const gate=document.getElementById('hcEntry'), sign=document.getElementById('hcSign'), retry=document.getElementById('hcReload'), other=document.getElementById('hcSwitch');
     let bootUid='', activeUid='', generation=0, guestStarted=false;
     const guest=document.getElementById('hcGuest');
     const guestNote='로그인하지 않으면 전적과 랭크가 계정에 저장되지 않아요. 게스트 진행 정보는 이 브라우저에만 남고, 나중에 로그인해도 계정으로 옮겨지지 않아요.';
     guest.onclick=async()=>{
+      if(!offline473){location.reload();return}
       if(guest.hidden || auth.currentUser || guestStarted)return;
       guestStarted=true;
       window.hcProfileKey='highclear_guest_v1';
       entry('경기장을 준비하고 있어요…');
       try{
-        await import('./main.js?v=20261217-r47');
+        await import('./main.js?v=20261217-r473');
         if(auth.currentUser)return;
         clearTimeout(window.hcEntryTimer);
         gate.close();
@@ -1751,7 +1823,7 @@
       clearTimeout(window.hcEntryTimer);
       if(!gate.open)gate.showModal();
       document.getElementById('hcEntryMsg').textContent=text;
-      sign.hidden=guest.hidden=mode!=='signin';
+      sign.hidden=guest.hidden=mode!=='signin';if(!offline473)guest.textContent='이용 방법 다시 선택';
       retry.hidden=mode!=='error';
       other.hidden=mode!=='error'||!auth.currentUser;
       if(mode==='busy')window.hcEntryTimer=setTimeout(()=>{if(gate.open)retry.hidden=false},18000);
@@ -1763,7 +1835,7 @@
       return owner===uid?base:base+'_'+uid;
     }
     sign.onclick=async()=>{
-      if(sign.hidden)return;
+      if(sign.hidden||offline473)return;
       entry('Google 로그인 창에서 계정을 선택해 주세요.');
       try {await window.loginWithGoogle()}catch(e){console.warn(e.code)}
       finally{if(!auth.currentUser && gate.open)entry(guestNote,'signin')}
@@ -2122,11 +2194,12 @@ async function checkFriendCode(ref,data){
       bindLoginButton();
     }
 
-    getRedirectResult(auth).catch((error) => {
+    if(!offline473)getRedirectResult(auth).catch((error) => {
       if (error) showStatusError(getFriendlyError(error));
     });
 
     window.loginWithGoogle = async function () {
+      if(offline473){alert('계정을 이용하려면 새로고침 후 연령과 약관을 확인해 주세요.');return}
       if (isInAppBrowser()) {
         alert("카카오톡·인스타 등 앱 내부 창에서는 구글 로그인이 차단됩니다.\n오른쪽 아래 [⋮] 버튼을 눌러 '크롬' 또는 '사파리'로 열어주세요!");
         return;
@@ -2280,7 +2353,7 @@ async function commitResult(x){
           const team=doc(db,'school_weekly',weekKey,'schools',u.schoolId);
           const score={score:increment(add),updatedAt:Date.now()};
           patch.hcWeek=weekKey; tx.set(team,{...score,schoolName:u.schoolName||'',region:u.schoolRegion||'',level:u.schoolLevel||''},{merge:true});
-          tx.set(doc(team,'members',x.uid),{...score,nickname:u.nickname||'플레이어'},{merge:true});
+
         }
       }
       patch.hcReceipts=[...ids.slice(-511),x.id];
@@ -2580,6 +2653,7 @@ window.startAutoMatchmaking=async function(){
         const snap=await getDoc(doc(db,'friend_codes',raw));
         if(!snap.exists()||!snap.data().nickname)return alert('친구가 새 버전에 로그인한 뒤 ID를 다시 확인해 주세요.');
         const targetDoc={...snap.data(),friendCode:raw};
+        if(!confirm('이 친구의 게임 ID·닉네임·친구 코드를 내 계정 목록에 저장할까요?'))return;
         if(targetDoc.uid===auth.currentUser.uid)return alert('자신은 추가할 수 없습니다.');
         if(!confirm((targetDoc.nickname||'플레이어')+' ('+raw+') 님을 친구로 추가할까요?'))return;
         const existing = window.currentUserData.friends || [];
@@ -2826,6 +2900,7 @@ window.startAutoMatchmaking=async function(){
     }, ms));
 
     onAuthStateChanged(auth, async (user) => {
+      if(retiring473)return;
       const seq=++generation;
       if(guestStarted && !user)return;
       if((guestStarted && user) || (bootUid && bootUid!==user?.uid)){
@@ -2838,13 +2913,16 @@ window.startAutoMatchmaking=async function(){
       if(user && !user.providerData?.some(p=>p.providerId==='google.com')){
         entry('Google 계정으로 다시 로그인해 주세요.','error');return;
       }
-      if(!user)entry(guestNote,'signin');
+      if(!user){entry(guestNote,'signin');if(offline473){await guest.onclick();return}}
       const statusEl = document.getElementById("user-status-bar");
       if (!statusEl) return;
 
       if (user) {
         try {
           entry('전적과 선수 정보를 확인하고 있어요…');
+          if((await getDoc(doc(db,'hc_erasure',user.uid))).exists()){
+            entry('탈퇴 처리 중인 계정입니다. 운영자에게 문의해 주세요.','error');return
+          }
           const userRef = doc(db, "users", user.uid);
           const snap = await getDoc(userRef);
           if(seq!==generation || auth.currentUser?.uid!==user.uid)return;
@@ -2907,9 +2985,10 @@ window.startAutoMatchmaking=async function(){
         localStorage.setItem('hc_custom_nickname_'+user.uid,cachedGameNick);
       }
       window.currentUserData=userData;
+      try{localStorage.removeItem('hc.presence.1.'+user.uid)}catch{}
       bootUid=user.uid;
       entry('경기장을 준비하고 있어요…');
-      await import('./main.js?v=20261217-r47');
+      await import('./main.js?v=20261217-r473');
       if(seq!==generation || auth.currentUser?.uid!==user.uid)return;
       resumeResults();
           renderStatusBar(userData);
@@ -3035,19 +3114,11 @@ window.startAutoMatchmaking=async function(){
       for (const dSnap of snap.docs) {
         const d = dSnap.data();
         const score = Number(d.score) || 0;
-        let memberCount = Number(d.memberCount) || 0;
-        try {
-          const mSnap = await getDocs(collection(db, "school_weekly", weekKey, "schools", dSnap.id, "members"));
-          if (mSnap.size > 0) memberCount = mSnap.size;
-        } catch (e) {}
-        const avgPerMember = memberCount > 0 ? Math.round(score / memberCount) : score;
         rows.push({
           id: dSnap.id,
           name: d.schoolName || dSnap.id,
           region: d.region || "",
-          score,
-          memberCount,
-          avgPerMember
+          score
         });
       }
       rows.sort((a, b) => b.score - a.score);
@@ -3076,7 +3147,7 @@ window.startAutoMatchmaking=async function(){
             const cardCls = isMine
               ? "bg-violet-600/30 border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.28)]"
               : "bg-slate-900/90 border-slate-700/80";
-            const cntLabel = row.memberCount > 0 ? `${row.memberCount}명 · 1인 평균 ${row.avgPerMember}점` : "참여 대기";
+            const cntLabel = '학교 합산 점수';
             return `
               <div class="rounded-2xl border px-3 py-2 flex items-center justify-between gap-2 ${cardCls}">
                 <div class="flex items-center gap-2 min-w-0">
@@ -3091,40 +3162,6 @@ window.startAutoMatchmaking=async function(){
                   </div>
                 </div>
                 <span class="text-xs font-black text-amber-300 tabular-nums shrink-0">${row.score.toLocaleString()}점</span>
-              </div>
-            `;
-          }).join("");
-        } else if (activeSchoolTab === "mvp") {
-          if (!ud || !ud.schoolId) {
-            listEl.innerHTML = `<div class="text-center text-xs text-slate-400 py-8">먼저 위에서 우리 학교를 등록해 주세요! 🎓</div>`;
-            return;
-          }
-          const snap = await getDocs(collection(db, "school_weekly", weekKey, "schools", ud.schoolId, "members"));
-          const members = [];
-          snap.forEach((dSnap) => {
-            const d = dSnap.data();
-            members.push({
-              uid: dSnap.id,
-              nickname: d.nickname || "플레이어",
-              score: Number(d.score) || 0
-            });
-          });
-          members.sort((a, b) => b.score - a.score);
-          if (members.length === 0) {
-            listEl.innerHTML = `<div class="text-center text-xs text-slate-400 py-8">이번 주 우리 학교 첫 득점의 주인공이 되어보세요! 🔥</div>`;
-            return;
-          }
-          const myUid = auth.currentUser?.uid || "";
-          listEl.innerHTML = members.slice(0, 20).map((m, idx) => {
-            const isMe = m.uid === myUid;
-            const medal = idx === 0 ? "👑" : (idx === 1 ? "🥈" : (idx === 2 ? "🥉" : `${idx + 1}위`));
-            return `
-              <div class="rounded-2xl border px-3 py-2 flex items-center justify-between gap-2 ${isMe ? "bg-sky-500/20 border-sky-400" : "bg-slate-900/90 border-slate-700/80"}">
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="w-8 text-center text-xs font-black ${idx < 3 ? "text-base" : "text-slate-400"} shrink-0">${medal}</span>
-                  <span class="text-xs font-black text-white truncate">${escapeHtml(m.nickname)}${isMe ? " (나)" : ""}</span>
-                </div>
-                <span class="text-xs font-black text-emerald-300 tabular-nums shrink-0">+${m.score.toLocaleString()}점</span>
               </div>
             `;
           }).join("");
@@ -3145,7 +3182,7 @@ window.startAutoMatchmaking=async function(){
                   <span class="w-8 text-center text-xs font-black ${idx < 3 ? "text-base" : "text-slate-400"} shrink-0">${medal}</span>
                   <div class="min-w-0">
                     <div class="text-xs font-black text-white truncate">[${escapeHtml(row.region)}] ${escapeHtml(row.name)}${isMine ? " (내 학교)" : ""}</div>
-                    <div class="text-[9.5px] font-bold text-slate-400">${row.memberCount}명 · 1인 평균 ${row.avgPerMember}점</div>
+                    <div class="text-[9.5px] font-bold text-slate-400">학교 합산 점수</div>
                   </div>
                 </div>
                 <span class="text-xs font-black text-amber-300 tabular-nums shrink-0">${row.score.toLocaleString()}점</span>
@@ -3160,6 +3197,7 @@ window.startAutoMatchmaking=async function(){
     }
 
     async function handleRegisterSchool() {
+      if(auth.currentUser && !confirm('학교명·지역·학교급·학교 식별자와 기여 점수를 계정에 저장합니다. 학교명과 합계는 로그인 이용자에게 공개돼요. 탈퇴 시 내 계정 연결은 삭제됩니다. 학교 등록은 선택이며 거절해도 다른 게임을 이용할 수 있어요. 등록할까요?'))return;
       const user = auth.currentUser;
       if (!user || !window.currentUserData) {
         const goLogin = confirm("학교스포츠클럽대회는 구글 로그인 후 학교를 등록할 수 있습니다!\n지금 로그인할까요?");
@@ -3203,12 +3241,6 @@ window.startAutoMatchmaking=async function(){
           score: increment(0),
           updatedAt: Date.now()
         }, { merge: true });
-        await setDoc(doc(db, "school_weekly", weekKey, "schools", schoolId, "members", user.uid), {
-          nickname: getActiveNickname(),
-          score: increment(0),
-          updatedAt: Date.now()
-        }, { merge: true });
-
         window.currentUserData.schoolId = schoolId;
         window.currentUserData.schoolName = rawName;
         window.currentUserData.schoolRegion = region;
@@ -3272,55 +3304,18 @@ window.startAutoMatchmaking=async function(){
 #hcNewsOpen{background:#16314b;color:#a5f3fc;border:1px solid #346687;margin:6px 0}
 </style>
 <dialog id="hcNews" aria-labelledby="hcNewsTitle">
-<div style="color:#ffda70;font-size:12px;letter-spacing:2px;font-weight:900">HIGHCLEAR　/　4.7</div>
+<div style="color:#ffda70;font-size:12px;letter-spacing:2px;font-weight:900">HIGHCLEAR　/　4.7.3</div>
 <h2 id="hcNewsTitle">이번 업데이트 소식</h2>
-<p><strong>운영 소식</strong>접속 인원 집계에 참여할 수 있어요. 아래 두 항목은 각각 선택할 수 있고 설정에서 변경할 수 있어요.</p>
-<label><input type="checkbox" id="hcStats">이용 통계 공유에 동의해요 (선택)</label>
-<small>게임 개선을 위해 Google Analytics가 쿠키와 기기·브라우저 정보, 접속·경기 이용 기록을 수집해요. 동의하지 않아도 플레이할 수 있고 설정에서 언제든 변경할 수 있어요. <a href="https://policies.google.com/technologies/partner-sites?hl=ko" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">자세히 보기</a></small>
-<label><input type="checkbox" id="hcPresence">로그인 계정 접속 집계 참여 (선택)</label><small>운영자가 최근 접속 인원과 7일 추이를 확인할 수 있도록 Firebase에 계정 ID별 접속 시각을 기록해요. 요일별 마지막 시각을 최대 7개 저장하며 같은 요일에 다시 참여하면 덮어써요. 중지하면 새 기록은 남지 않고 기존 기록은 자동 삭제되지 않아요.</small><button type="button" id="hcNewsOK">확인하고 닫기</button>
-</dialog>
+<p><strong>개인정보 보호</strong>이용 통계와 계정별 접속 시각 수집을 중단했어요. 학교 랭킹에는 합계만 표시합니다.</p>
+<p><strong>계정 관리</strong>설정에서 처리방침과 약관을 확인하고 회원 탈퇴 또는 이 기기의 게스트 기록 삭제를 선택할 수 있어요.</p>
+<button type="button" id="hcNewsOK">확인하고 닫기</button></dialog>
 <script id="hcRelease">
 (()=>{
- const el=id=>document.getElementById(id),box=el('hcNews'),check=el('hcStats'),gate=el('hcEntry');
- const version='4.7',id='G-6Y8M2G5EVL',key='hc.ga.choice.1',seen='hc.news.seen';
- const get=k=>{try{return localStorage.getItem(k)}catch{return null}};
- const set=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
- let loaded=false,opened=false,enabled=false,entered=false;
- function tag(){(window.dataLayer=window.dataLayer||[]).push(arguments)}
- function track(event){
-   if(enabled)tag('event',event,{send_to:id,hc_version:version,page_location:location.origin+location.pathname,page_referrer:''});
- }
- function apply(yes){
-   enabled=yes;window['ga-disable-'+id]=!yes;
-   if(!yes){
-     if(loaded)tag('consent','update',{analytics_storage:'denied'});
-     return;
-   }
-   if(!loaded){
-     loaded=true;
-     tag('consent','default',{analytics_storage:'granted',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
-     tag('js',new Date());
-     tag('config',id,{send_page_view:false,allow_google_signals:false,allow_ad_personalization_signals:false,page_location:location.origin+location.pathname,page_referrer:''});
-     const s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id='+id;document.head.appendChild(s);
-   }else tag('consent','update',{analytics_storage:'granted'});
-   if(!opened){opened=true;track('page_view');track('hc_open')}
- }
- window.hcUsage=(action,mode,stage,role)=>{
-   if(!enabled || !['enter','finish'].includes(action))return;
-   if(mode==='p2p'&&['spectator','spec_host'].includes(role))return;
-   const type=mode==='ai'&&Number.isInteger(stage)&&stage>=0?'story':mode;
-   if(['ai','local','p2p','story','practice'].includes(type))track('hc_'+action+'_'+type);
- };
- function show(){check.checked=enabled; window.hcRefreshChoice?.(); if(!box.open)box.showModal()}
- el('hcNewsOpen').onclick=show;
- el('hcNewsOK').onclick=()=>{window.hcSaveChoice?.();set(key,check.checked?'yes':'no');apply(check.checked);box.close()};
- box.addEventListener('close',()=>set(seen,version));
- gate.addEventListener('close',()=>{
-   if(entered||gate.open)return;
-   entered=true;apply(get(key)==='yes');
-   if(get(seen)!==version)show();
- });
- window.addEventListener('storage',e=>{if(entered&&(e.key===key||e.key===null)){apply(get(key)==='yes');check.checked=enabled}});
+ const el=id=>document.getElementById(id),box=el('hcNews'),v='4.7.3';
+ const show=()=>{if(!box.open)box.showModal()};
+ el('hcNewsOpen').onclick=show;el('hcNewsOK').onclick=()=>box.close();
+ box.addEventListener('close',()=>{try{localStorage.setItem('hc.news.seen',v)}catch{}});
+ el('hcEntry').addEventListener('close',()=>{try{if(localStorage.getItem('hc.news.seen')===v)return}catch{}show()})
 })();
 </script>
 

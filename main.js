@@ -8946,6 +8946,7 @@ setInterval(()=>{
 },1500);
 
 function initP2P(role, code, retryCount=0, rank=null){
+  if(window.hcLocalOnly473||!window.currentUserData)return alert('온라인 경기는 계정으로 입장해 주세요.');
   const statusEl = document.getElementById('p2pStatus');
   if (typeof window.Peer !== 'function') {
     statusEl.textContent = '네트워크 문제로 온라인 서버를 불러오지 못했습니다. 새로고침해 주세요.';
@@ -12856,6 +12857,7 @@ function loadProfile() {
 let _profileSaveDirty = false;
 let _profileSaveTimer = null;
 function flushProfileSave(skipUI = false) {
+  if(window.hcStopSave473)return;
   if (_profileSaveTimer) { clearTimeout(_profileSaveTimer); _profileSaveTimer = null; }
   if (!_profileSaveDirty) return;
   _profileSaveDirty = false;
@@ -13269,7 +13271,7 @@ function advanceTutorial() { /* Handled by selectLesson & handlePracticePoint */
 function showResultModal(winnerId) {
   if (state.resultHandled) return;
   state.resultHandled = true;
-  globalThis.hcUsage?.('finish', state.mode, state.storyStageIdx, state.p2pRole);
+
   const watching = state.mode === 'p2p' && ['spec_host','spectator'].includes(state.p2pRole);
   for (const el of [document.getElementById('trophyRewardCard'), document.getElementById('statMaxSpeed')?.parentElement?.parentElement, document.getElementById('btnRematch')]) {
     if (el) el.style.display = watching ? 'none' : '';
@@ -13446,7 +13448,7 @@ function startMatch(mode = state.mode) {
   document.getElementById('resultModal').classList.add('hidden');
   updatePingUI(mode === 'p2p' ? state.p2pPingMs : null);
   resetServePosition();
-  globalThis.hcUsage?.('enter', state.mode, state.storyStageIdx, state.p2pRole);
+
   if (mode === 'p2p') {
     clearP2PCountdown();
     state.phase = 'readyWait';
@@ -15574,7 +15576,7 @@ renderTrophyCabinet();
 
 const _urlParams = new URLSearchParams(window.location.search);
 const urlRoom = _urlParams.get('room');
-if (urlRoom && /^\d{4}$/.test(urlRoom)) {
+if (!window.hcLocalOnly473 && urlRoom && /^\d{4}$/.test(urlRoom)) {
   pendingInviteRoom = urlRoom;
   pendingInviteSpectate = _urlParams.get('spectate') === '1';
   try { window.history.replaceState({}, '', window.location.pathname); } catch (_) {}
