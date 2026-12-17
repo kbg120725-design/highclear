@@ -13269,6 +13269,7 @@ function advanceTutorial() { /* Handled by selectLesson & handlePracticePoint */
 function showResultModal(winnerId) {
   if (state.resultHandled) return;
   state.resultHandled = true;
+  globalThis.hcUsage?.('finish', state.mode, state.storyStageIdx, state.p2pRole);
   const watching = state.mode === 'p2p' && ['spec_host','spectator'].includes(state.p2pRole);
   for (const el of [document.getElementById('trophyRewardCard'), document.getElementById('statMaxSpeed')?.parentElement?.parentElement, document.getElementById('btnRematch')]) {
     if (el) el.style.display = watching ? 'none' : '';
@@ -13445,6 +13446,7 @@ function startMatch(mode = state.mode) {
   document.getElementById('resultModal').classList.add('hidden');
   updatePingUI(mode === 'p2p' ? state.p2pPingMs : null);
   resetServePosition();
+  globalThis.hcUsage?.('enter', state.mode, state.storyStageIdx, state.p2pRole);
   if (mode === 'p2p') {
     clearP2PCountdown();
     state.phase = 'readyWait';
