@@ -7,7 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './js/audio.js?v=20261209y';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261215d';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261217-r45';
 const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');
 if(hcInk43){hcInk43.name='HC 플라이트 마크';hcInk43.sym='HC';}
 
@@ -1618,15 +1618,10 @@ function getRacketStringTexture(stencilId = 'none') {
       sg.closePath(); sg.fill();
     } else if (key === 'v_mark') {
       sg.beginPath();
-      sg.moveTo(-132, -116);
-      sg.lineTo(-66, -116);
-      sg.lineTo(0, 52);
-      sg.lineTo(66, -116);
-      sg.lineTo(132, -116);
-      sg.lineTo(26, 132);
-      sg.lineTo(-26, 132);
-      sg.closePath();
-      sg.fill();
+      sg.moveTo(-144,-84); sg.lineTo(-65,-20); sg.lineTo(0,-132);
+      sg.lineTo(65,-20); sg.lineTo(144,-84); sg.lineTo(106,64);
+      sg.lineTo(-106,64); sg.closePath(); sg.fill();
+      sg.fillRect(-106,84,212,36);
     } else if (key === 'pro_twin') {
       drawHC43(sg,0,0,308);
     } else if (key === 'shuttle') {
@@ -3576,7 +3571,7 @@ function applyTripoDynamicTexture(p, gear) {
             }
           }
         } else if (wear === 'ynx_kor_lavender') {
-          // 8461.jpg: 요넥스 20950YX 국가대표 라벤더 민소매 (소매 피부톤 + 톤온톤 웨이브 자카드 + 퍼리윙클 넥/암홀 트림 + 네이비 가슴 아크 + 태극기/로고!)
+          // 에어록스 KR-02 국가대표 라벤더 민소매 (소매 피부톤 + 톤온톤 웨이브 자카드 + 퍼리윙클 넥/암홀 트림 + 네이비 가슴 아크 + 태극기/로고!)
           if (isSleeve) {
             if (tintSkin && skinRgb) {
               const l01 = (0.299 * br + 0.587 * bg + 0.114 * bb) / 255;
@@ -3604,7 +3599,7 @@ function applyTripoDynamicTexture(p, gear) {
             }
           }
         } else if (wear === 'ynx_kor_orange') {
-          // 8463.jpg: 요넥스 20939YX 국가대표 코랄 오렌지 반팔 (코랄 오렌지 + 실버화이트 가슴·소매 가로라인 + 태극기 + 등판 화이트 KOREA!)
+          // 에어록스 KR-01 국가대표 코랄 오렌지 반팔 (코랄 오렌지 + 실버화이트 가슴·소매 가로라인 + 태극기 + 등판 화이트 KOREA!)
           r = 246; gg = 99; b = 67;
           if (isSleeve) {
             // Continuation of silver-white gradient stripe across upper sleeve
@@ -3727,28 +3722,28 @@ function applyTripoDynamicTexture(p, gear) {
         };
         const smSh = (e0, e1, v) => { const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
         if (shoeStyle === 'aerus_navy') {
-          // 에어러스 Z 네이비블루: 부드러운 코발트 네이비 + 화이트 아웃솔 림 + 딥네이비 칼라 (톱니 노이즈 제거!)
+          // 에어윈드 Z 네이비블루: 부드러운 코발트 네이비 + 화이트 아웃솔 림 + 딥네이비 칼라 (톱니 노이즈 제거!)
           const diag = (Math.sin(fz * 95 + ny * 20) * 0.5 + 0.5) * 10;
           sr = 22 + diag; sg = 68 + diag; sb = 156 + diag;
           mixSh(246, 248, 252, 1 - smSh(0.17, 0.23, ny));
           mixSh(14, 36, 92, smSh(0.68, 0.75, ny));
           if (fz > 0.036 && ny > 0.34 && ny < 0.54 && sideX < 0.020) mixSh(248, 250, 252, 0.88);
         } else if (shoeStyle === 'dial88_wy') {
-          // 88 다이얼 D3 화이트·옐로우: 매끄러운 화이트 어퍼 + 옐로우 아웃솔 + 그레이 힐 크래들 + 다크 BOA 다이얼
+          // 88 스핀핏 화이트·옐로우: 매끄러운 화이트 어퍼 + 옐로우 아웃솔 + 그레이 힐 크래들 + 다크 BOA 다이얼
           sr = 248; sg = 250; sb = 252;
           mixSh(100, 116, 139, (1 - smSh(0.34, 0.40, ny)) * (1 - smSh(0.008, 0.022, fz)));
           mixSh(250, 204, 21, 1 - smSh(0.18, 0.24, ny));
           mixSh(250, 204, 21, smSh(0.67, 0.74, ny) * (1 - smSh(0.006, 0.020, fz)));
           if (ny > 0.58 && ny < 0.76 && Math.abs(fz - 0.010) < 0.018 && sideX < 0.024) mixSh(42, 46, 54, 0.92);
         } else if (shoeStyle === 'ray2_blk') {
-          // 스트라이더 레이2 블랙·레드: 깔끔한 카본블랙 어퍼 + 화이트 미드솔 + 크림슨 힐/텅 포인트
+          // 스트라이드 R2 블랙·레드: 깔끔한 카본블랙 어퍼 + 화이트 미드솔 + 크림슨 힐/텅 포인트
           sr = 30; sg = 32; sb = 37;
           mixSh(246, 248, 252, smSh(0.12, 0.17, ny) * (1 - smSh(0.30, 0.36, ny)) * (1 - smSh(0.032, 0.044, fz)));
           mixSh(20, 22, 26, 1 - smSh(0.12, 0.16, ny));
           if (fz < -0.016 || (fz > 0.008 && fz < 0.036)) mixSh(239, 68, 68, smSh(0.70, 0.77, ny));
           if (ny > 0.43 && ny < 0.60 && Math.abs(fz + 0.002) < 0.020 && sideX > 0.016) mixSh(244, 246, 250, 0.90);
         } else if (shoeStyle === 'elz3_cyan' || shoeStyle === 'elz3_coral') {
-          // 이클립션 Z3: 깔끔한 제트블랙 + 부드러운 시안/코랄 미드셸 & 그라데이션 사이드 액센트 (지저분한 점무늬 제거!)
+          // 이클립스 V3: 깔끔한 제트블랙 + 부드러운 시안/코랄 미드셸 & 그라데이션 사이드 액센트 (지저분한 점무늬 제거!)
           sr = 24; sg = 26; sb = 32;
           const shellBand = smSh(0.16, 0.22, ny) * (1 - smSh(0.37, 0.44, ny));
           const waveMix = smSh(-0.025, 0.030, fz);
@@ -6196,7 +6191,7 @@ function spawnConfetti(count = 42) {
 
 function triggerJump(p) {
   if (state.phase !== 'rally') return; // BWF Official Rule: NO jumping during serve!
-  if (!p.onGround) { p.jumpBuffer = 0.16; return; }
+  if (!p.onGround) { p.jumpBuffer = 0.23; return; }
   if (p.stamina < 8) return;
   const fatigueJump = p.stamina < 25 ? 0.88 : 1.0;
   p.vy = 6.85 * fatigueJump; p.onGround = false; p.jumpBuffer = 0; p.jumpStretch = 1.0; p.stamina = Math.max(0, p.stamina - 14);
@@ -9967,6 +9962,10 @@ function bindJoystick() {
   window.addEventListener('mouseup', () => { if (mouseDown) resetJoy(); });
 }
 
+function nextShotIntent(p) {
+  p.shotIntent = (p.shotIntent || 0) + 1;
+  return p.shotIntent;
+}
 function cancelPendingPadShot(btn) {
   const p = btn._pendingPlayer;
   if (p && p.swingBufferAct === btn._pendingShot) {
@@ -10000,7 +9999,9 @@ function bindTouchControls() {
       const tid = explicitTid !== null
         ? explicitTid
         : (e && e.changedTouches && e.changedTouches.length ? e.changedTouches[0].identifier : 'mouse');
-      if (btn._activeTouchId !== null) return;
+      if (btn._activeTouchId !== null) {
+        if (tid === btn._activeTouchId || tid === 'mouse' || (act !== 'jump' && act !== 'smash')) return;
+      }
       btn._pendingPlayer = null;
       btn._activeTouchId = tid;
       btn.classList.add('pressed');
@@ -10022,8 +10023,9 @@ function bindTouchControls() {
         if (state.tutorialActive && state.tutorialStep === 0) advanceTutorial(1);
         attemptHit(p, 'serve', null);
       } else if (act === 'smash') {
+        nextShotIntent(p);
         triggerHaptic(16);
-        if (!attemptHit(p, 'smash', null) && state.phase === 'rally') {
+        if (!attemptHit(p, 'smash', null) && state.phase === 'rally' && shuttle.lastHitter !== p.id) {
           p.swingBufferAct = 'smash';
           p.swingBufferTimer = hcBuffer(p);
         }
@@ -10032,6 +10034,7 @@ function bindTouchControls() {
         btn._holdArmed = false;
         triggerHaptic(10);
         // 0ms Instant Hit OR immediate buffer on touchstart (eliminates swallowed/delayed quick taps!)
+        btn._shotIntent = nextShotIntent(p);
         if (attemptHit(p, act, null)) {
           btn._holdActive = false;
           return;
@@ -10047,7 +10050,7 @@ function bindTouchControls() {
         btn._holdActive = true;
         btn._holdTimer = setTimeout(() => {
           btn._holdTimer = null;
-          if (!btn._holdActive) return;
+          if (!btn._holdActive || btn._shotIntent !== p.shotIntent) return;
           btn._holdArmed = true;
           btn.classList.add(armedCls);
           if (isClearBtn) setBtnText('💨', '드리븐!', '발동 준비');
@@ -10066,7 +10069,8 @@ function bindTouchControls() {
     };
     const onUp = (e, explicitTid = null) => {
       // Per-finger touch ID guard: lifting an unrelated finger (e.g. joystick or another button) NEVER cancels this button!
-      if (btn._activeTouchId !== null && btn._activeTouchId !== 'mouse') {
+      if (btn._activeTouchId === null || (explicitTid !== null && explicitTid !== btn._activeTouchId)) return;
+      if (btn._activeTouchId !== 'mouse') {
         if (explicitTid !== null) {
           if (explicitTid !== btn._activeTouchId) return;
         } else if (e && e.changedTouches) {
@@ -10087,7 +10091,7 @@ function bindTouchControls() {
         const wasQuickTap = e?.type !== 'touchcancel' && btn._holdActive && !btn._holdArmed;
         btn._holdActive = false;
         btn._holdArmed = false;
-        if (wasQuickTap) {
+        if (wasQuickTap && btn._shotIntent === getLocalControlledPlayer().shotIntent) {
           triggerHaptic(10);
           const curP = getLocalControlledPlayer();
           if (!attemptHit(curP, act, null)) {
@@ -10099,7 +10103,7 @@ function bindTouchControls() {
     };
     btn.addEventListener('touchstart', (e) => {
       btn._lastTouchAt = performance.now();
-      const tList = (e.targetTouches && e.targetTouches.length) ? e.targetTouches : e.changedTouches;
+      const tList = e.changedTouches?.length ? e.changedTouches : e.targetTouches;
       const tid = (tList && tList.length) ? tList[tList.length - 1].identifier : null;
       btn._slideFired = false;
       fire(e, tid);
@@ -10141,13 +10145,14 @@ function bindTouchControls() {
       const btns = rightPad.querySelectorAll('button[data-act]');
       for (let ti = 0; ti < e.changedTouches.length; ti++) {
         const t = e.changedTouches[ti];
-        let bestBtn = null, bestDist = 26; // 26px shot-only magnetic forgiveness (NEVER steals Smash into Jump!)
+        let bestBtn = null, bestDist = 26; // 26px for shots, 9px for jump
         for (let bi = 0; bi < btns.length; bi++) {
           const b = btns[bi];
-          if (b.offsetParent === null || b.dataset.act === 'jump') continue;
+          if (b.offsetParent === null) continue;
           const r = b.getBoundingClientRect();
           const cx = r.left + r.width * 0.5, cy = r.top + r.height * 0.5;
           const edgeDist = Math.max(0, Math.hypot(t.clientX - cx, t.clientY - cy) - Math.max(r.width, r.height) * 0.5);
+          if (b.dataset.act === 'jump' && edgeDist > 9) continue;
           if (edgeDist < bestDist) { bestDist = edgeDist; bestBtn = b; }
         }
         if (bestBtn && bestBtn._firePad) {
@@ -10174,8 +10179,8 @@ function bindTouchControls() {
         }
       }
     };
-    window.addEventListener('touchend', releaseMag, { passive: true });
-    window.addEventListener('touchcancel', releaseMag, { passive: true });
+    window.addEventListener('touchend', releaseMag, { capture: true, passive: true });
+    window.addEventListener('touchcancel', releaseMag, { capture: true, passive: true });
   }
 }
 
@@ -10205,7 +10210,8 @@ window.addEventListener('keydown', (e) => {
   if (moved && isP2pGuest) sendP2PAction();
 
   const _bufShot = (pl, act) => {
-    if (!attemptHit(pl, act) && state.phase === 'rally') {
+    nextShotIntent(pl);
+    if (!attemptHit(pl, act) && state.phase === 'rally' && (act !== 'smash' || shuttle.lastHitter !== pl.id)) {
       pl.swingBufferAct = act;
       pl.swingBufferTimer = hcBuffer(pl);
     }
@@ -10441,7 +10447,7 @@ function makeShopItemSVG(tab, item) {
     if (item.id === 'heart') mark = `<path d="M40 47 C29 40 27 29 33 27 C36 26 39 29 40 31 C41 29 44 26 47 27 C53 29 51 40 40 47 Z" fill="${ink}"/>`;
     else if (item.id === 'spade') mark = `<path d="M40 24 C50 32 51 42 45 43 C42 43 41 41 41 40 L43 47 L37 47 L39 40 C39 41 38 43 35 43 C29 42 30 32 40 24 Z" fill="${ink}"/>`;
     else if (item.id === 'clover') mark = `<circle cx="40" cy="30" r="5" fill="${ink}"/><circle cx="34.5" cy="37" r="5" fill="${ink}"/><circle cx="45.5" cy="37" r="5" fill="${ink}"/><path d="M38.5 38 L41.5 38 L43 47 L37 47 Z" fill="${ink}"/>`;
-    else if (item.id === 'v_mark') mark = `<path d="M30 26 L35 26 L40 41 L45 26 L50 26 L42.5 47 L37.5 47 Z" fill="${ink}"/>`;
+    else if (item.id === 'v_mark') mark = `<path d="M25.6 27.6 L33.5 34 L40 22.8 L46.5 34 L54.4 27.6 L50.6 42.4 L29.4 42.4 Z M29.4 44.4 h21.2 v3.6 h-21.2 Z" fill="${ink}"/>`;
     else if (item.id === 'pro_twin') mark = `<path transform="translate(21 13) scale(.42)" fill="${ink}" d="M58 22A15.556 15.556 0 0 1 80 44L76 48 54 26ZM49 29L54 34 20 64 2 59ZM58 38L64 44 38 84 24 69ZM68 48L73 53 43 100 41 87Z"/>`;
     else if (item.id === 'shuttle') mark = `<circle cx="40" cy="43.5" r="3.6" fill="${ink}"/><polygon points="37,41 30,26 35,25 39,40" fill="${ink}"/><polygon points="43,41 50,26 45,25 41,40" fill="${ink}"/><polygon points="38.5,40 37,24 43,24 41.5,40" fill="${ink}"/>`;
     else if (item.id === 'bolt') mark = `<polygon points="42,24 31,37 39,37 37,48 49,34 41,34" fill="${ink}"/>`;
@@ -13946,7 +13952,7 @@ document.getElementById('btnExportSaveCode')?.addEventListener('click', async ()
     }
     if (stEl) {
       stEl.textContent = copied
-        ? '✅ 백업 코드 복사 완료! 카톡 나와의 채팅이나 메모장에 보관해 두세요.'
+        ? '✅ 백업 코드 복사 완료! 개인 채팅방이나 메모장에 보관해 두세요.'
         : '✅ 코드가 생성되었어요! 위 입력칸을 길게 눌러 복사해 보관하세요.';
       stEl.className = 'text-[10.5px] font-bold text-emerald-300 text-center';
       stEl.classList.remove('hidden');
@@ -14067,8 +14073,8 @@ document.getElementById('btnCopyRoomLink').onclick = () => {
   const inviteUrl = `${base}?room=${state.p2pRoomCode}`;
   const lbl = document.getElementById('copyRoomLinkLabel');
   const done = () => {
-    if (lbl) lbl.textContent = '✅ 링크 복사 완료! 카톡에 붙여넣으세요';
-    setTimeout(() => { if (lbl) lbl.textContent = '카톡 원터치 초대 링크 복사'; }, 2400);
+    if (lbl) lbl.textContent = '✅ 링크 복사 완료! 메신저에 붙여넣으세요';
+    setTimeout(() => { if (lbl) lbl.textContent = '메신저 초대 링크 복사'; }, 2400);
   };
   if (navigator.clipboard?.writeText) {
     navigator.clipboard.writeText(inviteUrl).then(done).catch(() => {
