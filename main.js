@@ -8318,6 +8318,7 @@ function setSpectatorCamMode(mode) {
 
 function cleanupP2P() {
   liveRoom++;
+  document.getElementById("roomCodeBox")?.classList.add("hidden");
   if(rankingRoom)window.dispatchEvent(new Event('highclear:closed'));
   rankingRoom=null;
   if(recovery)clearRecovery();
@@ -8955,6 +8956,40 @@ function initP2P(role, code, retryCount=0, rank=null){
   }
   cleanupP2P();
   rankingRoom=rank; const epoch=liveRoom;
+  let opened475=false,done475=false;
+  const manual475=!rank && (role==='guest'||role==='spectator');
+  function arm475(fn,ms){
+    clearTimeout(_p2pConnectTimeout);
+    _p2pConnectTimeout=setTimeout(()=>{if(epoch===liveRoom)fn()},ms);
+  }
+  function fail475(reason){
+    if(epoch!==liveRoom||done475||!manual475)return;
+    done475=true;
+    cleanupP2P();
+    const ticket=liveRoom;
+    if(retryCount<1 && window.navigator?.onLine!==false){
+      statusEl.textContent=reason+' 같은 방에 자동 재시도 중 (1/1)…';
+      _p2pConnectTimeout=setTimeout(()=>{
+        if(liveRoom===ticket)initP2P(role,code,1);
+      },1100);
+    }else{
+      statusEl.textContent=window.navigator?.onLine===false?'인터넷 연결을 확인하고 다시 참가해 주세요.':reason+' 방 번호를 확인하거나 Wi-Fi와 모바일 데이터를 바꿔 다시 참가해 주세요.';
+    }
+  }
+  function connect475(options){
+    let c;
+    try{c=state.peer.connect(prefix+code,options)}catch{}
+    if(!c){if(manual475)fail475('연결을 시작하지 못했어요.');return null}
+    if(manual475){
+      c.on('error',()=>fail475('기기 연결 오류입니다.'));
+      c.on('close',()=>fail475('입장 중 연결이 끊겼어요.'));
+      c.on('open',()=>{
+        if(epoch!==liveRoom)return;
+        done475=true;
+      });
+    }
+    return c;
+  }
   state.mode = 'p2p';
   state.p2pRole = role;
   const prefix = 'highclear-bwf-v2-';
@@ -8962,12 +8997,18 @@ function initP2P(role, code, retryCount=0, rank=null){
     const isSpecHost = (role === 'spec_host');
     const roomCode = String(Math.floor(1000 + Math.random() * 9000));
     state.p2pRoomCode = roomCode;
-    document.getElementById('roomCodeBox').classList.remove('hidden');
+    document.getElementById('roomCodeBox').classList.add('hidden');
     document.getElementById('roomCodeDisplay').textContent = roomCode;
     statusEl.textContent = isSpecHost ? '📺 대회 중계방 생성 중...' : '방 생성 중...';
     state.peer = new window.Peer(prefix + roomCode, P2P_PEER_OPTS);
+    if(!rank)arm475(()=>{
+      cleanupP2P();statusEl.textContent='방 생성 시간이 초과됐어요. 네트워크를 확인하고 다시 만들어 주세요.';
+    },14000);
     state.peer.on('open', () => {
-    if(epoch!==liveRoom)return;
+    if(epoch!==liveRoom||opened475)return;
+      opened475=true;
+      clearTimeout(_p2pConnectTimeout);_p2pConnectTimeout=null;
+      document.getElementById('roomCodeBox').classList.remove('hidden');
       if (isSpecHost) {
         statusEl.textContent = `📺 중계방 ${roomCode} 오픈! 1P·2P 선수가 코드로 입장하면 경기가 시작됩니다.`;
         state.mode = 'p2p';
@@ -9100,6 +9141,17 @@ function initP2P(role, code, retryCount=0, rank=null){
         conn._memberId = newId;
         const newMember = { id: newId, name: '입장 중...', slot: 'lobby', ready: false, isHost: false, profile: null, _conn: conn };
         state.lobbyMembers.push(newMember);
+        if(!rank){
+          const pending475=setTimeout(()=>{
+            if(epoch!==liveRoom||conn.open||conn._obsolete||state.phase!=='readyWait')return;
+            conn._obsolete=true;
+            state.lobbyMembers=state.lobbyMembers.filter(x=>x!==newMember);
+            try{conn.close()}catch{}
+            applyHostLobbyLayoutAndSync();
+          },13000);
+          conn.on('open',()=>clearTimeout(pending475));
+          conn.on('close',()=>clearTimeout(pending475));
+        }
         setupConn(conn);
         conn.on('close', () => {
         if(epoch!==liveRoom||conn._obsolete)return;
@@ -9108,7 +9160,7 @@ function initP2P(role, code, retryCount=0, rank=null){
           if (state.phase === 'readyWait') applyHostLobbyLayoutAndSync();
         });
         const onMemOpen = () => {
-        if(epoch!==liveRoom)return;
+        if(epoch!==liveRoom||conn._obsolete)return;
           applyHostLobbyLayoutAndSync();
           setTimeout(() => { if (state.isRoomHost && state.phase === 'readyWait') applyHostLobbyLayoutAndSync(); }, 350);
         };
@@ -9126,10 +9178,12 @@ function initP2P(role, code, retryCount=0, rank=null){
     });
     state.peer.on('error', (err) => {
     if(epoch!==liveRoom)return;
+      if(opened475)return;
       if (err && err.type === 'unavailable-id' && retryCount < 5) {
         statusEl.textContent = '방 코드가 겹쳐 새 번호를 발급 중입니다...';
-      setTimeout(()=>{if(epoch===liveRoom)initP2P('host','',retryCount+1,rank)},220);
+      setTimeout(()=>{if(epoch===liveRoom)initP2P(role,'',retryCount+1,rank)},220);
       } else {
+        if(!rank)cleanupP2P();
         statusEl.textContent = '연결 오류. 다시 방 만들기를 눌러주세요.';
       }
     });
@@ -9138,17 +9192,16 @@ function initP2P(role, code, retryCount=0, rank=null){
     state.p2pRoomCode = code;
     statusEl.textContent = `${code}번 방에 연결 중... (모바일/와이파이 자동 최적화)`;
     state.peer = new window.Peer(P2P_PEER_OPTS);
-    _p2pConnectTimeout = setTimeout(() => {
-      if (state.mode === 'p2p' && (!state.conn || !state.conn.open)) {
-        statusEl.textContent = '응답이 없습니다. 방 번호를 확인하거나 새 방을 만들어 주세요.';
-      }
-    }, 10000);
+    if(manual475)arm475(()=>fail475(opened475?'상대 기기가 응답하지 않아요.':'연결 서버 응답이 늦어요.'),12000);
     state.peer.on('open', () => {
-    if(epoch!==liveRoom)return;
+      if(epoch!==liveRoom||opened475)return;
+      opened475=true;
+      statusEl.textContent=code+'번 방과 연결 중…'+(retryCount?' (재시도 1/1)':'');
       if (role === 'spectator') {
-        const conn = state.peer.connect(prefix + code, { label: 'spec', reliable: true });
+        const conn = connect475({ label: 'spec', reliable: true });if(!conn)return;
         state.conn = conn; setupConn(conn);
         conn.on('open', () => {
+          if(epoch!==liveRoom)return;
           if (_p2pConnectTimeout) { clearTimeout(_p2pConnectTimeout); _p2pConnectTimeout = null; }
           safeP2PSend(conn, {
             t: 'spec_hi',
@@ -9162,12 +9215,16 @@ function initP2P(role, code, retryCount=0, rank=null){
         return;
       }
       const resumeKey=crypto.randomUUID();
-      const conn=state.peer.connect(prefix+code,{label:'rel',reliable:true,metadata:{key:resumeKey,rank:rank?.id||''}});
+      const conn=connect475({label:'rel',reliable:true,metadata:{key:resumeKey,rank:rank?.id||''}});if(!conn)return;
       conn._resume=resumeKey;
       state.conn = conn; setupConn(conn);
       conn.on('open', () => {
         if(epoch!==liveRoom)return;
         if (_p2pConnectTimeout) { clearTimeout(_p2pConnectTimeout); _p2pConnectTimeout = null; }
+        if(manual475)arm475(()=>{
+          if(state.conn!==conn)return;
+          cleanupP2P();statusEl.textContent='대기실 응답이 늦어요. 다시 참가해 주세요.';
+        },7000);
         sendP2PProfile(conn);
         statusEl.textContent = '방 입장 확인 중...';
         // Open secondary UDP-style 'fast' channel 600ms after 'rel' stabilizes (avoids mobile dual-ICE collision!)
@@ -9188,8 +9245,8 @@ function initP2P(role, code, retryCount=0, rank=null){
       }
     });
     state.peer.on('error', (err) => {
-    if(epoch!==liveRoom)return;
-      if (_p2pConnectTimeout) { clearTimeout(_p2pConnectTimeout); _p2pConnectTimeout = null; }
+    if(epoch!==liveRoom||done475)return;
+      if(manual475)return fail475(err?.type==='peer-unavailable'?code+'번 방을 찾지 못했어요.':'연결 서버 오류입니다.');
       statusEl.textContent = (err && err.type === 'peer-unavailable')
         ? `${code}번 방을 찾을 수 없습니다. 친구가 방을 열어뒀는지 확인해 주세요.`
         : '연결에 실패했습니다. 잠시 후 다시 시도해 주세요.';
@@ -9254,6 +9311,7 @@ function setupConn(conn) {
       return;
     }
     if (msg.t === 'lobby_sync' && !state.isRoomHost) {
+      if(conn===state.conn){clearTimeout(_p2pConnectTimeout);_p2pConnectTimeout=null;}
       if (msg.code) state.p2pRoomCode = msg.code;
       state.lobbyMembers = Array.isArray(msg.members) ? msg.members : [];
       state.p2pHostReady = Boolean(msg.p1Ready);
