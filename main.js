@@ -8946,7 +8946,8 @@ setInterval(()=>{
 },1500);
 
 function initP2P(role, code, retryCount=0, rank=null){
-  if(window.hcLocalOnly473||!window.currentUserData)return alert('온라인 경기는 계정으로 입장해 주세요.');
+  if(!window.hcOnline474?.())return;
+  if(rank&&!String(rank.id).startsWith('casual-')&&!window.currentUserData)return;
   const statusEl = document.getElementById('p2pStatus');
   if (typeof window.Peer !== 'function') {
     statusEl.textContent = '네트워크 문제로 온라인 서버를 불러오지 못했습니다. 새로고침해 주세요.';
@@ -9638,11 +9639,13 @@ function setupConn(conn) {
     if ((state.p2pRole === 'host' || state.p2pRole === 'spec_host') && msg.t === 'in') {
       const inSlot = (state.p2pRole === 'spec_host' && conn._playerSlot === 1) ? 1 : 2;
       const inPl = inSlot === 1 ? p1 : p2;
-      if (typeof msg.sq === 'number' && !msg.s && !msg.j && !msg.b) {
-        const prevSq = inSlot === 1 ? (state._p2pRxInSeq1 || 0) : _p2pRxInSeq;
-        if (msg.sq < prevSq) return;
-        if (inSlot === 1) state._p2pRxInSeq1 = msg.sq; else _p2pRxInSeq = msg.sq;
-      }
+      const previous=inSlot===1?(state._p2pRxInSeq1||0):_p2pRxInSeq;
+      const newer=!Number.isFinite(msg.sq)||msg.sq>previous;
+      if(!newer&&!msg.s&&!msg.j&&!msg.b)return;
+      if(newer){
+        if(Number.isFinite(msg.sq)){
+          if(inSlot===1)state._p2pRxInSeq1=msg.sq;else _p2pRxInSeq=msg.sq;
+        }
       inPl.joyInput.x = msg.x || 0; inPl.joyInput.y = msg.y || 0;
       if (state.phase === 'rally' && typeof msg.px === 'number' && typeof msg.pz === 'number') {
         const cpx = Math.max(-PLAYER_MAX_X, Math.min(PLAYER_MAX_X, msg.px));
@@ -9652,6 +9655,7 @@ function setupConn(conn) {
         inPl._netTargetX = cpx;
         inPl._netTargetZ = cpz;
         inPl._netTargetAt = performance.now();
+      }
       }
       if (typeof msg.ge === 'number') inPl._p2pServeGaugeErr = Math.max(0, Math.min(1, msg.ge));
       if (msg.b || msg.j) triggerJump(inPl); if (msg.s) attemptHit(inPl, msg.s, typeof msg.ax === 'number' ? msg.ax : null);
@@ -10106,6 +10110,9 @@ function bindTouchControls() {
       btn._lastTouchAt = performance.now();
       const tList = e.changedTouches?.length ? e.changedTouches : e.targetTouches;
       const tid = (tList && tList.length) ? tList[tList.length - 1].identifier : null;
+      if(btn._activeTouchId!==null&&e.touches&&!Array.from(e.touches).some(t=>t.identifier===btn._activeTouchId)){
+        onUp({type:'touchcancel'},btn._activeTouchId);
+      }
       btn._slideFired = false;
       fire(e, tid);
     }, { passive: false });
@@ -10190,7 +10197,7 @@ window.addEventListener('keydown', (e) => {
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
   const code = e.code;
   if (code === 'Space' || code.startsWith('Arrow')) e.preventDefault();
-  if (e.repeat) return; audio.ensure();
+  if (e.repeat || document.getElementById('quickBox474')?.open || document.getElementById('hcNews')?.open) return; audio.ensure();
 
   if (state.mode === 'p2p' && (state.p2pRole === 'spectator' || state.p2pRole === 'spec_host')) {
     if (code === 'Digit1') setSpectatorCamMode('tv');
@@ -10263,6 +10270,9 @@ const _clearAllStuckInputs = () => {
   [p1, p2].forEach((pl) => {
     pl.keyInput.left = pl.keyInput.right = pl.keyInput.up = pl.keyInput.down = false;
     pl.joyInput.x = 0; pl.joyInput.y = 0;
+    if (state.mode==='local'||pl===getLocalControlledPlayer()) {
+      pl.swingBufferAct=null;pl.swingBufferTimer=0;pl.jumpBuffer=0;
+    }
   });
   document.querySelectorAll('#touchControls button[data-act]').forEach((b) => {
     b._activeTouchId = null;
@@ -15467,7 +15477,11 @@ const joinInviteRoomNow = (roomCode) => {
   if (ji) ji.value = roomCode;
   const roleToJoin = pendingInviteSpectate ? 'spectator' : 'guest';
   pendingInviteSpectate = false;
-  setTimeout(() => initP2P(roleToJoin, roomCode), 400);
+  const enter=()=>{if(state.lobbyView==='p2p')initP2P(roleToJoin,roomCode)};
+  setTimeout(()=>{
+    const news=document.getElementById('hcNews');
+    if(news?.open)news.addEventListener('close',enter,{once:true});else enter()
+  },400);
 };
 const onboardingModal = document.getElementById('onboardingGuideModal');
 let _guideOpenedFromSettings = false;
@@ -15576,7 +15590,7 @@ renderTrophyCabinet();
 
 const _urlParams = new URLSearchParams(window.location.search);
 const urlRoom = _urlParams.get('room');
-if (!window.hcLocalOnly473 && urlRoom && /^\d{4}$/.test(urlRoom)) {
+if (urlRoom && /^\d{4}$/.test(urlRoom)) {
   pendingInviteRoom = urlRoom;
   pendingInviteSpectate = _urlParams.get('spectate') === '1';
   try { window.history.replaceState({}, '', window.location.pathname); } catch (_) {}
