@@ -5,7 +5,7 @@ import * as THREE from 'three';
 const SIDES = ['r', 'l'];
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), v5 = new THREE.Vector3();
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), rootQ = new THREE.Quaternion();
-const X_AXIS = new THREE.Vector3(1, 0, 0);
+const X_AXIS = new THREE.Vector3(1, 0, 0), Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 // Call once while the skeleton is in its rest pose.
 export function measureLegs(p, bones) {
@@ -34,33 +34,84 @@ export function jointSpring(p, key, axis, target, speed, damping, dt) {
   return joint.x[axis];
 }
 
-function placeFeet(p, stance, dt) {
-  const pos = p.root.position, speed = Math.hypot(p.vx, p.vz);
-  const home = (s, out, lead) => out.set(stance[s].x, 0, stance[s].z).applyQuaternion(rootQ)
-    .add(v5.set(pos.x + p.vx * lead, 0, pos.z + p.vz * lead));
-  if (!p.feet) p.feet = Object.fromEntries(SIDES.map((s) => [s, { at: home(s, new THREE.Vector3(), 0), from: new THREE.Vector3(), t: 1, dur: 0.2, y: 0 }]));
-  const stepTime = Math.max(0.13, 0.25 - speed * 0.022) * (stance.quick ? 0.75 : 1);
-  const reach = p.legs.r.thigh + p.legs.r.shin;
+const other = (s) => (s === 'r' ? 'l' : 'r');
+const lift = (foot, dur) => { foot.from.copy(foot.at); foot.t = 0; foot.dur = Math.max(0.09, dur); foot.rise = foot.y; };
+
+// Badminton steps. plan: { r, l: resting spots in body space (+x = left, +z = forward), quick, toe: { r, l },
+//   split: both feet hop and land wide, lunge: { foot, x, z } reach that foot out along a world offset,
+//   gait: { x, z, lead, cross } travel direction; the lead foot reaches and the other closes (chasse), or they pass (cross) }
+function placeFeet(p, plan, dt) {
+  const pos = p.root.position, speed = Math.hypot(p.vx, p.vz), { gait, lunge } = plan;
+  const rest = (s, out) => out.set(plan[s].x, 0, plan[s].z).applyQuaternion(rootQ);
+  if (!p.feet) p.feet = Object.fromEntries(SIDES.map((s) => [s, { at: rest(s, new THREE.Vector3()).setY(0).add(v5.set(pos.x, 0, pos.z)), from: new THREE.Vector3(), t: 1, dur: 0.2, y: 0, rise: 0, yaw: 0, pitch: 0 }]));
+  const size = Math.min(1, speed / 2.6), fast = Math.min(1, speed / 6);
+  const cycle = gait ? (gait.cross ? 0.50 - 0.12 * fast : 0.42 - 0.09 * fast) : 0;
+  const stepTime = Math.max(0.13, 0.25 - speed * 0.022) * (plan.quick ? 0.75 : 1);
+  // Where foot s should come down if it lands in `left` seconds.
+  const landing = (s, left, out) => {
+    if (lunge && s === lunge.foot) return out.set(pos.x + p.vx * left * 0.6 + lunge.x, 0, pos.z + p.vz * left * 0.6 + lunge.z);
+    rest(s, out);
+    if (!gait) return out.add(v5.set(pos.x + p.vx * (left + stepTime * 0.35), 0, pos.z + p.vz * (left + stepTime * 0.35)));
+    const ahead = gait.cross ? 0.10 + 0.27 * size : s === gait.lead ? 0.19 + 0.23 * size : -0.17 + 0.23 * size;
+    const along = out.x * gait.x + out.z * gait.z; // keep only the sideways part of the resting spot
+    out.x = (out.x - gait.x * along) * 0.75 + gait.x * ahead; out.z = (out.z - gait.z * along) * 0.75 + gait.z * ahead;
+    return out.add(v5.set(pos.x + p.vx * left, 0, pos.z + p.vz * left));
+  };
   for (const s of SIDES) {
     const foot = p.feet[s];
-    if (foot.t >= 1) continue;
-    foot.t = Math.min(1, foot.t + dt / foot.dur);
-    const k = foot.t * foot.t * (3 - 2 * foot.t);
-    foot.at.lerpVectors(foot.from, home(s, v1, (1 - foot.t) * foot.dur + stepTime * 0.55), k);
-    foot.y = Math.sin(Math.PI * Math.pow(foot.t, 0.85)) * (0.045 + Math.min(0.10, speed * 0.02));
-    if (foot.t >= 1) foot.y = 0;
-  }
-  // The foot that is furthest from where it should be steps first; the other waits, except mid-stride at a run.
-  const err = (s) => home(s, v1, 0.04).distanceTo(p.feet[s].at);
-  const order = err('r') > err('l') ? SIDES : ['l', 'r'];
-  for (const s of order) {
-    const foot = p.feet[s], other = p.feet[s === 'r' ? 'l' : 'r'], e = err(s);
-    if (e > 1.6) { home(s, foot.at, 0); foot.t = 1; foot.y = 0; continue; } // repositioned, not running
-    const ready = other.t >= 1 || (speed > 2.2 && other.t > 0.62) || e > reach;
-    if (foot.t >= 1 && ready && e > (speed > 0.4 ? 0.13 : 0.085)) {
-      foot.from.copy(foot.at); foot.t = 0; foot.dur = stepTime;
+    if (foot.t < 1) {
+      foot.t = Math.min(1, foot.t + dt / foot.dur);
+      const k = foot.t * foot.t * (3 - 2 * foot.t);
+      foot.at.lerpVectors(foot.from, landing(s, (1 - foot.t) * foot.dur, v1), k);
+      foot.y = Math.sin(Math.PI * Math.pow(foot.t, 0.85)) * (0.03 + Math.min(0.055, speed * 0.011)) + foot.rise * (1 - foot.t) ** 2;
+      if (foot.t >= 1) foot.y = 0;
     }
   }
+  const away = (s) => Math.hypot(p.feet[s].at.x - pos.x, p.feet[s].at.z - pos.z);
+  if (away('r') > 1.7 || away('l') > 1.7) { // repositioned, not running
+    for (const s of SIDES) { landing(s, 0, p.feet[s].at); p.feet[s].t = 1; p.feet[s].y = 0; }
+  }
+
+  if (plan.split && !p.splitting) for (const s of SIDES) lift(p.feet[s], 0.17);
+  p.splitting = plan.split;
+  if (lunge && p.lunging !== lunge) lift(p.feet[lunge.foot], 0.15);
+  p.lunging = lunge;
+
+  if (lunge) {
+    p.gait = null;
+    const front = p.feet[lunge.foot], back = p.feet[other(lunge.foot)];
+    if (front.t >= 1 && landing(lunge.foot, 0, v1).distanceTo(front.at) > 0.42) lift(front, 0.14); // still carried forward
+    if (back.t >= 1) { // the back foot drags on its toes
+      v1.set(back.at.x - pos.x, 0, back.at.z - pos.z).clampLength(0, 0.52);
+      back.at.set(pos.x + v1.x, 0, pos.z + v1.z);
+    }
+  } else if (gait) {
+    const hold = Math.min(0.62, 0.52 / Math.max(0.4, speed) / cycle); // share of the cycle a foot can stay down at this speed
+    if (!p.gait || p.gait.lead !== gait.lead || p.gait.cross !== gait.cross) p.gait = { lead: gait.lead, cross: gait.cross, phase: hold };
+    p.gait.phase = (p.gait.phase + dt / cycle) % 1;
+    for (const s of SIDES) {
+      const foot = p.feet[s], u = (p.gait.phase - (s === gait.lead ? 0 : gait.cross ? 0.5 : 0.42) + 1) % 1;
+      if (foot.t < 1) continue;
+      const partner = p.feet[other(s)], behind = (pos.x - foot.at.x) * gait.x + (pos.z - foot.at.z) * gait.z;
+      if ((u >= hold && u < 0.8 && (partner.t >= 1 || partner.t > 0.45)) || behind > 0.6) lift(foot, (1 - u) * cycle);
+    }
+  } else {
+    p.gait = null;
+    // Standing: the foot that is furthest from its spot adjusts first.
+    const err = (s) => landing(s, 0, v1).distanceTo(p.feet[s].at);
+    for (const s of err('r') > err('l') ? SIDES : ['l', 'r']) {
+      const foot = p.feet[s], e = err(s);
+      if (foot.t >= 1 && (p.feet[other(s)].t >= 1 || e > 0.5) && e > 0.085) lift(foot, stepTime);
+    }
+  }
+  for (const s of SIDES) {
+    const foot = p.feet[s], front = lunge && s === lunge.foot, back = lunge && !front;
+    foot.yaw = THREE.MathUtils.damp(foot.yaw, plan.toe[s], foot.t < 1 ? 26 : 9, dt);
+    const roll = front ? (foot.t < 1 ? -0.45 * foot.t : 0) // heel first
+      : back ? 0.75 : foot.t < 1 ? Math.sin(Math.PI * Math.min(1, foot.t * 1.5)) * 0.55 : 0;
+    foot.pitch = THREE.MathUtils.damp(foot.pitch, roll, 32, dt);
+  }
+  p.flight = THREE.MathUtils.damp(p.flight || 0, p.feet.r.t < 1 && p.feet.l.t < 1 ? (plan.split ? 0.10 : 0.055) : 0, 20, dt);
 }
 
 function aim(bone, from, to) { // rotate a bone in world space so that direction `from` points along `to`
@@ -71,7 +122,7 @@ function aim(bone, from, to) { // rotate a bone in world space so that direction
   bone.updateWorldMatrix(false, true);
 }
 
-// stance: { r:{x,z}, l:{x,z}, quick } in body space (+x = left, +z = forward). grounded = false hands the legs back to the pose.
+// stance is the plan described at placeFeet. grounded = false hands the legs back to the pose.
 export function solveLegs(p, stance, drop, grounded, dt) {
   const legs = p.legs, model = p.customModel;
   p.root.getWorldQuaternion(rootQ);
@@ -88,8 +139,9 @@ export function solveLegs(p, stance, drop, grounded, dt) {
     shiftX = v1.x * 0.55; shiftZ = v1.z * 0.35;
     for (const s of SIDES) {
       const leg = legs[s], foot = p.feet[s], len = (leg.thigh + leg.shin) * 0.985;
-      const flat = Math.min(len * 0.86, Math.hypot(foot.at.x - p.root.position.x, foot.at.z - p.root.position.z) * 0.85);
-      if (foot.t >= 1) sink = Math.max(sink, leg.hipY - leg.ankleY - Math.sqrt(len * len - flat * flat));
+      const lunging = stance.lunge && s === stance.lunge.foot; // sink for where the foot is going, so it arrives flat
+      const flat = Math.min(len * 0.86, (lunging ? Math.max(Math.hypot(stance.lunge.x, stance.lunge.z), Math.hypot(foot.at.x - p.root.position.x, foot.at.z - p.root.position.z)) : Math.hypot(foot.at.x - p.root.position.x, foot.at.z - p.root.position.z)) * (lunging ? 0.95 : 0.85));
+      if (foot.t >= 1 || stance.lunge && foot.t > 0.25) sink = Math.max(sink, leg.hipY - leg.ankleY - Math.sqrt(len * len - flat * flat));
     }
   }
   const body = p.hipMove || (p.hipMove = { x: { x: 0, v: 0 }, y: { x: 0, v: 0 }, z: { x: 0, v: 0 } });
@@ -100,7 +152,7 @@ export function solveLegs(p, stance, drop, grounded, dt) {
   };
   model.position.x = glide('x', shiftX, 15);
   model.position.z = glide('z', shiftZ, 15);
-  model.position.y = p.customBaseModelY - glide('y', Math.max(0, Math.min(0.30, sink)), 20);
+  model.position.y = p.customBaseModelY - glide('y', Math.max(0, Math.min(0.38, sink)), stance.lunge ? 30 : 20);
   if (!p.feet || p.legGrip < 0.02) return;
 
   model.updateMatrixWorld(true);
@@ -111,12 +163,12 @@ export function solveLegs(p, stance, drop, grounded, dt) {
     leg.hip.quaternion.copy(rest[s + 'UpLeg']); leg.knee.quaternion.copy(rest[s + 'Leg']); leg.foot.quaternion.copy(rest[s + 'Foot']);
     leg.hip.updateWorldMatrix(false, true);
     const hip = leg.hip.getWorldPosition(v1);
-    const heel = foot.t < 1 ? Math.sin(Math.PI * Math.min(1, foot.t * 1.5)) * 0.55 : 0; // toe-off, then flat
-    const to = v2.set(foot.at.x, leg.ankleY + foot.y + heel * 0.05, foot.at.z).sub(hip);
+    const heel = foot.pitch;
+    const to = v2.set(foot.at.x, leg.ankleY + foot.y + Math.max(0, heel) * 0.11, foot.at.z).sub(hip);
     const far = (leg.thigh + leg.shin) * 0.992, dist = Math.min(far, Math.max(Math.abs(leg.thigh - leg.shin) + 0.02, to.length()));
     to.setLength(dist);
     // Knee bends toward the toes, slightly outward.
-    const pole = v3.set(s === 'l' ? 0.22 : -0.22, 0, 1).applyQuaternion(rootQ);
+    const pole = v3.set(Math.sin(foot.yaw) + (s === 'l' ? 0.1 : -0.1), 0, Math.cos(foot.yaw)).applyQuaternion(rootQ);
     const dir = v4.copy(to).normalize();
     pole.addScaledVector(dir, -pole.dot(dir)).normalize();
     const cos = (leg.thigh * leg.thigh + dist * dist - leg.shin * leg.shin) / (2 * leg.thigh * dist);
@@ -128,7 +180,7 @@ export function solveLegs(p, stance, drop, grounded, dt) {
     aim(leg.knee, leg.foot.getWorldPosition(new THREE.Vector3()).sub(k), ankle.sub(k));
     // Sole stays level with the court; the heel peels up at the start of a step.
     leg.knee.getWorldQuaternion(q3).invert();
-    leg.foot.quaternion.copy(q3).multiply(rootQ).multiply(q1.setFromAxisAngle(X_AXIS, heel))
+    leg.foot.quaternion.copy(q3).multiply(rootQ).multiply(q1.setFromAxisAngle(Y_AXIS, foot.yaw)).multiply(q1.setFromAxisAngle(X_AXIS, heel))
       .multiply(p.customParentRestQ[s + 'Foot']).multiply(rest[s + 'Foot']).normalize();
     if (p.legGrip < 0.99) {
       for (const [bone, pose] of [[leg.hip, poseHip], [leg.knee, poseKnee], [leg.foot, poseFoot]]) {
@@ -157,7 +209,7 @@ function sampleKeys(keys, t) {
   let i = 0;
   while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
   const [t0, a] = keys[i], [t1, b] = keys[i + 1];
-  const k = Math.max(0, Math.min(1, (t - t0) / (t1 - t0))), e = k * k * (3 - 2 * k);
+  const k = Math.max(0, Math.min(1, (t - t0) / (t1 - t0 || 1))), e = k * k * (3 - 2 * k);
   return a.map((v, n) => v + (b[n] - v) * e);
 }
 export const divePose = (t) => sampleKeys(DIVE_KEYS, t);
@@ -220,4 +272,126 @@ export function reactionPose(kind, variant, t) {
 export function reactionLeap(kind, variant, t) {
   const k = (t - 0.22) / 0.42;
   return kind === 'win' && variant === 1 && k > 0 && k < 1 ? 4 * k * (1 - k) * 0.34 : 0;
+}
+
+// ---- Strokes played below the shoulder, and the two waiting positions ----
+// Where the arms and racket are, not joint angles: elbow, hand and racket head relative to the middle of the shoulders,
+// for a right-hander (-x = racket side, +z = net, +y = up). face is the way the strings look at contact.
+const BALANCE = [0.36, -0.03, -0.14, 0.50, 0.05, -0.24], GUARD_ARM = [0.36, -0.17, 0.02, 0.36, -0.18, 0.22];
+//     t    torso x,y     elbow                hand                 racket head
+const READY_END = [1.00, [0.28, -0.16, -0.30, -0.20, 0.08, -0.24, -0.16, 0.28, -0.10, 0.36, 0.72, ...GUARD_ARM]];
+const GUARD_END = [1.00, [0.42, -0.04, -0.30, -0.20, 0.10, -0.16, -0.24, 0.28, -0.02, -0.42, 0.94, ...GUARD_ARM]];
+const STROKES = {
+  ready: { face: [1, 0, 0.2], keys: [READY_END, READY_END] },
+  guard: { face: [0.5, 0.6, 0.6], keys: [GUARD_END, GUARD_END] },
+  // Lift from a lunge: racket laid back behind the hand, swung through low, finishing over the free shoulder.
+  fhUnder: { face: [0, 0.6, 0.8], keys: [
+    [0.08, [0.40, -0.35, -0.36, -0.12, 0.02, -0.50, -0.16, 0.12, -0.80, -0.25, -0.42, ...BALANCE]],
+    [0.34, [0.46, 0.05, -0.30, -0.14, 0.14, -0.34, -0.24, 0.32, -0.36, -0.55, 0.93, ...BALANCE]],
+    [0.60, [0.26, 0.34, -0.26, -0.02, 0.18, -0.10, 0.10, 0.34, 0.16, 0.66, 0.62, ...BALANCE]], READY_END] },
+  // Racket shoulder turns to the net, elbow leads across the body, forearm turns out.
+  bhUnder: { face: [0, 0.6, 0.8], keys: [
+    [0.08, [0.40, 0.45, -0.16, -0.10, 0.22, 0.02, -0.16, 0.24, 0.50, -0.28, -0.10, ...BALANCE]],
+    [0.34, [0.46, 0.12, -0.22, -0.12, 0.20, -0.14, -0.22, 0.36, -0.12, -0.55, 0.98, ...BALANCE]],
+    [0.60, [0.26, -0.22, -0.30, 0.00, 0.16, -0.36, 0.12, 0.28, -0.62, 0.66, 0.55, ...BALANCE]], READY_END] },
+  // Net shot: arm out early, almost no swing.
+  fhHairpin: { face: [0, 1, 0.35], keys: [
+    [0.08, [0.34, -0.12, -0.28, -0.14, 0.14, -0.30, -0.10, 0.32, -0.38, -0.06, 0.98, ...BALANCE]],
+    [0.34, [0.38, 0.02, -0.26, -0.08, 0.18, -0.26, -0.02, 0.36, -0.28, 0.00, 1.05, ...BALANCE]],
+    [0.66, [0.34, 0.08, -0.26, -0.06, 0.18, -0.24, 0.04, 0.34, -0.18, 0.22, 0.98, ...BALANCE]], READY_END] },
+  bhHairpin: { face: [0, 1, 0.35], keys: [
+    [0.08, [0.34, 0.26, -0.20, -0.12, 0.20, -0.08, -0.08, 0.32, 0.04, -0.06, 0.98, ...BALANCE]],
+    [0.34, [0.38, 0.12, -0.22, -0.07, 0.20, -0.12, 0.00, 0.36, -0.12, 0.02, 1.05, ...BALANCE]],
+    [0.66, [0.34, 0.02, -0.24, -0.05, 0.18, -0.16, 0.05, 0.34, -0.24, 0.24, 0.98, ...BALANCE]], READY_END] },
+  // Smash defence: feet stay wide, elbow in front of the ribs, short push from the forearm.
+  fhGuard: { face: [0, 0.4, 0.9], keys: [
+    [0.08, [0.42, -0.26, -0.34, -0.18, 0.06, -0.42, -0.24, 0.20, -0.86, -0.40, 0.50, ...GUARD_ARM]],
+    [0.34, [0.42, 0.00, -0.32, -0.17, 0.10, -0.34, -0.20, 0.28, -0.44, -0.46, 0.90, ...GUARD_ARM]],
+    [0.58, [0.30, 0.16, -0.30, -0.12, 0.14, -0.16, 0.02, 0.30, 0.08, 0.55, 0.68, ...GUARD_ARM]], GUARD_END] },
+  bhGuard: { face: [0, 0.4, 0.9], keys: [
+    [0.08, [0.42, 0.22, -0.24, -0.16, 0.18, -0.06, -0.20, 0.24, 0.40, -0.46, 0.48, ...GUARD_ARM]],
+    [0.34, [0.42, 0.06, -0.26, -0.15, 0.16, -0.14, -0.17, 0.32, -0.08, -0.42, 0.96, ...GUARD_ARM]],
+    [0.58, [0.30, -0.10, -0.30, -0.06, 0.16, -0.28, 0.08, 0.30, -0.48, 0.60, 0.62, ...GUARD_ARM]], GUARD_END] },
+  fhDrive: { face: [0, 0, 1], keys: [
+    [0.08, [0.22, -0.50, -0.36, -0.04, -0.02, -0.46, 0.02, 0.10, -0.78, 0.25, -0.44, ...BALANCE]],
+    [0.34, [0.28, 0.04, -0.32, -0.06, 0.14, -0.36, -0.02, 0.32, -0.42, 0.06, 0.98, ...BALANCE]],
+    [0.60, [0.24, 0.36, -0.24, -0.05, 0.20, -0.06, -0.02, 0.32, 0.46, 0.10, 0.72, ...GUARD_ARM]], READY_END] },
+  bhDrive: { face: [0, 0, 1], keys: [
+    [0.08, [0.22, 0.50, -0.18, -0.05, 0.20, 0.00, -0.04, 0.24, 0.46, 0.14, -0.18, ...BALANCE]],
+    [0.34, [0.28, 0.12, -0.24, -0.05, 0.20, -0.18, -0.02, 0.36, -0.18, 0.06, 1.04, ...BALANCE]],
+    [0.60, [0.24, -0.24, -0.32, -0.03, 0.16, -0.44, 0.00, 0.26, -0.95, 0.12, 0.60, ...BALANCE]], READY_END] },
+};
+export const strokePose = (name, at) => (STROKES[name] ? sampleKeys(STROKES[name].keys, at) : null);
+
+const RACKET_REACH = 0.70; // grip to the middle of the strings
+const chest = new THREE.Vector3(), elbow = new THREE.Vector3(), hand = new THREE.Vector3(), tip = new THREE.Vector3(), shoulder = new THREE.Vector3();
+const w1 = new THREE.Vector3(), w2 = new THREE.Vector3(), w3 = new THREE.Vector3(), w4 = new THREE.Vector3(), axis = new THREE.Vector3(), qTurn = new THREE.Quaternion();
+
+function twist(bone, axisWorld, angle) { // turn a bone about a world axis through its own joint
+  bone.getWorldQuaternion(q2); bone.parent.getWorldQuaternion(q3).invert();
+  bone.quaternion.copy(q3).multiply(q1.setFromAxisAngle(axisWorld, angle)).multiply(q2).normalize();
+  bone.updateWorldMatrix(false, true);
+}
+function angleAbout(n, a, b) { // signed angle from a to b, seen along n
+  a.addScaledVector(n, -a.dot(n)); b.addScaledVector(n, -b.dot(n));
+  if (a.lengthSq() < 1e-4 || b.lengthSq() < 1e-4) return 0;
+  a.normalize(); b.normalize();
+  return Math.atan2(w4.crossVectors(a, b).dot(n), a.dot(b));
+}
+function reachArm(bones, rest, s, elbowAt, handAt) {
+  const up = bones[s + 'Arm'], fore = bones[s + 'Fore'], wrist = bones[s + 'Hand'];
+  for (const k of ['Arm', 'Fore', 'Hand']) bones[s + k].quaternion.copy(rest[s + k]);
+  up.updateWorldMatrix(true, true);
+  up.getWorldPosition(shoulder);
+  const a = fore.getWorldPosition(w1).distanceTo(shoulder), b = wrist.getWorldPosition(w2).distanceTo(w1);
+  const dir = w3.subVectors(handAt, shoulder), d = Math.max(0.12, Math.min((a + b) * 0.985, dir.length()));
+  dir.normalize();
+  const pole = axis.subVectors(elbowAt, shoulder); pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+  const cos = Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d)));
+  const bend = w4.copy(dir).multiplyScalar(cos).addScaledVector(pole, Math.sqrt(1 - cos * cos)); // toward the elbow
+  aim(up, w1.sub(shoulder), bend);
+  fore.getWorldPosition(w1);
+  w4.copy(shoulder).addScaledVector(dir, d).sub(w1);
+  aim(fore, wrist.getWorldPosition(w2).sub(w1), w4);
+}
+// Puts both arms where the pose says and, near contact, the strings on the shuttle. weight blends from the joint-angle pose.
+export function poseArms(p, name, pose, h, weight, target, targetWeight, dt) {
+  const bones = p.customBones, rest = p.customRestQuat, rk = h === 1 ? 'r' : 'l', fr = h === 1 ? 'l' : 'r';
+  p.armGrip = THREE.MathUtils.damp(p.armGrip || 0, weight, 20, dt);
+  if (p.armGrip < 0.02) { p.armPose = null; return; }
+  const fresh = !p.armPose, now = p.armPose || (p.armPose = { x: [], v: [] });
+  if (pose) for (let i = 2; i < 17; i++) { // critically damped, so the points glide instead of jumping between poses
+    const goal = pose[i], x = fresh ? goal : now.x[i], v = fresh ? 0 : now.v[i], w = i < 11 ? 46 : 20, step = Math.min(dt, 0.033);
+    const det = 1 / (1 + 2 * step * w + step * step * w * w);
+    now.v[i] = (v + step * w * w * (goal - x)) * det; now.x[i] = x + now.v[i] * step;
+  }
+  if (name) p.armName = name;
+  p.root.updateWorldMatrix(true, true);
+  p.root.getWorldQuaternion(rootQ);
+  chest.copy(bones.rArm.getWorldPosition(w1)).add(bones.lArm.getWorldPosition(w2)).multiplyScalar(0.5);
+  const at = (i, out) => out.set(now.x[i] * h, now.x[i + 1], now.x[i + 2]).applyQuaternion(rootQ).add(chest);
+  const names = [rk + 'Arm', rk + 'Fore', rk + 'Hand', fr + 'Arm', fr + 'Fore'], before = names.map((n) => bones[n].quaternion.toArray());
+
+  at(2, elbow); at(5, hand); at(8, tip);
+  if (target && targetWeight > 0) {
+    w1.subVectors(target, tip).clampLength(0, 0.75).multiplyScalar(targetWeight);
+    tip.add(w1); hand.add(w1); elbow.addScaledVector(w1, 0.5);
+  }
+  const wrist = bones[rk + 'Hand'], fore = bones[rk + 'Fore'], racket = p.activeRacket;
+  reachArm(bones, rest, rk, elbow, hand);
+  racket.rotation.set(0.22, 0, -1.18);
+  const shaft = (out) => { racket.updateWorldMatrix(true, false); return out.set(0, 1, 0).transformDirection(racket.matrixWorld); };
+  // Forearm turns the palm first (pronation and supination), the wrist does the rest.
+  const wanted = new THREE.Vector3().subVectors(tip, wrist.getWorldPosition(w1)).normalize();
+  axis.subVectors(w1, fore.getWorldPosition(w2)).normalize();
+  twist(fore, axis, Math.max(-1.5, Math.min(1.5, angleAbout(axis, shaft(w2), w3.copy(wanted)) * 0.85)));
+  aim(wrist, shaft(w2), w3.subVectors(tip, racket.getWorldPosition(w1)));
+  const [fx, fy, fz] = STROKES[p.armName].face;
+  shaft(axis);
+  const turn = angleAbout(axis, w2.set(0, 0, 1).transformDirection(racket.matrixWorld), w3.set(fx * h, fy, fz).applyQuaternion(rootQ));
+  racket.rotateY(Math.abs(turn) > Math.PI / 2 ? turn - Math.sign(turn) * Math.PI : turn); // both sides of the strings are alike
+
+  at(11, elbow); at(14, hand);
+  reachArm(bones, { ...rest, [fr + 'Hand']: bones[fr + 'Hand'].quaternion.clone() }, fr, elbow, hand);
+  if (p.armGrip < 0.98) names.forEach((n, i) => { const b = bones[n].quaternion; b.copy(qTurn.fromArray(before[i]).slerp(b, p.armGrip)); });
 }
