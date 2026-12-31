@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './js/audio.js?v=500';
 import { applyCharacterLook, updateBlink } from './js/character-look.js?v=480';
-import { measureLegs, jointSpring, solveLegs } from './js/body-motion.js?v=520';
+import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=530';
 import { createArenaCrowd } from './js/arena-crowd.js?v=480';
 import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261217-r45';
 const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');
@@ -4584,7 +4584,6 @@ function solveLegIK(hipXOff, hipY, footX, footY, footZ) {
   return { hipX, hipZ, kneeX, levelAnkX: -(hipX + kneeX) };
 }
 
-const _diveAxis = new THREE.Vector3(), _divePos = new THREE.Vector3();
 function updatePlayerRigAnimation(p, dt) {
   const r = p.rig;
   const h = p.handedness === 'left' ? -1 : 1; // +1 = Right-handed, -1 = Left-handed!
@@ -4607,14 +4606,17 @@ function updatePlayerRigAnimation(p, dt) {
   const lagKeep = Math.exp(-9 * dt);
   p.lagX = (p.lagX || 0) * lagKeep; p.lagZ = (p.lagZ || 0) * lagKeep;
   p.root.position.set(p.x + p.lagX, p.y, p.z + p.lagZ);
-  const since = DIVE_SEC - (p.diveT || 0);
-  const lean = p.diveT > 0 ? 1.12 * Math.min(1, since / 0.16) * Math.min(1, p.diveT / 0.32) : 0;
-  p.diveLean = damp(p.diveLean || 0, lean, 26, dt);
-  if (p.diveLean > 0.005) {
-    p.pivot.quaternion.setFromAxisAngle(_diveAxis.set(p.diveZ, 0, -p.diveX), p.diveLean);
-    p.pivot.position.copy(p.root.position).sub(_divePos.copy(p.root.position).applyQuaternion(p.pivot.quaternion));
-    p.pivot.position.y += Math.sin(p.diveLean) * 0.14;
+  const diveAt = p.diveT > 0 ? DIVE_SEC - p.diveT : -1;
+  if (diveAt >= 0) {
+    tiltDive(p, diveAt);
+    if (diveAt >= DIVE_LAND && !p.diveLanded) {
+      p.diveLanded = true;
+      audio.playSmashBoom(0.35); audio.playShoeSqueak(0.7);
+      spawnDustPuff(p.x + p.diveX * 0.5, p.z + p.diveZ * 0.5, 7);
+      if (p === getLocalControlledPlayer()) { state.shakeTimer = 0.12; state.shakePower = 0.10; triggerHaptic(30); }
+    }
   } else {
+    p.diveLanded = false;
     p.pivot.quaternion.identity(); p.pivot.position.set(0, 0, 0);
   }
   p.groundRing.position.set(p.x + p.lagX, 0.018, p.z + p.lagZ);
@@ -4648,7 +4650,12 @@ function updatePlayerRigAnimation(p, dt) {
       moveYawBias = -Math.sign(latVel) * 0.30;
     }
   }
-  p.root.rotation.y = damp(p.root.rotation.y, baseYaw + moveYawBias, p.swingTimer > 0 ? 15 : 10, dt);
+  let yaw = baseYaw + moveYawBias, turnSpeed = p.swingTimer > 0 ? 15 : 10;
+  if (diveAt >= 0 && diveAt < 0.72) { // chest toward the dive, then back to the net while getting up
+    const toDive = Math.atan2(p.diveX, p.diveZ) - baseYaw;
+    yaw = baseYaw + Math.atan2(Math.sin(toDive), Math.cos(toDive)); turnSpeed = 26;
+  }
+  p.root.rotation.y = damp(p.root.rotation.y, yaw, turnSpeed, dt);
 
   // Subtle Athletic Squash & Stretch (no excessive distortion on 3D rigged athletes!)
   if (p.jumpStretch > 0) p.jumpStretch = Math.max(0, p.jumpStretch - dt * 3.8);
@@ -5306,6 +5313,14 @@ function updatePlayerRigAnimation(p, dt) {
           }
         }
 
+        if (diveAt >= 0) {
+          const d = divePose(diveAt);
+          hipX = hipY = hipZ = torsoY = torsoZ = torsoLagY = headY = 0; hipDropW = 0;
+          [, , torsoX, headX, rAx, rAy, rAz, rFx, rFy, rFz, rWx, lAx, lAy, lAz, lFx, lFy, lFz, rUx, rKx, lUx, lKx] = d;
+          rClY = rClZ = lClY = lClZ = rWy = rWz = 0; rUy = lUy = 0; rUz = -0.08; lUz = 0.08; rFxA = lFxA = diveAt < 0.6 ? 0.75 : -0.1;
+          poseSpd = 24; armMoveSpd = 26; legMoveSpd = 24; racketPitchExtra = racketRollExtra = 0;
+        }
+
         // Full Pelvis -> Waist -> Spine01 -> Spine02 Kinetic Chain (eliminates stiff mannequin/plank torso!)
         applyTripo('hips',   hipX, hipY * M, hipZ * M, poseSpd + 3);
         applyTripo('waist',  torsoX * 0.28, (torsoY * 0.34 - torsoLagY * 0.55) * M, torsoZ * 0.28 * M, poseSpd + 2);
@@ -5344,7 +5359,7 @@ function updatePlayerRigAnimation(p, dt) {
         else if (inServePose) { rkZ = -0.14; frZ = 0.14; }
         const rkSide = h === 1 ? 'r' : 'l', frSide = h === 1 ? 'l' : 'r';
         if (p.legs) solveLegs(p, { [rkSide]: { x: -wide * M, z: rkZ }, [frSide]: { x: wide * M, z: frZ }, quick: p.swingTimer > 0 },
-          Math.max(0, Math.min(0.2, hipDropW)), p.onGround && !(p.diveT > 0), dt);
+          Math.max(0, Math.min(0.2, hipDropW)), p.onGround && (diveAt < 0 || diveAt > DIVE_UP), dt);
         if (p.activeRacket && p.activeRacket.parent) {
           const baseRx = 0.22, baseRz = -1.18;
           const tRx = inShowroomIdle ? baseRx : (baseRx + racketPitchExtra);
@@ -6102,6 +6117,7 @@ function canPlayerHitShuttle(p) {
   if (state.phase !== 'rally') return false;
   if (shuttle.lastHitter === p.id) return false;
   if (shuttle.hitLockTimer > 0) return false;
+  if (p.diveT > 0 && DIVE_SEC - p.diveT > 0.45 && DIVE_SEC - p.diveT < DIVE_UP) return false; // on the floor
   if (p.id === 1 && shuttle.z <= 0.06) return false; // Strictly must cross net into 1P court!
   if (p.id === 2 && shuttle.z >= -0.06) return false; // Strictly must cross net into 2P court!
   return true;
@@ -7403,7 +7419,7 @@ function syncPlayerInputVector(p) {
 }
 
 // ---- Diving save: a pressed shot throws the player at a shuttle that running cannot reach ----
-const DIVE_SEC = 0.72, DIVE_COST = 20;
+const DIVE_COST = 20;
 function shuttleDropsTo(height, maxT) {
   let { x, y, z, vx, vy, vz } = shuttle;
   const h = 1 / 60;
@@ -7420,7 +7436,7 @@ function shuttleDropsTo(height, maxT) {
 function startDive(p, dx, dz, dist) {
   p.diveT = DIVE_SEC; p.windUp = 0;
   p.diveX = dx / dist; p.diveZ = dz / dist;
-  p.diveSpeed = Math.min(9, Math.max(2, (dist - 0.75) / 0.2));
+  p.diveSpeed = Math.min(8, Math.max(2.2, (dist - 0.9) / 0.24));
   audio.playShoeSqueak(0.9);
   spawnDustPuff(p.x, p.z, 4);
 }
@@ -7488,10 +7504,12 @@ function steerPlayer(p, moveSpeed, dt) {
   if (p.diveT > 0) {
     p.diveT = Math.max(0, p.diveT - dt);
     const since = DIVE_SEC - p.diveT;
-    const push = since < 0.2 ? p.diveSpeed : 0; // launch, then slide to a stop and get up
-    p.vx = damp(p.vx, p.diveX * push, push ? 40 : 9, dt);
-    p.vz = damp(p.vz, p.diveZ * push, push ? 40 : 9, dt);
-    return;
+    if (since < DIVE_UP) {
+      const push = since < 0.22 ? p.diveSpeed : 0; // carried through the air, then the floor slows the slide
+      p.vx = damp(p.vx, p.diveX * push, push ? 40 : 7, dt);
+      p.vz = damp(p.vz, p.diveZ * push, push ? 40 : 7, dt);
+      return;
+    }
   }
   const want = Math.hypot(p.moveX, p.moveZ);
   const turning = p.vx * p.moveX + p.vz * p.moveZ < -0.2;

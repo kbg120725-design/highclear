@@ -137,3 +137,35 @@ export function solveLegs(p, stance, drop, grounded, dt) {
     }
   }
 }
+
+// ---- Diving save ----
+// Launch, stretch, land on the chest, slide, push up, stand. Angles use the same right-handed body-space channels as the
+// other poses; tilt pitches the whole body forward about the hips and hip is hip height as a share of standing.
+export const DIVE_SEC = 1.15, DIVE_LAND = 0.27, DIVE_UP = 0.96;
+const DIVE_KEYS = [
+  //  t     tilt  hip   torso head   racket arm            forearm              wrist  free arm             forearm              thigh/knee R   thigh/knee L
+  [0.00, [0.30, 0.88, 0.35, -0.30, -0.80, 0.30, -0.30, -0.70, 0.30, -0.30,  0.40, -0.60, -0.30, 0.10, -0.80, -0.30, 0.20, -0.95, 1.25, -0.35, 0.95]],
+  [0.13, [1.12, 0.84, -0.12, -0.45, -0.50, 0.30, -2.05, -0.20, 0.20, -0.20,  0.55, -0.50, -0.20, 1.55, -0.45, -0.10, 0.10, 0.10, 0.30, -0.35, 0.95]],
+  [0.27, [1.50, 0.33, -0.22, -0.62, -0.45, 0.30, -2.30, -0.08, 0.30, -0.10,  1.05, -0.45, -0.20, 1.80, -0.55, -0.10, 0.10, 0.18, 0.55, 0.10, 0.80]],
+  [0.40, [1.53, 0.23, -0.18, -0.58, -0.45, 0.30, -2.25, -0.10, 0.30, -0.10,  0.90, -0.45, -0.20, 1.75, -0.60, -0.10, 0.10, 0.10, 0.95, 0.05, 1.10]],
+  [0.56, [1.50, 0.23, -0.10, -0.45, -0.60, 0.30, -1.60, -0.80, 0.30, -0.20,  0.55, -0.70, -0.20, 1.10, -1.20, -0.10, 0.10, 0.00, 0.30, 0.00, 0.35]],
+  [0.74, [1.12, 0.38, 0.05, -0.55, -1.15, 0.15, -0.15, -0.35, 0.20, -0.10,  0.00, -1.15, -0.15, 0.15, -0.35, -0.10, 0.10, -1.55, 2.05, -0.55, 1.35]],
+  [0.94, [0.50, 0.60, 0.35, -0.35, -0.75, 0.30, 0.15, -0.85, 0.30, -0.20,  0.00, -0.75, -0.30, -0.10, -0.70, -0.20, 0.20, -1.35, 1.75, -0.10, 1.35]],
+  [1.15, [0.00, 1.00, 0.30, -0.20, -0.52, 0.36, 0.34, -0.92, 0.32, -0.24, 0.00, -0.38, -0.28, -0.30, -0.78, -0.28, 0.22, -0.44, 0.86, -0.38, 0.76]],
+];
+export function divePose(t) {
+  let i = 0;
+  while (i < DIVE_KEYS.length - 2 && t > DIVE_KEYS[i + 1][0]) i++;
+  const [t0, a] = DIVE_KEYS[i], [t1, b] = DIVE_KEYS[i + 1];
+  const k = Math.max(0, Math.min(1, (t - t0) / (t1 - t0))), e = k * k * (3 - 2 * k);
+  return a.map((v, n) => v + (b[n] - v) * e);
+}
+const pivotHip = new THREE.Vector3(), pivotAxis = new THREE.Vector3();
+// Pitches the body about its hips, toward the dive direction, and lowers them to the floor.
+export function tiltDive(p, t) {
+  const [tilt, hip] = divePose(t), hipY = p.legs ? p.legs.r.hipY : 0.7;
+  p.pivot.quaternion.setFromAxisAngle(pivotAxis.set(p.diveZ, 0, -p.diveX), tilt);
+  pivotHip.copy(p.root.position); pivotHip.y += hipY;
+  p.pivot.position.copy(pivotHip).applyQuaternion(p.pivot.quaternion).multiplyScalar(-1).add(pivotHip);
+  p.pivot.position.y -= hipY * (1 - hip);
+}
