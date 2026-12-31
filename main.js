@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './js/audio.js?v=500';
 import { applyCharacterLook, updateBlink } from './js/character-look.js?v=480';
-import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=530';
+import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=540';
 import { createArenaCrowd } from './js/arena-crowd.js?v=480';
 import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261217-r45';
 const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');
@@ -2815,7 +2815,7 @@ function attachCustomGlbToPlayer(p, file) {
   });
 }
 
-function applyTripoHandGrip(p) {
+function applyTripoHandGrip(p, fist = 0) {
   if (!p || !p.customIsTripo || !p.customFingerBones || !p.customFingerRestQ) return;
   const isLeft = p.handedness === 'left';
   const rkPref = isLeft ? 'L_' : 'R_';
@@ -2851,12 +2851,13 @@ function applyTripoHandGrip(p) {
   });
 
   // Free Hand: Natural relaxed athletic semi-curled fingers (never flat mannequin hands!)
-  curlFinger(frPref, 'Thumb1', 0.22, 0.14);
-  curlFinger(frPref, 'Thumb2', 0.24, 0.0);
+  curlFinger(frPref, 'Thumb1', 0.22 + fist * 0.55, 0.14 + fist * 0.45);
+  curlFinger(frPref, 'Thumb2', 0.24 + fist * 0.70, 0.0);
+  curlFinger(frPref, 'Thumb3', fist * 0.60, 0.0);
   ['Index', 'Mid', 'Ring', 'Pinky'].forEach((f, idx) => {
-    curlFinger(frPref, f + '1', 0.28 + idx * 0.04, 0);
-    curlFinger(frPref, f + '2', 0.36 + idx * 0.05, 0);
-    curlFinger(frPref, f + '3', 0.22 + idx * 0.03, 0);
+    curlFinger(frPref, f + '1', 0.28 + idx * 0.04 + fist * 1.05, 0);
+    curlFinger(frPref, f + '2', 0.36 + idx * 0.05 + fist * 1.15, 0);
+    curlFinger(frPref, f + '3', 0.22 + idx * 0.03 + fist * 0.75, 0);
   });
 }
 
@@ -4677,6 +4678,11 @@ function updatePlayerRigAnimation(p, dt) {
     p.emotePhase += dt * 3.0;
   }
 
+  // Rigged characters play a keyframed reaction instead of the plain hop. Both screens pick the same one from the score.
+  const reactT = p.emote && p.customIsTripo ? p.emotePhase / (p.emote === 'win' ? 9.5 : 3.0) : -1;
+  const reactKind = (state.p1Score + state.p2Score + p.id) % 2;
+  if (reactT >= 0) emoteHop = reactionLeap(p.emote, reactKind, reactT);
+
   // Ground-locked stride hop (eliminates double landing sink into court floor for Tripo 3D models!)
   const stepHop = (p.onGround && speedAbs > 0.32) ? Math.abs(Math.sin(p.stridePhase)) * 0.052 : 0;
   const rootSquashDrop = p.customModel ? 0 : (squashK * 0.08);
@@ -4919,7 +4925,7 @@ function updatePlayerRigAnimation(p, dt) {
         let rUx = -0.44 - readyBounce * 2.0, rUy = -0.08, rUz = -0.09, rKx = 0.86 + readyBounce * 4.0, rFxA = -0.28;
         let lUx = -0.38 - readyBounce * 2.0, lUy =  0.08, lUz =  0.09, lKx = 0.76 + readyBounce * 4.0, lFxA = -0.24;
 
-        let poseSpd = 13, armMoveSpd = 15, legMoveSpd = 16, torsoLagY = 0, racketPitchExtra = 0, racketRollExtra = 0;
+        let poseSpd = 13, armMoveSpd = 15, legMoveSpd = 16, torsoLagY = 0, racketPitchExtra = 0, racketRollExtra = 0, fist = 0;
 
         if (inShowroomIdle) {
           // Clean, poised pro athlete showcase stance: racket held cleanly to the side (ZERO face/chest blocking!)
@@ -4941,12 +4947,14 @@ function updatePlayerRigAnimation(p, dt) {
           // 1. Base Stance / Footwork Layer
           if (inServePose) {
             hipDropW = 0.075;
-            torsoX = 0.28; torsoY = -0.32; torsoZ = 0;
-            rAx = -0.18; rAy = 0.22; rAz = 0.32;
-            rFx = -0.78; rFy = 0.35; rFz = -0.28;
-            rWx = 0.25;
-            lAx = -0.78; lAy = -0.38; lAz = -0.15;
-            lFx = -0.75; lFy = -0.35; lFz = 0.22;
+            // Shuttle held out in front in the free hand, racket drawn back beside the hip.
+            torsoX = 0.20 + readyBounce * 0.6; torsoY = -0.34; torsoZ = 0;
+            rAx = 0.42; rAy = 0.22; rAz = 0.18;
+            rFx = -0.62; rFy = 0.35; rFz = -0.28;
+            rWx = 0.45;
+            lAx = -1.02; lAy = 0.12; lAz = -0.12;
+            lFx = -0.62; lFy = 0.10; lFz = 0.10;
+            headX = 0.10; fist = 0.45;
             rUx = -0.22; rKx = 0.56; lUx = -0.46; lKx = 0.68;
           } else if (inReceiveServePose) {
             // Deep loaded BWF Split-Step Receive Stance
@@ -5281,37 +5289,27 @@ function updatePlayerRigAnimation(p, dt) {
               rUx = -0.96; rUy = -0.06; rUz = -0.08; rKx = 1.20; rFxA = -0.24;
               lUx =  0.62; lUy =  0.06; lUz =  0.10; lKx = 0.66; lFxA = 0.34;
             } else if (m === 'serve') {
-              const kLoad = sm(prog / 0.28);
-              const kPush = sm((prog - 0.26) / 0.42);
-              hipDropW = 0.08;
-              torsoX = 0.30; torsoY = -0.38 * kLoad + 0.58 * kPush;
-              rAx = -0.16 - 0.72 * kPush; rAy = 0.18 + 0.56 * kPush; rAz = 0.34 - 0.18 * kPush;
-              rFx = -0.82 + 0.42 * kPush; rFy = -0.25 + 0.68 * kPush; rFz = -0.25;
-              rWx = 0.48 - 1.12 * kPush; rWz = -0.28 + 0.62 * kPush;
-              lAx = -0.78 + 0.42 * kPush; lAy = -0.38; lAz = -0.15;
-              lFx = -0.75 + 0.25 * kPush; lFy = -0.30; lFz = 0.20;
+              // Already drawn back, so the racket comes through at once; then it follows up in front of the chest.
+              const kPush = sm(prog / 0.18), kUp = sm((prog - 0.22) / 0.55);
+              hipDropW = 0.08 - 0.03 * kUp;
+              torsoX = 0.20 + 0.10 * kPush - 0.14 * kUp; torsoY = -0.34 + 0.70 * kPush;
+              rAx = 0.42 - 1.15 * kPush - 0.45 * kUp; rAy = 0.22 + 0.42 * kPush; rAz = 0.18 - 0.10 * kPush;
+              rFx = -0.62 + 0.36 * kPush - 0.35 * kUp; rFy = 0.35 + 0.25 * kPush; rFz = -0.28;
+              rWx = 0.45 - 1.00 * kPush + 0.30 * kUp; rWz = 0.35 * kPush;
+              lAx = -1.02 + 0.55 * kUp; lAy = 0.12 - 0.35 * kUp; lAz = -0.12 - 0.20 * kUp;
+              lFx = -0.62 - 0.10 * kUp; lFy = 0.10 - 0.35 * kUp; lFz = 0.10;
+              headX = -0.12 * kUp;
               rUx = -0.22 - 0.20 * kPush; rKx = 0.58; lUx = -0.46 + 0.16 * kPush; lKx = 0.66;
             }
-          } else if (p.emote === 'win') {
-            // Energetic Double Fist-Pump Victory Bounce!
-            const pump = Math.sin(p.emotePhase * 2.2) * 0.24;
-            hipDropW = 0.03;
-            torsoX = -0.12; torsoY = Math.sin(p.emotePhase) * 0.16;
-            headX = -0.20;
-            rAx = -0.55; rAy = 0.20; rAz = -1.78 + pump;
-            rFx = -0.95; rFy = 0.35; rFz = -0.35;
-            lAx = -0.55; lAy = -0.20; lAz = 1.78 - pump;
-            lFx = -0.95; lFy = -0.35; lFz = 0.35;
+          } else if (reactT >= 0) {
+            hipX = hipY = hipZ = torsoZ = torsoLagY = 0; rClY = rClZ = lClY = lClZ = rWy = rWz = 0;
+            [hipDropW, torsoX, torsoY, headX, headY, rAx, rAy, rAz, rFx, rFy, rFz, rWx, lAx, lAy, lAz, lFx, lFy, lFz, fist] = reactionPose(p.emote, reactKind, reactT);
             rUx = -0.18; rKx = 0.36; lUx = -0.18; lKx = 0.36;
-          } else if (p.emote === 'lose') {
-            // Defeat Exhausted Slump
-            hipDropW = 0.08;
-            torsoX = 0.46; torsoY = 0; headX = 0.42;
-            rAx = -0.24; rAy = 0.15; rAz = 0.45; rFx = -0.35; rFy = 0.15; rFz = -0.15;
-            lAx = -0.24; lAy = -0.15; lAz = -0.45; lFx = -0.35; lFy = -0.15; lFz = 0.15;
-            rUx = -0.36; rKx = 0.72; lUx = -0.36; lKx = 0.72;
+            poseSpd = 17; armMoveSpd = 19;
           }
         }
+        p.fist = damp(p.fist || 0, fist, 16, dt);
+        if (Math.abs(p.fist - (p.fistShown || 0)) > 0.02) applyTripoHandGrip(p, p.fistShown = p.fist);
 
         if (diveAt >= 0) {
           const d = divePose(diveAt);
@@ -5352,14 +5350,14 @@ function updatePlayerRigAnimation(p, dt) {
         const lungeSwing = p.swingTimer > 0 && /Under|Hairpin/.test(p.swingMotion);
         const highSwing = p.swingTimer > 0 && /Overhead|Smash|Drop|Feint/.test(p.swingMotion);
         const swingAt = p.swingTimer > 0 ? 1 - p.swingTimer / Math.max(0.01, p.swingDuration) : 0;
-        const wide = inReceiveServePose || p.splitStepTimer > 0 ? 0.24 : inShowroomIdle ? 0.13 : 0.19;
+        const wide = reactT >= 0 ? 0.23 : inReceiveServePose || p.splitStepTimer > 0 ? 0.24 : inShowroomIdle ? 0.13 : 0.19;
         let rkZ = 0.06, frZ = -0.06;
         if (lungeSwing) { rkZ = 0.42; frZ = -0.24; }
         else if (highSwing) { const through = swingAt > 0.22; rkZ = through ? 0.20 : -0.20; frZ = through ? -0.16 : 0.14; } // hips turn, feet swap
         else if (inServePose) { rkZ = -0.14; frZ = 0.14; }
         const rkSide = h === 1 ? 'r' : 'l', frSide = h === 1 ? 'l' : 'r';
         if (p.legs) solveLegs(p, { [rkSide]: { x: -wide * M, z: rkZ }, [frSide]: { x: wide * M, z: frZ }, quick: p.swingTimer > 0 },
-          Math.max(0, Math.min(0.2, hipDropW)), p.onGround && (diveAt < 0 || diveAt > DIVE_UP), dt);
+          Math.max(0, Math.min(0.2, hipDropW)), p.onGround && emoteHop < 0.02 && (diveAt < 0 || diveAt > DIVE_UP), dt);
         if (p.activeRacket && p.activeRacket.parent) {
           const baseRx = 0.22, baseRz = -1.18;
           const tRx = inShowroomIdle ? baseRx : (baseRx + racketPitchExtra);
@@ -6497,7 +6495,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   const handLabel = isBackhand ? '백핸드 ' : '포핸드 ';
 
   if (state.phase === 'serve') {
-    p.swingMotion = 'serve'; p.swingDuration = 0.30; p.swingTimer = 0.30;
+    p.swingMotion = 'serve'; p.swingDuration = 0.46; p.swingTimer = 0.46;
     shuttle.inPlay = true; shuttle.lastHitter = p.id; shuttle.hitLockTimer = 0.06;
     shuttle.isSmash = false; shuttle.shotStyle = 'clear'; shuttle.hitGrade = 'good';
     state.shuttleTrail = [];
@@ -7523,7 +7521,7 @@ function serviceSpot(id) {
   const x = even ? 1.05 : -1.05;
   return id === 1 ? { x, z: 2.85 } : { x: -x, z: -2.85 };
 }
-const WALK_BACK_SEC = 1.6;
+const WALK_BACK_SEC = 1.35;
 const isWalkingBack = () => state.phase === 'pointPause' && !state.pendingLine && state.mode !== 'practice' && state.pointPauseTimer < WALK_BACK_SEC;
 
 function updatePlayerPhysics(p, dt, speedScale = 1.0) {
@@ -7600,7 +7598,7 @@ function resolveLine(reviewed) {
   const inside = reviewed ? d.trueIn : d.calledIn;
   state.phase = 'rally';
   awardPoint(winner, inside ? winner + 'P 득점! (IN)' : 'OUT! 아웃');
-  if (state.phase === 'pointPause') state.pointPauseTimer = 1.1;
+  if (state.phase === 'pointPause') state.pointPauseTimer = 2.0;
 }
 function awardPoint(winnerId, reasonText, allowChallenge = false) {
   if (state.phase !== 'rally') return;
@@ -15424,6 +15422,12 @@ function animate(now) {
     }
     const lagKeep = Math.exp(-(state.phase === 'serve' ? 9 : 16) * rawDt);
     shuttleLag.x *= lagKeep; shuttleLag.y *= lagKeep; shuttleLag.z *= lagKeep;
+    const holder = state.phase === 'serve' && state.mode !== 'practice' ? (state.server === 1 ? p1 : p2) : null;
+    const pinch = holder?.customIsTripo && holder.customFingerBones?.[(holder.handedness === 'left' ? 'R_' : 'L_') + 'Index2'];
+    if (pinch) { // in the server's hand until it is struck; the lag then carries it from the hand into its flight
+      pinch.getWorldPosition(_shuttleVel);
+      shuttleLag.x = _shuttleVel.x - shuttle.x; shuttleLag.y = _shuttleVel.y - shuttle.y; shuttleLag.z = _shuttleVel.z - shuttle.z;
+    }
     shuttleMesh.position.set(shuttle.x + shuttleLag.x, Math.max(0.05, shuttle.y + shuttleLag.y), shuttle.z + shuttleLag.z);
     const _shBaseScale = state.mode === 'practice' ? 1.72 : 1.38;
     if (shuttle.impactSquash > 0) {
