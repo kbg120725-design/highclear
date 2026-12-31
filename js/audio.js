@@ -192,6 +192,16 @@ export class BadmintonAudio {
       const s = this.ctx.createGain(); s.gain.value = wetScale; node.connect(s); s.connect(this.reverbIn);
     }
   }
+  // Low body under a hard smash; power 0..1
+  playSmashBoom(power) {
+    const ctx = this.ensure(); if (!ctx) return;
+    const t = ctx.currentTime, osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(170, t); osc.frequency.exponentialRampToValueAtTime(46, t + 0.16);
+    g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.75 * power, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+    osc.connect(g); this.route(g, 0.6); osc.start(t); osc.stop(t + 0.26);
+  }
   playShuttleHit(shotType, grade = 'good') {
     const ctx = this.ensure(); if (!ctx) return;
     const t = ctx.currentTime;

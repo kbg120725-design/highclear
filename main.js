@@ -6,7 +6,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BadmintonAudio } from './js/audio.js?v=20261209y';
+import { BadmintonAudio } from './js/audio.js?v=500';
 import { applyCharacterLook, updateBlink } from './js/character-look.js?v=480';
 import { createArenaCrowd } from './js/arena-crowd.js?v=480';
 import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261217-r45';
@@ -2668,7 +2668,9 @@ function createHumanAthleteRig(isFemale) {
 function createPlayer(id, z) {
   const isFemale = id === 2;
   const root = new THREE.Group();
-  scene.add(root);
+  const pivot = new THREE.Group(); // tilts the whole body during a dive
+  pivot.add(root);
+  scene.add(pivot);
 
   const groundRing = new THREE.Mesh(
     new THREE.RingGeometry(0.32, 0.40, 36),
@@ -2709,7 +2711,7 @@ function createPlayer(id, z) {
   root.add(rig.group);
 
   return {
-    id, isFemale, charId: isFemale ? 'taehee' : 'taeo', modelKey: isFemale ? 'female' : 'male', root, groundRing, groundRingOuter, contactShadow, rig,
+    id, isFemale, charId: isFemale ? 'taehee' : 'taeo', modelKey: isFemale ? 'female' : 'male', root, pivot, groundRing, groundRingOuter, contactShadow, rig,
     customModel: null, customMixer: null, customRacket: null,
     x: 0, y: 0, z, vx: 0, vy: 0, vz: 0, prevVx: 0, prevVz: 0,
     leanX: 0, leanZ: 0, landSquash: 0,
@@ -4580,6 +4582,7 @@ function solveLegIK(hipXOff, hipY, footX, footY, footZ) {
   return { hipX, hipZ, kneeX, levelAnkX: -(hipX + kneeX) };
 }
 
+const _diveAxis = new THREE.Vector3(), _divePos = new THREE.Vector3();
 function updatePlayerRigAnimation(p, dt) {
   const r = p.rig;
   const h = p.handedness === 'left' ? -1 : 1; // +1 = Right-handed, -1 = Left-handed!
@@ -4593,6 +4596,7 @@ function updatePlayerRigAnimation(p, dt) {
   const accFwd = ((p.vz - p.prevVz) / Math.max(0.008, dt)) * p.attackDir;
   p.leanX = damp(p.leanX, Math.max(-0.36, Math.min(0.36, latVel * 0.045 + accLat * 0.011)), 10, dt);
   p.leanZ = damp(p.leanZ, Math.max(-0.28, Math.min(0.38, fwdVel * 0.048 + accFwd * 0.010)), 10, dt);
+  if (p.diveT > 0) p.leanX = p.leanZ = 0;
   p.prevVx = p.vx; p.prevVz = p.vz;
 
   if (p.landSquash > 0) p.landSquash = Math.max(0, p.landSquash - dt * 4.2);
@@ -4601,6 +4605,16 @@ function updatePlayerRigAnimation(p, dt) {
   const lagKeep = Math.exp(-9 * dt);
   p.lagX = (p.lagX || 0) * lagKeep; p.lagZ = (p.lagZ || 0) * lagKeep;
   p.root.position.set(p.x + p.lagX, p.y, p.z + p.lagZ);
+  const since = DIVE_SEC - (p.diveT || 0);
+  const lean = p.diveT > 0 ? 1.12 * Math.min(1, since / 0.16) * Math.min(1, p.diveT / 0.32) : 0;
+  p.diveLean = damp(p.diveLean || 0, lean, 26, dt);
+  if (p.diveLean > 0.005) {
+    p.pivot.quaternion.setFromAxisAngle(_diveAxis.set(p.diveZ, 0, -p.diveX), p.diveLean);
+    p.pivot.position.copy(p.root.position).sub(_divePos.copy(p.root.position).applyQuaternion(p.pivot.quaternion));
+    p.pivot.position.y += Math.sin(p.diveLean) * 0.14;
+  } else {
+    p.pivot.quaternion.identity(); p.pivot.position.set(0, 0, 0);
+  }
   p.groundRing.position.set(p.x + p.lagX, 0.018, p.z + p.lagZ);
   const ringScale = Math.max(0.6, 1 - p.y * 0.12);
   p.groundRing.scale.set(ringScale, ringScale, 1);
@@ -6090,7 +6104,9 @@ function evaluateShuttleReach(p) {
   // Lateral offset toward racket hand (in world X: right-handed P1 is +X, P2 is -X)
   const racketSideWorld = (-p.attackDir) * h;
   const sweetX = p.x + racketSideWorld * 0.34;
-  const sweetY = p.y + (p.onGround ? 1.48 : 1.88);
+  // The racket can meet the shuttle anywhere from chest height to a full overhead stretch, so high balls are taken high.
+  const lowY = p.y + (p.onGround ? 1.48 : 1.70), highY = p.y + (p.onGround ? 2.12 : 2.30);
+  const sweetY = Math.max(lowY, Math.min(highY, shuttle.y));
   const sweetZ = p.z + p.attackDir * 0.42;
 
   const relSide = (shuttle.x - p.x) * racketSideWorld; // + forehand side, - backhand side
@@ -6109,7 +6125,7 @@ function evaluateShuttleReach(p) {
     }
     if (state.rallyCount === 1) reachMul = Math.max(reachMul, 0.94);
   }
-  const airBonus = p.onGround ? 0 : 0.24;
+  const airBonus = p.onGround ? (p.diveT > 0 ? 0.30 : 0) : 0.24;
   const inLatBox    = relSide >= -(1.52 * reachMul + extra + airBonus * 0.5) && relSide <= (1.68 * reachMul + extra + airBonus * 0.5);
   const inDepthBox  = relAhead >= -(0.85 * reachMul + extra * 0.5 + airBonus * 0.4) && relAhead <= (1.76 * reachMul + extra + airBonus * 0.6);
   const inHeightBox = relHeight >= 0.06 && relHeight <= (p.onGround ? 2.84 : 3.90);
@@ -6123,20 +6139,31 @@ function evaluateShuttleReach(p) {
 // ---- Swing timing ----
 // A stroke starts when the button goes down, but the racket meets the shuttle where it is closest to the sweet spot.
 const SWEET_DIST = 0.30;     // close enough to strike at once
-const CONTACT_PROG = 0.34;   // point in the swing animation where racket and shuttle meet
-// Seconds until the shuttle passes closest to the racket (0 = now or already leaving), looking 0.4 s ahead.
+// Point in the swing animation where racket and shuttle meet: at the top of the arc for overheads.
+const contactProg = (motion) => (/Overhead|Smash/.test(motion) ? 0.21 : 0.34);
+// Seconds until the best moment to strike (0 = now or already leaving), looking 0.4 s ahead.
+// That is the closest pass, except that a falling shuttle is taken at full stretch when waiting would gain little.
 function timeToContact(p) {
   const h = 1 / 60, { x, y, z } = shuttle, px = p.x, pz = p.z;
-  let best = evaluateShuttleReach(p).dist3D, t = 0;
-  for (let i = 1; i <= 24 && best > SWEET_DIST; i++) {
-    shuttle.x += shuttle.vx * h; shuttle.y += (shuttle.vy - GRAVITY * h * i) * h; shuttle.z += shuttle.vz * h;
-    p.x += p.vx * h; p.z += p.vz * h;
-    const d = evaluateShuttleReach(p).dist3D;
-    if (d >= best) break;
-    best = d; t = i * h;
+  const stretch = p.onGround ? 2.05 : 2.2;
+  let best = 9, t = 0, highT = -1, highDist = 9;
+  for (let i = 0; i <= 24; i++) {
+    if (i) {
+      shuttle.x += shuttle.vx * h; shuttle.y += (shuttle.vy - GRAVITY * h * i) * h; shuttle.z += shuttle.vz * h;
+      p.x += p.vx * h; p.z += p.vz * h;
+    }
+    const reach = evaluateShuttleReach(p), up = shuttle.y - p.y;
+    if (highT < 0 && reach.hittable && reach.dist3D < 1.25 && shuttle.vy < 0 && up <= stretch && up > 1.55) {
+      highT = i * h; highDist = reach.dist3D;
+    }
+    if (reach.dist3D >= best) break;
+    best = reach.dist3D; t = i * h;
+    if (best <= SWEET_DIST) break;
   }
   Object.assign(shuttle, { x, y, z }); p.x = px; p.z = pz;
-  return t;
+  const takeHigh = highT >= 0 && highT < t && highDist - best < 0.4;
+  p.strikeDist = takeHigh ? best : 9;
+  return takeHigh ? highT : t;
 }
 function shouldWaitForContact(p, reach) {
   return state.phase === 'rally' && reach.dist3D > SWEET_DIST && timeToContact(p) > 0;
@@ -6146,7 +6173,7 @@ function windUpSwing(p, act, dt) {
   const side = relSide < -0.22 ? 'bh' : 'fh';
   const soft = act === 'drop' || act === 'short';
   if (!p.windUp) {
-    p.swingMotion = act === 'feint' ? side + 'Feint'
+    p.swingMotion = p.diveT > 0 ? side + 'Under' : act === 'feint' ? side + 'Feint'
       : !p.onGround && side === 'fh' ? 'fhJumpSmash'
       : shuttle.y > 1.75 ? side + 'Overhead'
       : shuttle.y < 1.15 ? side + (soft ? 'Hairpin' : 'Under') : side + 'Drive';
@@ -6155,7 +6182,7 @@ function windUpSwing(p, act, dt) {
   p.swingDuration = 0.46;
   // Coil first, hold the racket back, then whip through so it arrives together with the shuttle.
   const whip = 1 - Math.min(1, timeToContact(p) / 0.13);
-  const target = 0.09 + (CONTACT_PROG - 0.09) * whip;
+  const target = 0.07 + (contactProg(p.swingMotion) - 0.07) * whip;
   p.windUp = Math.min(target, (p.windUp || 0) + dt * 2.6);
   p.swingTimer = p.swingDuration * (1 - p.windUp);
   p.hitTargetPos = null; // arm tracks the live shuttle until contact
@@ -6258,6 +6285,7 @@ function triggerJump(p) {
   if (!p.onGround) { p.jumpBuffer = 0.23; return; }
   // Tired players jump lower; the button itself never goes dead.
   const fatigueJump = p.stamina < 8 ? 0.74 : p.stamina < 25 ? 0.88 : 1.0;
+  if (p.diveT > 0) return;
   p.vy = 6.85 * fatigueJump; p.onGround = false; p.jumpBuffer = 0; p.jumpStretch = 1.0; p.stamina = Math.max(0, p.stamina - 14);
   if (p.swingBufferTimer > 0 && p.swingBufferAct) p.swingBufferTimer = Math.max(p.swingBufferTimer, hcBuffer(p));
   audio.playShoeSqueak(0.62);
@@ -6578,9 +6606,9 @@ function attemptHit(p, buttonType, aiAimX = null) {
   const rkSpd  = hcFactor(rkSpec,'speedMul');
   // Early presses still connect; they only soften the grade. Holding a special shot is not counted as early.
   const early = (p.swingHeld || 0) - (buttonType === 'feint' || buttonType === 'drivenClear' ? 0.27 : 0.06);
-  const adjDist = (Math.max(dist, p.aiFirstDist || 0) + Math.min(0.9, Math.max(0, early) * 2.4)) / rkCtrl;
-  p.swingHeld = 0; p.aiFirstDist = 0; p.windUp = 0;
-  const grade = adjDist <= 0.44 ? 'perfect'
+  const adjDist = (Math.max(Math.min(dist, p.strikeDist || 9), p.aiFirstDist || 0) + Math.min(0.9, Math.max(0, early) * 2.4)) / rkCtrl;
+  p.swingHeld = 0; p.aiFirstDist = 0; p.windUp = 0; p.strikeDist = 9;
+  const grade = p.diveT > 0 ? (dist <= 1.2 ? 'good' : 'weak') : adjDist <= 0.44 ? 'perfect'
               : (adjDist <= 0.78 ? 'great'
               : (adjDist <= 1.18 ? 'good'
               : (adjDist <= 1.48 ? 'weak' : 'bad')));
@@ -6686,7 +6714,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
     state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
     p.hitTargetPos = { x: shuttle.x, y: shuttle.y, z: shuttle.z }; p.lastShotAimX = aimInputX;
     p.swingMotion = swingMotion; p.swingArc = []; p.swingArcColor = fxColor;
-    p.swingDuration = 0.48; p.swingTimer = 0.48 * (1 - CONTACT_PROG);
+    p.swingDuration = 0.48; p.swingTimer = 0.48 * (1 - contactProg(swingMotion));
     (p.id === 1 ? p2 : p1).splitStepTimer = 0.20;
     state.rallyCount++; if (state.rallyCount > state.bestRally) state.bestRally = state.rallyCount;
   hcContact(p.id,grade);
@@ -6728,7 +6756,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
         state.p2pSendTimer = 0.040;
         const _htDef = {
           t: 'ht', id: 1, m: swingMotion, d: p.swingDuration,
-          st: shotType, gr: grade, sm: 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isCounterDrive ? 1 : 0,
+          st: shotType, gr: grade, sm: 0, dv: p.diveT > 0 ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isCounterDrive ? 1 : 0,
           sx: r2d(shuttle.x), sy: r2d(shuttle.y), sz: r2d(shuttle.z),
           vx: r2d(shuttle.vx), vy: r2d(shuttle.vy), vz: r2d(shuttle.vz),
           lbl: label, kmh: defKmh,
@@ -6737,7 +6765,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
         state._guestLocalHitHold = 0.28;
         safeP2PSend(state.conn, {
           t: 'ghit', isSrv: 0, m: swingMotion, d: p.swingDuration,
-          st: shotType, gr: grade, sm: 0, dc: 0, np: 0, cd: isCounterDrive ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isCounterDrive ? 1 : 0,
+          st: shotType, gr: grade, sm: 0, dc: 0, np: 0, cd: isCounterDrive ? 1 : 0, dv: p.diveT > 0 ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isCounterDrive ? 1 : 0,
           sx: r2d(shuttle.x), sy: r2d(shuttle.y), sz: r2d(shuttle.z),
           vx: r2d(shuttle.vx), vy: r2d(shuttle.vy), vz: r2d(shuttle.vz),
           lbl: label, kmh: defKmh,
@@ -6918,9 +6946,9 @@ function attemptHit(p, buttonType, aiAimX = null) {
   // Apply subtle joystick up/down depth tweak clamped cleanly inside singles court
   const finalTargetZ = Math.sign(targetZ) * Math.max(0.86, Math.min(6.30, Math.abs(targetZ) + aimDepthBias));
   if (shuttle.isSmash) {
-    p.stamina = Math.max(0, p.stamina - (!p.onGround ? 15 : 10));
+    p.stamina = Math.max(0, p.stamina - (!p.onGround ? 20 : 16));
   }
-  const fatigueShotAdj = (shuttle.isSmash && p.stamina < 22) ? 1.11 : 1.0;
+  const fatigueShotAdj = (shuttle.isSmash && p.stamina < 22) ? 1.24 : 1.0;
   const rkFlightAdj = (shuttle.isSmash ? (1 / rkPwr) : (shotType === 'drive' ? (1 / rkSpd) : 1.0)) * fatigueShotAdj;
   const isLocalHitter = (state.mode === 'p2p' && state.p2pRole === 'guest') ? (p.id === 2) : (p.id === 1);
   if (isLocalHitter) {
@@ -6978,7 +7006,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   }
   p.hitTargetPos = { x: shuttle.x, y: shuttle.y, z: shuttle.z }; p.lastShotAimX = aimInputX; p.swingMotion = swingMotion; p.swingArc = []; p.swingArcColor = _curFxCol ? _curFxCol[0] : (isPerfect ? '#facc15' : fxColor);
   p.swingDuration = (shotType === 'jumpSmash' || shotType === 'smash' || shotType === 'feint' || swingMotion === 'bhOverhead') ? 0.54 : 0.46;
-  p.swingTimer = p.swingDuration * (1 - CONTACT_PROG);
+  p.swingTimer = p.swingDuration * (1 - contactProg(p.swingMotion));
 
   (p.id === 1 ? p2 : p1).splitStepTimer = 0.22;
   state.rallyCount++; if (state.rallyCount > state.bestRally) state.bestRally = state.rallyCount;
@@ -7025,7 +7053,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
       state.p2pSendTimer = 0.040;
       const _htNor = {
         t: 'ht', id: 1, m: swingMotion, d: p.swingDuration,
-        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
+        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, dv: p.diveT > 0 ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
         sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
         vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
         lbl: label, kmh: shotKmh,
@@ -7034,7 +7062,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
       state._guestLocalHitHold = 0.28;
       safeP2PSend(state.conn, {
         t: 'ghit', isSrv: 0, m: swingMotion, d: p.swingDuration,
-        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, dc: shuttle.isDrivenClear ? 1 : 0, np: shuttle.isNetPush ? 1 : 0, cd: shuttle.isCounterDrive ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
+        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, dc: shuttle.isDrivenClear ? 1 : 0, np: shuttle.isNetPush ? 1 : 0, cd: shuttle.isCounterDrive ? 1 : 0, dv: p.diveT > 0 ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
         sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
         vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
         lbl: label, kmh: shotKmh,
@@ -7053,8 +7081,11 @@ function attemptHit(p, buttonType, aiAimX = null) {
 
   if (state.tutorialActive && state.tutorialStep === 1 && p.id === 1) advanceTutorial(2);
   if (isPerfect && isPowerShot) {
-    state.shakeTimer = 0.20; state.shakePower = 0.20; state.camZoom = 1.15;
-    if (state.mode !== 'p2p') state.hitStopTimer = 0.048;
+    const jumped = shotType === 'jumpSmash';
+    state.shakeTimer = 0.22; state.shakePower = jumped ? 0.28 : 0.20; state.camZoom = jumped ? 1.75 : 1.25;
+    if (state.mode !== 'p2p') state.hitStopTimer = jumped ? 0.085 : 0.06;
+    if (isLocalHitter) state.speedLineTimer = Math.max(state.speedLineTimer, jumped ? 0.34 : 0.24);
+    audio.playSmashBoom(jumped ? 1 : 0.7);
     navigator.vibrate?.([18, 22, 30]);
     showCallout(`🔥 PERFECT!! ${label}`, 'bg-amber-950/95 border-amber-400 text-amber-300'); audio.playCrowdCheer(0.85);
   } else if (isFeintShot && (isPerfect || isGreat)) {
@@ -7064,7 +7095,12 @@ function attemptHit(p, buttonType, aiAimX = null) {
     state.shakeTimer = 0.10; state.shakePower = 0.08; state.camZoom = 0.32;
     showCallout(`✨ PERFECT!! ${label}`, 'bg-amber-950/95 border-amber-400 text-amber-300');
   } else if (isGreat) {
-    state.shakeTimer = 0.06; state.shakePower = 0.05;
+    state.shakeTimer = isPowerShot ? 0.12 : 0.06; state.shakePower = isPowerShot ? 0.11 : 0.05;
+    if (isPowerShot) {
+      state.camZoom = 0.6;
+      if (state.mode !== 'p2p') state.hitStopTimer = 0.034;
+      audio.playSmashBoom(0.4);
+    }
     showCallout(`⚡ GREAT! ${label}`, 'bg-cyan-950/95 border-cyan-400 text-cyan-200');
   } else if (isWeak) {
     showCallout(`WEAK · ${label}`, 'bg-orange-950/90 border-orange-400/70 text-orange-200');
@@ -7236,6 +7272,11 @@ function updateAI(dt) {
   if (d > 0.18) { p2.moveX = (dx / d) * pace; p2.moveZ = (dz / d) * pace; } else { p2.moveX = 0; p2.moveZ = 0; }
 
   if (canPlayerHitShuttle(p2)) {
+    if (p2.aiDiveRally !== state.rallyCount && shuttle.vy < 0 && shuttle.y < 1.6) {
+      p2.aiDiveRally = state.rallyCount;
+      p2.aiWillDive = Math.random() < ({ easy: 0.05, normal: 0.22, hard: 0.42 }[state.aiDiff] ?? 0.2);
+    }
+    if (p2.aiWillDive) tryDive(p2);
     const reach = evaluateShuttleReach(p2);
     const dist = reach.dist3D;
     if (p2.aiJumpIntent && p2.onGround && dist < 2.2 && shuttle.y > 2.15 && shuttle.vy < 2.2) {
@@ -7270,7 +7311,7 @@ function updateAI(dt) {
         const defAimX = openSide * (0.12 + Math.random() * 0.30) * Math.max(0.35, cfg.cornerAim);
         const defChoice = Math.random() < (tactic==='defense'?.91:tactic==='net'?.38:.72) ? 'clear' : 'drop';
         // A third smash in a row is expected: normal and stronger opponents step in and counter-drive it into the open side.
-        const counterProb = { easy: 0, normal: 0.14, hard: 0.36 }[state.aiDiff] ?? 0;
+        const counterProb = { easy: 0, normal: 0.16, hard: 0.55 }[state.aiDiff] ?? 0;
         if (p2.aiSmashStreak >= 3 && Math.random() < counterProb) attemptHit(p2, 'smash', openSide * 0.9);
         else attemptHit(p2, defChoice, defAimX);
       } else if (state.rallyCount === 1 && shuttle.hitGrade !== 'bad') {
@@ -7352,6 +7393,48 @@ function syncPlayerInputVector(p) {
   }
 }
 
+// ---- Diving save: a pressed shot throws the player at a shuttle that running cannot reach ----
+const DIVE_SEC = 0.72, DIVE_COST = 20;
+function shuttleDropsTo(height, maxT) {
+  let { x, y, z, vx, vy, vz } = shuttle;
+  const h = 1 / 60;
+  for (let t = h; t <= maxT; t += h) {
+    const drag = 0.18 + Math.min(0.72, Math.hypot(vx, vy, vz) * 0.036);
+    const side = Math.exp(-(shuttle.isSmash ? drag * 0.36 : shuttle.shotStyle === 'drive' ? drag * 0.56 : drag) * h);
+    vx *= side; vz *= side;
+    vy = Math.max(shuttle.isSmash ? -12.5 : -7.6, (vy - GRAVITY * h) * Math.exp(-drag * 0.42 * h));
+    x += vx * h; y += vy * h; z += vz * h;
+    if (vy < 0 && y <= height) return { x, z, t };
+  }
+  return null;
+}
+function startDive(p, dx, dz, dist) {
+  p.diveT = DIVE_SEC; p.windUp = 0;
+  p.diveX = dx / dist; p.diveZ = dz / dist;
+  p.diveSpeed = Math.min(9, Math.max(2, (dist - 0.75) / 0.2));
+  audio.playShoeSqueak(0.9);
+  spawnDustPuff(p.x, p.z, 4);
+}
+function showRemoteDive(p, hit) {
+  const dx = (Number(hit.sx) || 0) - p.x, dz = (Number(hit.sz) || 0) - p.z, d = Math.hypot(dx, dz) || 1;
+  p.diveT = DIVE_SEC - 0.12; p.diveX = dx / d; p.diveZ = dz / d; p.diveSpeed = 0;
+}
+function tryDive(p) {
+  if (p.diveT > 0 || !p.onGround || p.stamina < DIVE_COST || state.phase !== 'rally' || shuttle.lastHitter === p.id) return false;
+  const spot = shuttleDropsTo(0.55, 0.34);
+  if (!spot || Math.sign(spot.z) !== -p.attackDir) return false;
+  if (Math.abs(spot.x) > COURT_HALF_X + 0.25 || Math.abs(spot.z) > COURT_HALF_Z + 0.25) return false; // let it go out
+  const dx = spot.x - p.x, dz = spot.z - p.z, dist = Math.hypot(dx, dz);
+  if (dist < 1.45 + 3.2 * spot.t || dist > 3.3) return false;
+  startDive(p, dx, dz, dist);
+  p.stamina -= DIVE_COST;
+  if (p.id === getLocalControlledPlayer().id || state.mode === 'local') {
+    showCallout('🤸 다이빙!', 'bg-amber-400 border-slate-950 text-slate-950');
+    triggerHaptic([14, 20, 22]);
+  }
+  return true;
+}
+
 // Runs a pressed shot from wind-up to contact (or to a whiff if the shuttle never arrives).
 function updateSwingBuffer(p, dt) {
   if (!p.swingBufferAct) {
@@ -7361,6 +7444,7 @@ function updateSwingBuffer(p, dt) {
   }
   p.swingHeld = (p.swingHeld || 0) + dt;
   p.swingBufferTimer = Math.max(0, p.swingBufferTimer - dt);
+  if (canPlayerHitShuttle(p) && tryDive(p)) p.swingBufferTimer = 0.4;
   if (state.phase !== 'rally') { if (p.swingBufferTimer <= 0) p.swingBufferAct = null; return; }
   if (canPlayerHitShuttle(p)) {
     const reach = evaluateShuttleReach(p);
@@ -7392,6 +7476,14 @@ function updateSwingBuffer(p, dt) {
 
 // Weighty but quick footwork: push off, glide to a stop, and plant before changing direction.
 function steerPlayer(p, moveSpeed, dt) {
+  if (p.diveT > 0) {
+    p.diveT = Math.max(0, p.diveT - dt);
+    const since = DIVE_SEC - p.diveT;
+    const push = since < 0.2 ? p.diveSpeed : 0; // launch, then slide to a stop and get up
+    p.vx = damp(p.vx, p.diveX * push, push ? 40 : 9, dt);
+    p.vz = damp(p.vz, p.diveZ * push, push ? 40 : 9, dt);
+    return;
+  }
   const want = Math.hypot(p.moveX, p.moveZ);
   const turning = p.vx * p.moveX + p.vz * p.moveZ < -0.2;
   const grip = !p.onGround ? 1 : want < 0.08 ? 0.52 : turning ? 0.58 : 0.72;
@@ -7659,7 +7751,7 @@ function resetServePosition() {
   shuttle.vx = 0; shuttle.vy = 0; shuttle.vz = 0;
   shuttle.inPlay = false; shuttle.lastHitter = 0; shuttle.hitLockTimer = 0; shuttle.isSmash = false; shuttle.isCounterDrive = false; shuttle.isNetPush = false; shuttle.isDrivenClear = false; shuttle.feintReadable = false;
   state.shuttleTrail = []; state.rallyCount = 0; state.phase = 'serve'; state.serveClock = 8.0; state.serveWarnSec = 4; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden');
-  for(const pl of [p1,p2]){pl.swingBufferAct=null;pl.swingBufferTimer=0;pl.jumpBuffer=0;}
+  for(const pl of [p1,p2]){pl.diveT=0;pl.swingBufferAct=null;pl.swingBufferTimer=0;pl.jumpBuffer=0;}
   updateHud();
 }
 
@@ -9816,7 +9908,8 @@ function setupConn(conn) {
       if(validRly)hcContact(hId,shuttle.hitGrade);
         if (state.rallyCount > state.bestRally) state.bestRally = state.rallyCount;
         state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
-        hPl.swingMotion = msg.m || 'fhOverhead'; hPl.swingDuration = msg.d || 0.33; hPl.swingTimer = hPl.swingDuration * (msg.isSrv ? 1 : 1 - CONTACT_PROG);
+        hPl.swingMotion = msg.m || 'fhOverhead'; hPl.swingDuration = msg.d || 0.33; hPl.swingTimer = hPl.swingDuration * (msg.isSrv ? 1 : 1 - contactProg(hPl.swingMotion));
+        if (validRly && msg.dv) showRemoteDive(hPl, msg);
         hPl.swingArc = []; hPl.swingArcColor = msg.gr === 'perfect' ? '#facc15' : (msg.col || '#38bdf8');
         hPl.hitTargetPos = { x: shuttle.x, y: shuttle.y, z: shuttle.z };
         oPl.splitStepTimer = 0.22;
@@ -9856,7 +9949,7 @@ function setupConn(conn) {
           t: 'ht', id: hId, isSrv: validSrv ? 1 : 0, m: hPl.swingMotion, d: hPl.swingDuration,
           st: shuttle.shotStyle, gr: shuttle.hitGrade, sm: shuttle.isSmash ? 1 : 0, col: msg.col || '#facc15', pw: msg.pw ? 1 : 0,
           sx: shuttle.x, sy: shuttle.y, sz: shuttle.z, vx: shuttle.vx, vy: shuttle.vy, vz: shuttle.vz,
-          lbl: msg.lbl || '', kmh: msg.kmh || 0,
+          lbl: msg.lbl || '', kmh: msg.kmh || 0, dv: msg.dv ? 1 : 0,
         };
         broadcastSpecs(_htMir);
         if (state.p2pRole === 'spec_host') {
@@ -9895,7 +9988,8 @@ function setupConn(conn) {
       const hp = msg.id === 2 ? p2 : p1;
       hp.swingMotion = msg.m || 'fhOverhead';
       hp.swingDuration = msg.d || 0.34;
-      hp.swingTimer = hp.swingDuration * (msg.isSrv ? 1 : 1 - CONTACT_PROG);
+      hp.swingTimer = hp.swingDuration * (msg.isSrv ? 1 : 1 - contactProg(hp.swingMotion));
+      if (msg.dv && hp !== getLocalControlledPlayer()) showRemoteDive(hp, msg);
       hp.swingArc = [];
       hp.swingArcColor = msg.gr === 'perfect' ? '#facc15' : (msg.col || '#38bdf8');
       hp.hitTargetPos = { x: msg.sx, y: msg.sy, z: msg.sz };
@@ -15247,6 +15341,7 @@ function animate(now) {
       }
       // Advance stridePhase & swingTimer on Guest so BOTH characters run & swing identically to Host!
       [p1, p2].forEach((pl) => {
+        if (pl.diveT > 0 && pl !== getLocalControlledPlayer()) pl.diveT = Math.max(0, pl.diveT - dt);
         if (pl.swingTimer > 0) pl.swingTimer = Math.max(0, pl.swingTimer - dt);
         const spdG = Math.hypot(pl.vx, pl.vz);
         if (pl.onGround && spdG > 0.25) pl.stridePhase += spdG * dt * 2.15;
