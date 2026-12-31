@@ -7,7 +7,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './js/audio.js?v=500';
-import { applyCharacterLook, updateBlink } from './js/character-look.js?v=480';
+import { applyCharacterLook, updateBlink } from './js/character-look.js?v=510';
+import { SUPERS, ENERGY_MAX, energyFor } from './js/super-shots.js?v=510';
 import { createArenaCrowd } from './js/arena-crowd.js?v=480';
 import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261217-r45';
 const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');
@@ -1444,6 +1445,10 @@ function update3DRibbonTrail() {
     _tColHead.setHex(0xe0f2fe); _tColTail.setHex(0x38bdf8); maxHalfWidth = 0.10;
   }
 
+  if (shuttle.super && !state.fxPreviewActive) {
+    _tColHead.set(shuttle.super.color); _tColTail.setHex(shuttle.super.tail);
+    maxHalfWidth = 0.26; hdrBoost = 2.1;
+  } else
   // Apply hitter's equipped FX skin color directly onto the flying shuttlecock ribbon trail (Solo + P2P synced, Zero-P2W!)
   if (!state.fxPreviewActive && shuttle.hitGrade !== 'bad' && shuttle.lastHitter) {
     let hitterFxId = 'default';
@@ -4187,7 +4192,7 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null, modelKey 
   if (p.customModel) p.root.remove(p.customModel);
   p.rig.group.visible = false;
   const m = clonedScene;
-  p.lookBlink = null;
+  p.look = null;
   const rawBones = {};
   m.traverse((o) => {
     if (o.isMesh) {
@@ -4205,7 +4210,7 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null, modelKey 
           return cm;
         };
         o.material = Array.isArray(o.material) ? o.material.map(cloneMat) : cloneMat(o.material);
-        if (modelKey) p.lookBlink = applyCharacterLook(o.material, modelKey);
+        if (modelKey) p.look = applyCharacterLook(o.material, modelKey);
       }
     }
     if (o.isBone) rawBones[o.name] = o;
@@ -4586,6 +4591,10 @@ const _diveAxis = new THREE.Vector3(), _divePos = new THREE.Vector3();
 function updatePlayerRigAnimation(p, dt) {
   const r = p.rig;
   const h = p.handedness === 'left' ? -1 : 1; // +1 = Right-handed, -1 = Left-handed!
+  if (p.look) {
+    const glow = p.superArmed ? 1 : (p.energy || 0) >= ENERGY_MAX && state.phase !== 'menu' ? 0.35 : 0;
+    p.look.aura.value.set(superOf(p).color).multiplyScalar(glow * (0.8 + 0.2 * Math.sin(performance.now() * 0.009)));
+  }
   updateBlink(p, performance.now(), p.swingTimer > 0 ? 1 - p.swingTimer / p.swingDuration : 0);
   const speedAbs = Math.hypot(p.vx, p.vz);
   const fwdVel = p.vz * p.attackDir;          // + toward net, - toward baseline
@@ -6439,6 +6448,49 @@ function solveExactShotVelocity(x0, y0, z0, targetX, targetZ, flightT, vyInit, d
   return { vx, vy, vz };
 }
 
+// ---- Special shots: good play fills the gauge, one button arms it, the next hit releases it ----
+const superOf = (p) => SUPERS[p.modelKey] || SUPERS.male;
+function gainEnergy(p, amount) {
+  if (amount <= 0 || state.mode === 'practice') return;
+  const was = p.energy || 0;
+  p.energy = Math.min(ENERGY_MAX, was + amount);
+  if (was < ENERGY_MAX && p.energy >= ENERGY_MAX && p === getLocalControlledPlayer()) {
+    audio.playChargeReady(false);
+    triggerHaptic([16, 30, 16]);
+    showCallout(`${superOf(p).icon} 필살기 준비 완료!`, 'bg-amber-400 border-slate-950 text-slate-950');
+  }
+}
+function armSuper(p) {
+  if (!['serve', 'rally', 'pointPause'].includes(state.phase) || state.paused) return;
+  if (p.superArmed) { p.superArmed = false; return; } // press again to keep it for later
+  if ((p.energy || 0) < ENERGY_MAX) {
+    if (p === getLocalControlledPlayer()) showCallout(`필살기 게이지 ${Math.floor(p.energy || 0)}%`, 'bg-slate-900/95 border-slate-500 text-slate-200');
+    return;
+  }
+  p.superArmed = true;
+  audio.playChargeReady(true);
+  showCallout(`${superOf(p).icon} 다음 샷에 ${superOf(p).name}!`, 'bg-amber-400 border-slate-950 text-slate-950');
+}
+// Everything both screens show when a special lands; called by the hitter and by whoever receives the hit online.
+function releaseSuper(p) {
+  const sup = superOf(p), foe = p.id === 1 ? p2 : p1;
+  p.energy = 0; p.superArmed = false;
+  shuttle.super = sup;
+  if (sup.drain) foe.stamina = Math.max(0, foe.stamina - sup.drain);
+  if (sup.stun) foe.feintStunTimer = sup.stun;
+  const cut = document.getElementById('superCut');
+  cut.style.setProperty('--sup', sup.color);
+  cut.classList.toggle('from-right', p !== getLocalControlledPlayer());
+  document.getElementById('superCutWho').textContent = CHAR_PRESETS[p.charId]?.name || '';
+  document.getElementById('superCutName').textContent = `${sup.icon} ${sup.name}`;
+  cut.classList.remove('play'); void cut.offsetWidth; cut.classList.add('play');
+  spawnHitFX(shuttle.x, shuttle.y, shuttle.z, sup.color, 'perfect', true);
+  audio.playSmashBoom(1); audio.playCrowdCheer(1.1);
+  state.shakeTimer = 0.26; state.shakePower = 0.26; state.camZoom = 1.5;
+  state.speedLineTimer = Math.max(state.speedLineTimer, 0.3);
+  if (state.mode !== 'p2p') state.hitStopTimer = 0.12;
+}
+
 function attemptHit(p, buttonType, aiAimX = null) {
   if(recovery)return false;
   const _inWasSmash = Boolean(shuttle.isSmash && shuttle.lastHitter !== p.id);
@@ -6606,7 +6658,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   const rkSpd  = hcFactor(rkSpec,'speedMul');
   // Early presses still connect; they only soften the grade. Holding a special shot is not counted as early.
   const early = (p.swingHeld || 0) - (buttonType === 'feint' || buttonType === 'drivenClear' ? 0.27 : 0.06);
-  const adjDist = (Math.max(Math.min(dist, p.strikeDist || 9), p.aiFirstDist || 0) + Math.min(0.9, Math.max(0, early) * 2.4)) / rkCtrl;
+  const adjDist = (Math.max(Math.min(dist, p.strikeDist || 9), p.aiFirstDist || 0) + Math.min(0.9, Math.max(0, early) * 2.4) + (shuttle.super && shuttle.lastHitter !== p.id ? 0.35 : 0)) / rkCtrl;
   p.swingHeld = 0; p.aiFirstDist = 0; p.windUp = 0; p.strikeDist = 9;
   const grade = p.diveT > 0 ? (dist <= 1.2 ? 'good' : 'weak') : adjDist <= 0.44 ? 'perfect'
               : (adjDist <= 0.78 ? 'great'
@@ -6626,14 +6678,17 @@ function attemptHit(p, buttonType, aiAimX = null) {
 
   // Unified Timing-Scaled Directional Targeting (PERFECT -> ±2.28m corner, GREAT ±1.83m, GOOD ±1.39m, WEAK ±0.82m, BAD ±0.25m center!)
   const cornerSpread = 0.25 + timingQ * 2.03;
-  const targetX = Math.max(-2.28, Math.min(2.28, aimInputX * cornerSpread));
+  let targetX = Math.max(-2.28, Math.min(2.28, aimInputX * cornerSpread));
+  const sup = p.superArmed && (p.energy || 0) >= ENERGY_MAX ? superOf(p) : null;
+  shuttle.super = null;
+  if (!sup) gainEnergy(p, energyFor(grade, state.rallyCount, p.diveT > 0));
 
   let shotType = 'clear', swingMotion = isBackhand ? 'bhOverhead' : 'fhOverhead';
   let label = `${handLabel}클리어`, fxColor = '#38bdf8', targetZ = p.attackDir * 5.85, flightT = 1.22, vy = 9.0;
 
   const isShortBtn = buttonType === 'short' || buttonType === 'drop';
   const horizSpeed = Math.hypot(shuttle.vx, shuttle.vz);
-  const defendingSmash = shuttle.isSmash && shuttle.lastHitter !== p.id;
+  const defendingSmash = !sup && shuttle.isSmash && shuttle.lastHitter !== p.id;
 
   if (defendingSmash) {
     // Full Directional Smash Defense (Left / Center / Right fully unlocked & timing-scaled!):
@@ -6943,6 +6998,21 @@ function attemptHit(p, buttonType, aiAimX = null) {
     fxColor = '#f43f5e';
   }
 
+  if (sup) {
+    const foe = p.id === 1 ? p2 : p1;
+    const sideX = Math.abs(aimInputX) > 0.28 ? Math.sign(aimInputX) : (foe.x > 0 ? -1 : 1); // no aim: the open side
+    targetX = sideX * 2.1;
+    shotType = sup.shot;
+    if (sup.shot === 'smash') swingMotion = isBackhand ? 'bhOverhead' : 'fhOverhead';
+    else if (sup.shot === 'feint') swingMotion = isBackhand ? 'bhFeint' : 'fhFeint';
+    shuttle.isSmash = sup.shot === 'smash';
+    shuttle.isCounterDrive = shuttle.isNetPush = shuttle.isDrivenClear = shuttle.feintReadable = false;
+    targetZ = p.attackDir * sup.depth;
+    flightT = sup.flight;
+    desiredNetY = sup.clearance ? NET_H + sup.clearance : null;
+    label = `${sup.icon} ${sup.name}!`; fxColor = sup.color;
+  }
+
   // Apply subtle joystick up/down depth tweak clamped cleanly inside singles court
   const finalTargetZ = Math.sign(targetZ) * Math.max(0.86, Math.min(6.30, Math.abs(targetZ) + aimDepthBias));
   if (shuttle.isSmash) {
@@ -6977,7 +7047,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   const solvedVel = solveExactShotVelocity(
     shuttle.x, shuttle.y, shuttle.z,
     targetX, finalTargetZ, rallyFlightT, vy, desiredNetY,
-    shuttle.isSmash, isDrivePhysics, !isBad && !isWeak
+    shuttle.isSmash, isDrivePhysics, Boolean(sup) || (!isBad && !isWeak)
   );
   shuttle.vx = solvedVel.vx;
   shuttle.vy = solvedVel.vy;
@@ -6991,6 +7061,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
       showCallout('⚡ 치고 바로 중앙(홈 포지션)으로 복귀 준비!', 'bg-sky-950/95 border-sky-400 text-sky-200');
     }
   }
+  if (sup) releaseSuper(p);
   state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
 
   const _fxMap = {
@@ -7053,7 +7124,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
       state.p2pSendTimer = 0.040;
       const _htNor = {
         t: 'ht', id: 1, m: swingMotion, d: p.swingDuration,
-        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, dv: p.diveT > 0 ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
+        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, sp: sup ? 1 : 0, dv: p.diveT > 0 ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
         sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
         vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
         lbl: label, kmh: shotKmh,
@@ -7062,7 +7133,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
       state._guestLocalHitHold = 0.28;
       safeP2PSend(state.conn, {
         t: 'ghit', isSrv: 0, m: swingMotion, d: p.swingDuration,
-        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, dc: shuttle.isDrivenClear ? 1 : 0, np: shuttle.isNetPush ? 1 : 0, cd: shuttle.isCounterDrive ? 1 : 0, dv: p.diveT > 0 ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
+        st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, sp: sup ? 1 : 0, dc: shuttle.isDrivenClear ? 1 : 0, np: shuttle.isNetPush ? 1 : 0, cd: shuttle.isCounterDrive ? 1 : 0, dv: p.diveT > 0 ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
         sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
         vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
         lbl: label, kmh: shotKmh,
@@ -7073,14 +7144,17 @@ function attemptHit(p, buttonType, aiAimX = null) {
   const localP = getLocalControlledPlayer();
   if (p.id === localP.id || state.mode === 'local') {
     spawnTimingPopup(shuttle.x, shuttle.y, shuttle.z, grade);
-    if (shuttle.isDrivenClear) showCallout('💨 드리븐 클리어 발동!', 'bg-sky-500/95 border-slate-950 text-slate-950');
+    if (sup) { /* the cut-in names the shot */ }
+    else if (shuttle.isDrivenClear) showCallout('💨 드리븐 클리어 발동!', 'bg-sky-500/95 border-slate-950 text-slate-950');
     else if (shotType === 'feint') showCallout(shuttle.feintReadable ? '⚠️ 연속 페인트 간파됨! (다른 구질을 섞어보세요)' : '🎭 속임수 페인트 발동!', shuttle.feintReadable ? 'bg-amber-950/95 border-amber-400 text-amber-200' : 'bg-fuchsia-500/95 border-slate-950 text-white');
     else if (shuttle.isCounterDrive) showCallout('⚡ 카운터 드라이브 발동!', 'bg-cyan-400/95 border-slate-950 text-slate-950');
     else if (shuttle.isNetPush) showCallout('💥 네트 푸시 발동!', 'bg-rose-500/95 border-slate-950 text-white');
   }
 
   if (state.tutorialActive && state.tutorialStep === 1 && p.id === 1) advanceTutorial(2);
-  if (isPerfect && isPowerShot) {
+  if (sup) {
+    // the cut-in already announces it
+  } else if (isPerfect && isPowerShot) {
     const jumped = shotType === 'jumpSmash';
     state.shakeTimer = 0.22; state.shakePower = jumped ? 0.28 : 0.20; state.camZoom = jumped ? 1.75 : 1.25;
     if (state.mode !== 'p2p') state.hitStopTimer = jumped ? 0.085 : 0.06;
@@ -7277,6 +7351,7 @@ function updateAI(dt) {
       p2.aiWillDive = Math.random() < ({ easy: 0.05, normal: 0.22, hard: 0.42 }[state.aiDiff] ?? 0.2);
     }
     if (p2.aiWillDive) tryDive(p2);
+    if ((p2.energy || 0) >= ENERGY_MAX && !p2.superArmed && state.aiDiff !== 'easy' && state.rallyCount >= 3) p2.superArmed = true;
     const reach = evaluateShuttleReach(p2);
     const dist = reach.dist3D;
     if (p2.aiJumpIntent && p2.onGround && dist < 2.2 && shuttle.y > 2.15 && shuttle.vy < 2.2) {
@@ -7414,6 +7489,13 @@ function startDive(p, dx, dz, dist) {
   p.diveSpeed = Math.min(9, Math.max(2, (dist - 0.75) / 0.2));
   audio.playShoeSqueak(0.9);
   spawnDustPuff(p.x, p.z, 4);
+}
+// A hit reported by the other device: keep their gauge in step, and only honour a special they could have earned.
+function noteRemoteHit(p, msg) {
+  shuttle.super = null;
+  if (msg.isSrv) return;
+  if (msg.sp && (p.energy || 0) >= ENERGY_MAX * 0.8) releaseSuper(p);
+  else gainEnergy(p, energyFor(msg.gr, state.rallyCount, msg.dv));
 }
 function showRemoteDive(p, hit) {
   const dx = (Number(hit.sx) || 0) - p.x, dz = (Number(hit.sz) || 0) - p.z, d = Math.hypot(dx, dz) || 1;
@@ -7607,6 +7689,7 @@ function awardPoint(winnerId, reasonText, allowChallenge = false) {
 
 
   if (winnerId === 1) state.p1Score++; else state.p2Score++;
+  gainEnergy(winnerId === 1 ? p2 : p1, 10); // the player who falls behind gets closer to a comeback
   const isHighlightWinner = Boolean(smashWinner || shuttle.isNetPush || shuttle.isCounterDrive || shuttle.isDrivenClear);
   if (isHighlightWinner) {
     if (smashWinner || shuttle.isNetPush) spawnCourtScorch(shuttle.x, shuttle.z, shuttle.hitGrade === 'perfect');
@@ -7751,6 +7834,7 @@ function resetServePosition() {
   shuttle.vx = 0; shuttle.vy = 0; shuttle.vz = 0;
   shuttle.inPlay = false; shuttle.lastHitter = 0; shuttle.hitLockTimer = 0; shuttle.isSmash = false; shuttle.isCounterDrive = false; shuttle.isNetPush = false; shuttle.isDrivenClear = false; shuttle.feintReadable = false;
   state.shuttleTrail = []; state.rallyCount = 0; state.phase = 'serve'; state.serveClock = 8.0; state.serveWarnSec = 4; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden');
+  shuttle.super = null;
   for(const pl of [p1,p2]){pl.diveT=0;pl.swingBufferAct=null;pl.swingBufferTimer=0;pl.jumpBuffer=0;}
   updateHud();
 }
@@ -9910,6 +9994,7 @@ function setupConn(conn) {
         state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
         hPl.swingMotion = msg.m || 'fhOverhead'; hPl.swingDuration = msg.d || 0.33; hPl.swingTimer = hPl.swingDuration * (msg.isSrv ? 1 : 1 - contactProg(hPl.swingMotion));
         if (validRly && msg.dv) showRemoteDive(hPl, msg);
+        noteRemoteHit(hPl, msg);
         hPl.swingArc = []; hPl.swingArcColor = msg.gr === 'perfect' ? '#facc15' : (msg.col || '#38bdf8');
         hPl.hitTargetPos = { x: shuttle.x, y: shuttle.y, z: shuttle.z };
         oPl.splitStepTimer = 0.22;
@@ -9949,7 +10034,7 @@ function setupConn(conn) {
           t: 'ht', id: hId, isSrv: validSrv ? 1 : 0, m: hPl.swingMotion, d: hPl.swingDuration,
           st: shuttle.shotStyle, gr: shuttle.hitGrade, sm: shuttle.isSmash ? 1 : 0, col: msg.col || '#facc15', pw: msg.pw ? 1 : 0,
           sx: shuttle.x, sy: shuttle.y, sz: shuttle.z, vx: shuttle.vx, vy: shuttle.vy, vz: shuttle.vz,
-          lbl: msg.lbl || '', kmh: msg.kmh || 0, dv: msg.dv ? 1 : 0,
+          lbl: msg.lbl || '', kmh: msg.kmh || 0, dv: msg.dv ? 1 : 0, sp: shuttle.super ? 1 : 0,
         };
         broadcastSpecs(_htMir);
         if (state.p2pRole === 'spec_host') {
@@ -9990,6 +10075,7 @@ function setupConn(conn) {
       hp.swingDuration = msg.d || 0.34;
       hp.swingTimer = hp.swingDuration * (msg.isSrv ? 1 : 1 - contactProg(hp.swingMotion));
       if (msg.dv && hp !== getLocalControlledPlayer()) showRemoteDive(hp, msg);
+      if (hp !== getLocalControlledPlayer() || state.p2pRole === 'spectator') noteRemoteHit(hp, msg);
       hp.swingArc = [];
       hp.swingArcColor = msg.gr === 'perfect' ? '#facc15' : (msg.col || '#38bdf8');
       hp.hitTargetPos = { x: msg.sx, y: msg.sy, z: msg.sz };
@@ -10034,6 +10120,7 @@ function setupConn(conn) {
     } else if ((state.p2pRole === 'guest' || state.p2pRole === 'client_p1' || state.p2pRole === 'spectator') && msg.t === 'pt') {
       audio.playCrowdCheer(0.95); triggerSpectatorCheer();
       const _myWinId = state.p2pRole === 'client_p1' ? 1 : 2;
+      gainEnergy(msg.w === 1 ? p2 : p1, 10);
       audio.playScore(msg.w === _myWinId);
       if (msg.sm) {
         spawnCourtScorch(msg.x || 0, msg.z || 0, true);
@@ -10341,6 +10428,8 @@ function bindTouchControls() {
       if (act === 'jump') {
         triggerHaptic(10);
         if (state.mode === 'p2p' && (state.p2pRole === 'guest' || state.p2pRole === 'client_p1')) { triggerJump(p); sendP2PAction({ j: 1 }); } else { triggerJump(p); }
+      } else if (act === 'super') {
+        armSuper(p);
       } else if (act === 'serve') {
         const isP2pGuestNow = state.mode === 'p2p' && state.p2pRole === 'guest';
         if (isP2pGuestNow) {
@@ -10557,6 +10646,7 @@ window.addEventListener('keydown', (e) => {
   if (code === 'KeyH')  _bufShot(p, 'drop');
   if (code === 'KeyE')  _bufShot(p, 'feint');
   if (code === 'KeyR')  _bufShot(p, 'drivenClear');
+  if (code === 'KeyQ')  armSuper(p);
 
   if (state.mode === 'local') {
     if (code === 'ArrowLeft')  p2.keyInput.left = true;
@@ -10569,6 +10659,7 @@ window.addEventListener('keydown', (e) => {
     if (code === 'KeyL') _bufShot(p2, 'drop');
     if (code === 'KeyO') _bufShot(p2, 'feint');
     if (code === 'KeyI') _bufShot(p2, 'drivenClear');
+    if (code === 'KeyP') armSuper(p2);
   }
 });
 
@@ -13784,6 +13875,7 @@ function startMatch(mode = state.mode) {
   document.getElementById('menuModal').classList.add('hidden');
   document.getElementById('resultModal').classList.add('hidden');
   updatePingUI(mode === 'p2p' ? state.p2pPingMs : null);
+  for (const p of [p1, p2]) { p.energy = 0; p.superArmed = false; } shuttle.super = null;
   p2.aiOppDepthHist = []; p2.aiReadPattern = false; p2.aiSmashStreak = 0; p2.aiAdaptZ = 0;
   resetServePosition();
   clearVisualLag();
@@ -15078,6 +15170,11 @@ function animate(now) {
     state.impactLightTimer = Math.max(0, state.impactLightTimer - rawDt);
     impactLight.intensity *= Math.pow(0.04, rawDt * 3.5);
   } else { impactLight.intensity = 0; }
+  if (shuttle.super && state.phase === 'rally') {
+    impactLight.color.set(shuttle.super.color);
+    impactLight.intensity = 2.4;
+    impactLight.position.set(shuttle.x, Math.max(0.5, shuttle.y) + 0.7, shuttle.z);
+  }
 
   if (!state.paused) {
     let dt = rawDt;
@@ -15697,6 +15794,23 @@ function animate(now) {
       for (let bi = 0; bi < state._cachedShotBtns.length; bi++) state._cachedShotBtns[bi].style.boxShadow = glow;
     }
 
+    for (const pl of [p1, p2]) {
+      const pct = Math.round(pl.energy || 0), sig = pct + (pl.superArmed ? 'a' : '');
+      if (pl._energySig !== sig) {
+        pl._energySig = sig;
+        const bar = document.getElementById(`p${pl.id}EnergyBar`);
+        bar.style.width = `${pct}%`; bar.classList.toggle('full', pct >= 100);
+      }
+    }
+    const me = getLocalControlledPlayer();
+    if (state._superSig !== me._energySig + me.modelKey) {
+      state._superSig = me._energySig + me.modelKey;
+      const btn = document.getElementById('btnSuper');
+      btn.style.setProperty('--fill', `${Math.round(me.energy || 0)}%`);
+      btn.classList.toggle('ready', (me.energy || 0) >= ENERGY_MAX);
+      btn.classList.toggle('armed', Boolean(me.superArmed));
+      document.getElementById('btnSuperIcon').textContent = superOf(me).icon;
+    }
     const st1 = Math.round(p1.stamina), st2 = Math.round(p2.stamina);
     if (state._lastSt1 !== st1) {
       state._lastSt1 = st1;

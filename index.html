@@ -361,6 +361,8 @@
     <div id="glWrap"></div>
     <canvas id="fxCanvas"></canvas>
 
+    <div id="superCut" aria-hidden="true"><span id="superCutWho"></span><b id="superCutName"></b></div>
+
     <!-- Slim Translucent Broadcast Scoreboard HUD (Maximizes Open Court View!) -->
     <div class="pointer-events-none absolute top-1.5 inset-x-2 sm:top-2.5 sm:inset-x-4 z-10 flex items-start justify-center">
       <!-- Brawl Stars Arcade Scoreboard -->
@@ -388,6 +390,7 @@
               <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mt-0.5 border border-slate-950">
                 <div id="p1StaminaBar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-[width] duration-75" style="width:100%"></div>
               </div>
+              <div class="hc-energy"><div id="p1EnergyBar" style="width:0%;"></div></div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
               <span id="p1SetsHud" class="text-[10px] sm:text-xs text-amber-300 bg-slate-950 px-1.5 py-0.5 rounded border border-sky-400/50 leading-none">0</span>
@@ -410,6 +413,7 @@
               <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mt-0.5 border border-slate-950">
                 <div id="p2StaminaBar" class="h-full bg-gradient-to-r from-rose-400 to-amber-400 ml-auto transition-[width] duration-75" style="width:100%"></div>
               </div>
+              <div class="hc-energy"><div id="p2EnergyBar" style="width:0%; margin-left:auto"></div></div>
             </div>
             <div class="flex items-center gap-1 flex-row-reverse shrink-0">
               <span id="p2SetsHud" class="text-[10px] sm:text-xs text-amber-300 bg-slate-950 px-1.5 py-0.5 rounded border border-rose-400/50 leading-none">0</span>
@@ -564,6 +568,12 @@
             <span class="text-[11px] sm:text-xs font-black leading-none mt-0.5">점프</span>
           </button>
 
+          <!-- Special shot: fills with good play, tap to arm the next hit -->
+          <button id="btnSuper" type="button" data-act="super" aria-label="필살기" class="pad-btn absolute right-[88px] sm:right-[104px] bottom-[146px] sm:bottom-[170px] w-[54px] h-[54px] sm:w-[60px] sm:h-[60px] rounded-full flex flex-col items-center justify-center text-white">
+            <span id="btnSuperIcon" class="text-base leading-none">🔥</span>
+            <span class="stroke-text text-[10px] font-black leading-none mt-0.5">필살기</span>
+          </button>
+
           <!-- Clear: Top-Left Diagonal (Tap = Clear, Hold = Driven Clear!) -->
           <button type="button" data-act="clear" class="pad-btn shot-pad-btn absolute right-[86px] sm:right-[100px] bottom-[76px] sm:bottom-[88px] w-[64px] h-[64px] sm:w-[74px] sm:h-[74px] rounded-full bg-gradient-to-b from-sky-500/92 to-blue-700/92 flex flex-col items-center justify-center text-white">
             <span class="text-xs leading-none">☁️</span>
@@ -662,7 +672,7 @@
           <!-- Compact Glossy Title Lockup (Clean, No Debug Text, Maximum 3D Character Visibility!) -->
           <div class="text-center pt-0.5 pointer-events-none select-none">
             <div id="modelBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/75 border border-amber-400/65 backdrop-blur-md text-amber-300 text-[10px] font-extrabold tracking-wide shadow mb-0.5">
-              <span>🏆 1:1 단식 배드민턴 · v5.0.0</span>
+              <span>🏆 1:1 단식 배드민턴 · v5.1.0</span>
             </div>
             <h1><span class="hc43" role="img" aria-label="하이클리어 HIGH CLEAR"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 494 104" width="494" height="104" aria-hidden="true" aria-label="High Clear"><path fill="#FFCE44" d="M58 22A15.556 15.556 0 0 1 80 44L76 48 54 26Z"/><path fill="#48EAD2" d="M49 29L54 34 20 64 2 59ZM58 38L64 44 38 84 24 69ZM68 48L73 53 43 100 41 87Z"/><g fill-rule="evenodd" transform="translate(108 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/><path transform="translate(42 0)" fill="#F4F9FF" d="M0 0H11V42H0Z"/><path transform="translate(57 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/><path transform="translate(100 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/></g><g fill-rule="evenodd" transform="translate(279 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#48EAD2" d="M9 0H36V10H13L11 12V30L13 32H36V42H9L0 33V9Z"/><path transform="translate(40 0)" fill="#48EAD2" d="M0 0H11V32H34V42H0Z"/><path transform="translate(78 0)" fill="#48EAD2" d="M0 0H35V10H11V16H32V25H11V32H35V42H0Z"/><path transform="translate(117 0)" fill="#48EAD2" d="M0 42L11 0H32L43 42H31L29 34H14L12 42ZM16 25H27L23 10H20Z"/><path transform="translate(164 0)" fill="#48EAD2" d="M0 0H32L39 7V22L32 29L41 42H28L20 30H11V42H0ZM11 10V20H26L28 18V12L26 10Z"/></g><path fill="#FFCE44" d="M263 28H269L256 72H250Z"/></svg></span></h1>
             <p class="stroke-sm text-[11px] sm:text-xs font-bold text-slate-100/95 mt-0.5 tracking-tight">
@@ -1824,7 +1834,7 @@
       window.hcProfileKey='highclear_guest_v1';
       entry('경기장을 준비하고 있어요…');
       try{
-        await import('./main.js?v=20270101-r500');
+        await import('./main.js?v=20270101-r510');
         if(auth.currentUser)return;
         clearTimeout(window.hcEntryTimer);
         gate.close();
@@ -3089,7 +3099,7 @@ window.startAutoMatchmaking=async function(){
       try{localStorage.removeItem('hc.presence.1.'+user.uid)}catch{}
       bootUid=user.uid;
       entry('경기장을 준비하고 있어요…');
-      await import('./main.js?v=20270101-r500');
+      await import('./main.js?v=20270101-r510');
       if(seq!==generation || auth.currentUser?.uid!==user.uid)return;
       resumeResults();
           renderStatusBar(userData);
@@ -3403,6 +3413,26 @@ window.startAutoMatchmaking=async function(){
 #hcNews small{display:block;font-size:12px;color:#b6c9df;margin:7px 0 16px}
 #hcNews button,#hcNewsOpen{width:100%;padding:12px;border-radius:14px;font-size:14px;font-weight:900;background:#ffce48;color:#122138}
 #hcNewsOpen{background:#16314b;color:#a5f3fc;border:1px solid #346687;margin:6px 0}
+/* Special shot gauge, button and cut-in */
+.hc-energy { width: 100%; height: 4px; margin-top: 2px; border-radius: 9px; background: #020617; overflow: hidden; }
+.hc-energy > div { height: 100%; border-radius: 9px; background: #a78bfa; transition: width .2s; }
+.hc-energy > .full { background: #fde047; }
+#btnSuper { background: conic-gradient(#facc15 var(--fill, 0%), #334155 0) !important; opacity: .75; }
+#btnSuper::before { content: ''; position: absolute; inset: 5px; border-radius: 50%; background: #0f172a; z-index: 0; }
+#btnSuper > span { position: relative; z-index: 1; }
+#btnSuper.ready { opacity: 1; box-shadow: 0 0 16px #facc15; }
+#btnSuper.ready::before { background: #b45309; }
+#btnSuper.armed::before { background: #dc2626; }
+#superCut { position: absolute; left: 0; right: 0; top: 27%; z-index: 20; pointer-events: none; opacity: 0; padding: 10px 8%; display: flex; align-items: baseline; gap: 12px; color: #fff; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--sup, #fb923c) 78%, #020617) 18% 72%, transparent); }
+#superCut.from-right { flex-direction: row-reverse; }
+#superCut span { font: 800 15px Pretendard, sans-serif; opacity: .92; }
+#superCut b { font: 400 clamp(26px, 6vw, 44px)/1.1 'Black Han Sans', sans-serif; text-shadow: 0 3px 0 #020617; }
+#superCut.play { animation: superCut .85s cubic-bezier(.2, .9, .3, 1) both; }
+#superCut.from-right.play { animation-name: superCutR; }
+@keyframes superCut { 0% { opacity: 0; transform: translateX(-40%) skewX(-10deg); } 22%, 72% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(16%); } }
+@keyframes superCutR { 0% { opacity: 0; transform: translateX(40%) skewX(10deg); } 22%, 72% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(-16%); } }
+@media (prefers-reduced-motion: reduce) { #superCut.play { animation-name: superFade; } }
+@keyframes superFade { 0%, 100% { opacity: 0; } 20%, 75% { opacity: 1; } }
 /* Blurring what is behind the HUD re-reads the 3D canvas every frame; far too costly during play. */
 body:not(.in-menu) main > div:not([id$="Modal"]), body:not(.in-menu) main > div:not([id$="Modal"]) * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 /* Landscape: lobby splits into info | character | buttons, so nothing covers the player. */
@@ -3425,6 +3455,9 @@ body:not(.in-menu) main > div:not([id$="Modal"]), body:not(.in-menu) main > div:
   #topRightHudBar button { width: 24px; height: 26px; padding: 0; }
   #topRightHudBar button > span + span { display: none; }
   #calloutBanner { top: 84px; }
+  #superCut { top: 20%; padding: 3px 8%; }
+  #superCut b { font-size: 22px; }
+  #superCut span { font-size: 12px; }
   #homeView .hc-uniform-btn { height: 48px !important; }
   #homeView .hc-uniform-title { font-size: 14px !important; }
   #homeView > :last-child > * + * { margin-top: 6px; }
@@ -3437,15 +3470,15 @@ body:not(.in-menu) main > div:not([id$="Modal"]), body:not(.in-menu) main > div:
 }
 </style>
 <dialog id="hcNews" aria-labelledby="hcNewsTitle">
-<div style="color:#ffda70;font-size:12px;letter-spacing:2px;font-weight:900">HIGHCLEAR　/　5.0.0</div>
+<div style="color:#ffda70;font-size:12px;letter-spacing:2px;font-weight:900">HIGHCLEAR　/　5.1.0</div>
 <h2 id="hcNewsTitle">이번 업데이트 소식</h2>
 <p><strong>다이빙</strong>뛰어서 닿지 않는 공은 샷 버튼을 누르면 몸을 던져 받아요. 체력을 많이 써요.</p>
-<p><strong>스매시</strong>높은 공은 팔을 뻗어 더 높은 곳에서 쳐요. 잘 맞을수록 화면과 소리가 강해져요.</p>
+<p><strong>필살기</strong>정확한 샷·긴 랠리·다이빙으로 게이지를 채우고, 필살기 버튼(PC는 Q)을 누르면 다음 샷에 발동해요. 캐릭터마다 기술이 달라요.</p>
 <p><strong>랭크전</strong>경기 도중에 나가면 패배로 기록돼요. 방장이 15초 넘게 화면을 떠나도 같아요.</p>
 <button type="button" id="hcNewsOK">확인하고 닫기</button></dialog>
 <script id="hcRelease">
 (()=>{
- const el=id=>document.getElementById(id),box=el('hcNews'),v='5.0.0';
+ const el=id=>document.getElementById(id),box=el('hcNews'),v='5.1.0';
  const show=()=>{if(!box.open)box.showModal()};
  el('hcNewsOpen').onclick=show;el('hcNewsOK').onclick=()=>box.close();
  box.addEventListener('close',()=>{try{localStorage.setItem('hc.news.seen',v)}catch{}});

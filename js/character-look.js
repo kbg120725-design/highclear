@@ -23,10 +23,11 @@ function maskFor(key) {
 export function applyCharacterLook(material, modelKey) {
   const cfg = EYES[modelKey];
   if (!cfg) return null;
-  const blink = { value: 0 };
+  const blink = { value: 0 }, aura = { value: new THREE.Color(0) };
   material.onBeforeCompile = (sh) => {
     sh.uniforms.uLook = { value: maskFor(modelKey) };
     sh.uniforms.uBlink = blink;
+    sh.uniforms.uAura = aura;
     sh.uniforms.uEye = { value: new THREE.Vector4(...cfg.eye) };
     sh.uniforms.uCheek = { value: new THREE.Vector2(...cfg.cheek) };
     sh.vertexShader = sh.vertexShader
@@ -35,7 +36,7 @@ export function applyCharacterLook(material, modelKey) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vRest;
-        uniform sampler2D uLook; uniform float uBlink; uniform vec4 uEye; uniform vec2 uCheek;`)
+        uniform vec3 uAura; uniform sampler2D uLook; uniform float uBlink; uniform vec4 uEye; uniform vec2 uCheek;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec3 lk = texture2D(uLook, vMapUv).rgb;
         float lidK = 0.0;
@@ -70,6 +71,7 @@ export function applyCharacterLook(material, modelKey) {
           // Cool rim separates the player from the court; fabric catches a softer, wider edge.
           float rim = pow(1.0 - nv, 3.2) * (0.35 + 0.65 * saturate(dot(normal, up) * 0.6 + 0.5));
           reflectedLight.directSpecular += vec3(0.62, 0.80, 1.0) * rim * (0.16 + 0.55 * diffuseColor.rgb) * (0.42 + 0.35 * hairK);
+          totalEmissiveRadiance += uAura * pow(1.0 - nv, 2.6) * 1.1;
           // Hair: a stretched highlight band across the strands.
           vec3 T = normalize(up - normal * dot(up, normal) + vec3(1e-4));
           float th = dot(T, normalize(V + up * 0.75));
@@ -79,17 +81,17 @@ export function applyCharacterLook(material, modelKey) {
         }`);
   };
   material.customProgramCacheKey = () => 'hc-look';
-  return blink;
+  return { blink, aura };
 }
 
 // Eyelid closure 0..1: random blinks, squeezed eyes when hitting hard, happy / tired lids after a point.
 export function updateBlink(p, nowMs, swingProgress) {
-  if (!p.lookBlink) return;
+  if (!p.look) return;
   if (!p._nextBlink || nowMs > p._nextBlink + 170) p._nextBlink = nowMs + 1400 + Math.random() * 3200;
   const t = (nowMs - p._nextBlink) / 170;
   let v = t > 0 && t < 1 ? Math.sin(t * Math.PI) : 0;
   if (swingProgress > 0.25 && swingProgress < 0.6 && p.swingMotion?.endsWith('Smash')) v = Math.max(v, 0.45);
   if (p.emote === 'win') v = Math.max(v, 0.5);
   if (p.emote === 'lose') v = Math.max(v, 0.62);
-  p.lookBlink.value = v;
+  p.look.blink.value = v;
 }
