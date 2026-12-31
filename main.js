@@ -7,6 +7,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './js/audio.js?v=20261209y';
+import { applyCharacterLook, updateBlink } from './js/character-look.js?v=480';
+import { createArenaCrowd } from './js/arena-crowd.js?v=480';
 import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261217-r45';
 const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');
 if(hcInk43){hcInk43.name='HC 플라이트 마크';hcInk43.sym='HC';}
@@ -592,6 +594,8 @@ function createSeatedOfficial(isUmpire, x, z, lookAtX, lookAtZ) {
 // ============================================================
 // VIP STAND SEATED SPECTATOR CHARACTERS (Tournament Broadcast Mode!)
 // ============================================================
+const arenaCrowd = createArenaCrowd(isMobileViewport);
+scene.add(arenaCrowd.group);
 const spectatorMeshes = [];
 let _specCheerTimer = 0;
 
@@ -746,8 +750,8 @@ function triggerSpectatorCheer() {
 }
 
 function updateSpectatorCrowd(dt) {
-  if (!spectatorMeshes.length) return;
   if (_specCheerTimer > 0) _specCheerTimer = Math.max(0, _specCheerTimer - dt);
+  arenaCrowd.update(dt, _specCheerTimer > 0);
   const nowSec = performance.now() * 0.001;
   const lookYaw = Math.max(-0.55, Math.min(0.55, (shuttle.x || 0) * 0.16));
   for (let i = 0; i < spectatorMeshes.length; i++) {
@@ -1056,6 +1060,7 @@ scene.add(lobbyArenaFX);
 function setLobbyShowcaseAtmosphere(active) {
   const on = Boolean(active);
   if (typeof lobbyArenaFX !== 'undefined') lobbyArenaFX.visible = on;
+  arenaCrowd.group.visible = !on && state.gfxQuality !== 'eco';
   if (typeof netGroup !== 'undefined') netGroup.visible = !on;
   if (typeof farBoard !== 'undefined') farBoard.visible = !on;
   // Hide seated court officials during Lobby/Shop/Equip showroom so nothing clutters behind the character!
@@ -2672,6 +2677,13 @@ function createPlayer(id, z) {
   groundRing.rotation.x = -Math.PI / 2; groundRing.position.y = 0.018;
   scene.add(groundRing);
 
+  const contactShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.25, 1.0),
+    new THREE.MeshBasicMaterial({ map: makeRadialGlowTexture('rgba(0,0,0,0.62)', 'rgba(0,0,0,0.26)'), transparent: true, depthWrite: false })
+  );
+  contactShadow.rotation.x = -Math.PI / 2;
+  scene.add(contactShadow);
+
   // Outfit-Tiered Prestige Outer Ground Ring (Zero gameplay/hitbox effect — pure cosmetic!)
   const groundRingOuter = new THREE.Group();
   groundRingOuter.position.y = 0.016;
@@ -2697,7 +2709,7 @@ function createPlayer(id, z) {
   root.add(rig.group);
 
   return {
-    id, isFemale, charId: isFemale ? 'taehee' : 'taeo', modelKey: isFemale ? 'female' : 'male', root, groundRing, groundRingOuter, rig,
+    id, isFemale, charId: isFemale ? 'taehee' : 'taeo', modelKey: isFemale ? 'female' : 'male', root, groundRing, groundRingOuter, contactShadow, rig,
     customModel: null, customMixer: null, customRacket: null,
     x: 0, y: 0, z, vx: 0, vy: 0, vz: 0, prevVx: 0, prevVz: 0,
     leanX: 0, leanZ: 0, landSquash: 0,
@@ -4173,6 +4185,7 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null, modelKey 
   if (p.customModel) p.root.remove(p.customModel);
   p.rig.group.visible = false;
   const m = clonedScene;
+  p.lookBlink = null;
   const rawBones = {};
   m.traverse((o) => {
     if (o.isMesh) {
@@ -4190,6 +4203,7 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null, modelKey 
           return cm;
         };
         o.material = Array.isArray(o.material) ? o.material.map(cloneMat) : cloneMat(o.material);
+        if (modelKey) p.lookBlink = applyCharacterLook(o.material, modelKey);
       }
     }
     if (o.isBone) rawBones[o.name] = o;
@@ -4569,6 +4583,7 @@ function solveLegIK(hipXOff, hipY, footX, footY, footZ) {
 function updatePlayerRigAnimation(p, dt) {
   const r = p.rig;
   const h = p.handedness === 'left' ? -1 : 1; // +1 = Right-handed, -1 = Left-handed!
+  updateBlink(p, performance.now(), p.swingTimer > 0 ? 1 - p.swingTimer / p.swingDuration : 0);
   const speedAbs = Math.hypot(p.vx, p.vz);
   const fwdVel = p.vz * p.attackDir;          // + toward net, - toward baseline
   const latVel = p.vx * (-p.attackDir);       // + toward player's right, - toward player's left
@@ -4587,6 +4602,10 @@ function updatePlayerRigAnimation(p, dt) {
   p.groundRing.position.set(p.x, 0.018, p.z);
   const ringScale = Math.max(0.6, 1 - p.y * 0.12);
   p.groundRing.scale.set(ringScale, ringScale, 1);
+  p.contactShadow.visible = p.root.visible;
+  p.contactShadow.position.set(p.x, 0.013, p.z);
+  p.contactShadow.scale.setScalar(1 + p.y * 0.35);
+  p.contactShadow.material.opacity = Math.max(0.2, 1 - p.y * 0.6);
   if (p.groundRingOuter) {
     p.groundRingOuter.position.set(p.x, 0.016, p.z);
     const tier = p.groundRingOuter.userData?.tier || 'basic';
@@ -5920,17 +5939,20 @@ function updatePlayerRigAnimation(p, dt) {
     const b = Math.sin(performance.now() * 0.0022) * 0.012;
     r.pelvis.position.y = damp(r.pelvis.position.y, 0.78 + b, 12, dt);
     r.pelvis.rotation.set(0, 0, 0);
-    r.waist.rotation.set(0, 0, 0);
-    r.spine.rotation.set(0, 0, 0);
+    const idle = state.lobbyView === 'home' && !state.isCreatingChar ? 1 : 0;
+    const tI = performance.now() * 0.001;
+    const sway = Math.sin(tI * 0.9) * idle, glance = Math.sin(tI * 0.43) * Math.sin(tI * 0.71) * idle;
+    r.waist.rotation.set(0, sway * 0.05, sway * 0.022);
+    r.spine.rotation.set(Math.sin(tI * 1.9) * 0.018 * idle, sway * 0.04, -sway * 0.018);
     r.neck.rotation.set(0, 0, 0);
-    r.head.rotation.set(0, 0, 0);
+    r.head.rotation.set(-0.03 * idle, glance * 0.34, glance * 0.06);
     // Relaxed athletic leg stance
     r.rLeg.hip.rotation.set(0, 0, -0.06); r.rLeg.knee.rotation.set(0, 0, 0); r.rLeg.ankle.rotation.set(0, 0, 0);
     r.lLeg.hip.rotation.set(0, 0,  0.06); r.lLeg.knee.rotation.set(0, 0, 0); r.lLeg.ankle.rotation.set(0, 0, 0);
     // Left arm relaxed naturally at side
     r.lArm.clavicle.rotation.set(0, 0, 0);
-    r.lArm.shoulder.rotation.set(0.04, 0, 0.16);
-    r.lArm.elbow.rotation.set(-0.18, 0, 0);
+    r.lArm.shoulder.rotation.set(0.04 + sway * 0.05, 0, 0.16);
+    r.lArm.elbow.rotation.set(-0.18 - 0.22 * idle, 0, 0);
     r.lArm.wrist.rotation.set(0, 0, 0);
     // Right arm (racket arm on -X side) extended cleanly OUTWARD to the left with racket standing STRAIGHT UP!
     const focusCat = state.lobbyView === 'shop' ? activeShopTab : activeEquipSlot;
@@ -7068,7 +7090,7 @@ function updateAI(dt) {
       recovSpd: Math.min(0.88, stg.spd * 0.85),
     };
   } else {
-    cfg = { ...cfg, missSmash: state.aiDiff === 'easy' ? 0.38 : (state.aiDiff === 'normal' ? 0.14 : 0), allowEmerg: state.aiDiff !== 'easy' };
+    cfg = { ...cfg, missSmash: state.aiDiff === 'easy' ? 0.38 : (state.aiDiff === 'normal' ? 0.14 : 0.07), allowEmerg: state.aiDiff !== 'easy' };
   }
   const tactic=state.storyStageIdx==null?(userProfile.aiStyle||'auto'):'auto';
   if(tactic!=='auto')cfg=hcAI(cfg,tactic);
@@ -7104,17 +7126,20 @@ function updateAI(dt) {
   if (isServeReceive && p2.aiReactTimer > 0.16) p2.aiReactTimer = 0.16;
   p2.aiReactTimer -= dt;
   if (p2.aiReactTimer <= 0) {
-    p2.aiReactTimer = isServeReceive ? Math.min(0.16, cfg.react) : cfg.react;
+    p2.aiReactTimer = isServeReceive ? Math.min(0.16, cfg.react) : cfg.react * (p2.aiReadPattern ? 0.6 : 1);
     if (incomingToAi) {
       const inter = predictShuttleAtHeight(isServeReceive ? 1.45 : 1.65);
       // Anti-Cheese Pattern Reading: track player's consecutive front/back depth (ignore opening serve!)
       if (!isServeReceive && p2.aiLastTrackedRally !== state.rallyCount) {
         p2.aiLastTrackedRally = state.rallyCount;
+        p2.aiSmashStreak = shuttle.isSmash ? (p2.aiSmashStreak || 0) + 1 : 0;
         const depthZone = inter.z > -2.85 ? 'front' : (inter.z < -4.75 ? 'back' : 'mid');
         if (!Array.isArray(p2.aiOppDepthHist)) p2.aiOppDepthHist = [];
         p2.aiOppDepthHist.push(depthZone);
         if (p2.aiOppDepthHist.length > 3) p2.aiOppDepthHist.shift();
         const nH = p2.aiOppDepthHist.length;
+        // Three shots in a row to the same depth: the AI has read the pattern and gets there sooner.
+        p2.aiReadPattern = nH === 3 && p2.aiOppDepthHist.every((zone) => zone === depthZone);
         if (nH >= 2 && p2.aiOppDepthHist[nH - 1] === 'front' && p2.aiOppDepthHist[nH - 2] === 'front') {
           p2.aiAdaptZ = 0.70; // Player spamming front drops -> step forward to guard net!
         } else if (nH >= 2 && p2.aiOppDepthHist[nH - 1] === 'back' && p2.aiOppDepthHist[nH - 2] === 'back') {
@@ -7189,7 +7214,10 @@ function updateAI(dt) {
         // Defending a hard smash: high defensive lift or soft block, never an aggressive counter-smash!
         const defAimX = openSide * (0.12 + Math.random() * 0.30) * Math.max(0.35, cfg.cornerAim);
         const defChoice = Math.random() < (tactic==='defense'?.91:tactic==='net'?.38:.72) ? 'clear' : 'drop';
-        attemptHit(p2, defChoice, defAimX);
+        // A fourth smash in a row is expected: normal and stronger opponents step in and counter-drive it into the open side.
+        const counterProb = { easy: 0, normal: 0.12, hard: 0.24 }[state.aiDiff] ?? 0;
+        if (p2.aiSmashStreak >= 4 && Math.random() < counterProb) attemptHit(p2, 'smash', openSide * 0.9);
+        else attemptHit(p2, defChoice, defAimX);
       } else if (state.rallyCount === 1 && shuttle.hitGrade !== 'bad') {
         // Opening serve return: smooth rally-building clear or gentle drop
         const rcvAimX = openSide * (0.20 + Math.random() * 0.30) * Math.max(0.35, cfg.cornerAim);
@@ -7421,6 +7449,7 @@ function awardPoint(winnerId, reasonText, allowChallenge = false) {
     setTimeout(() => { if (state.phase === 'pointPause') spawnEmoteBubble(2, aiPick); }, 320);
   }
   audio.playCrowdCheer(state.rallyCount >= 6 ? 1.25 : 0.90);
+  triggerSpectatorCheer();
   audio.playScore(winnerId === 1);
   const _winnerStoryFx = (winnerId === 1)
     ? (userProfile.fxSkin || 'default')
@@ -7430,7 +7459,7 @@ function awardPoint(winnerId, reasonText, allowChallenge = false) {
     spawnStoryScorePillar(shuttle.x, shuttle.z, _mythicFx);
   }
   if (isP2PAuthoritativeHost()) {
-    const _ptPkt = { t: 'pt', w: winnerId, r: reasonText, sm: smashWinner ? 1 : 0, x: shuttle.x, z: shuttle.z, fx: _mythicFx }; sendToP2PPlayers(_ptPkt, false); triggerSpectatorCheer();
+    const _ptPkt = { t: 'pt', w: winnerId, r: reasonText, sm: smashWinner ? 1 : 0, x: shuttle.x, z: shuttle.z, fx: _mythicFx }; sendToP2PPlayers(_ptPkt, false);
   }
   const tiedAll = state.p1Score === state.p2Score ? ` · ${state.p1Score} ALL` : '';
   const srvOverTag = serviceOver ? ' · SERVICE OVER' : '';
@@ -7443,10 +7472,10 @@ function awardPoint(winnerId, reasonText, allowChallenge = false) {
     if (winnerId === localId && Math.min(state.p1Score, state.p2Score) >= state.winPoints - 1 && typeof recordAchievementStat === 'function') {
       recordAchievementStat('deuceWins', 1);
     }
-    speakRefereeCall('Game, set, and match!');
+    speakRefereeCall((winnerId === 1 ? state.p1Sets : state.p2Sets) >= 1 ? 'Game, set, and match!' : 'Game!');
   } else if (isMatchPtNow) {
     playTensionHeartbeat();
-    speakRefereeCall('Match point!');
+    speakRefereeCall((state.p1Score > state.p2Score ? state.p1Sets : state.p2Sets) >= 1 ? 'Match point!' : 'Game point!');
     const sbEl = document.getElementById('mainScoreboard');
     if (sbEl) { sbEl.style.boxShadow = '0 6px 0 #020617, 0 0 24px rgba(244, 63, 94, 0.72)'; }
   } else if (isDeuceNow) {
@@ -7518,7 +7547,7 @@ function checkSinglesServeBox(x, z, serverId) {
 function resetServePosition() {
   const srvScore = state.server === 1 ? state.p1Score : state.p2Score;
   const isEven = (srvScore % 2 === 0);
-  p1._netTargetAt = 0; p2._netTargetAt = 0; p1.feintStreak = 0; p2.feintStreak = 0; p2.aiOppDepthHist = []; p2.aiLastTrackedRally = -1; p2.aiAdaptZ = 0; p1.emote = null; p2.emote = null; p1.x = isEven ? 1.05 : -1.05; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vy = 0; p1.vz = 0; p1.onGround = true; p1.swingTimer = 0;
+  p1._netTargetAt = 0; p2._netTargetAt = 0; p1.feintStreak = 0; p2.feintStreak = 0; p2.aiLastTrackedRally = -1; p1.emote = null; p2.emote = null; p1.x = isEven ? 1.05 : -1.05; p1.y = 0; p1.z = 2.85; p1.vx = 0; p1.vy = 0; p1.vz = 0; p1.onGround = true; p1.swingTimer = 0;
   p2.x = isEven ? -1.05 : 1.05; p2.y = 0; p2.z = -2.85; p2.vx = 0; p2.vy = 0; p2.vz = 0; p2.onGround = true; p2.swingTimer = 0;
   const srv = state.server === 1 ? p1 : p2;
   shuttle.x = srv.x + (-srv.attackDir) * 0.22; shuttle.y = 1.10; shuttle.z = srv.z + srv.attackDir * 0.42;
@@ -8859,6 +8888,41 @@ function rankLinked(){
   const fn=rankingRoom?.connected;
   if(fn){rankingRoom.connected=null;fn();}
 }
+// Leaving a live ranked match is a loss for the player who leaves. Lost connections still void the match.
+function forfeitRanked(){
+  if(recovery||state.resultHandled||!window.hcIsRanked?.()||!activeDuel()||state._p2pCountingDown)return false;
+  state.resultHandled=true;
+  window.dispatchEvent(new CustomEvent('highclear:result',{detail:{cycle:state.resultCycle,didWin:false,mode:'p2p',story:false}}));
+  return true;
+}
+function leaveDuel(){
+  const live=activeDuel(),forfeit=forfeitRanked();
+  if(live)safeP2PSend(state.conn,{t:'hc-leave',forfeit});
+  return forfeit;
+}
+function winByForfeit(){
+  if(recovery)clearRecovery();
+  state.phase='matchOver';
+  audio.playWin();
+  showResultModal(getLocalControlledPlayer().id);
+  document.getElementById('resultSub').textContent='상대가 경기를 떠나 기권승으로 처리됐어요.';
+}
+// The host's browser runs the match, so a hidden host tab freezes both players.
+const HOST_AWAY_MS=15000;
+let _hostAwayTimer=null;
+document.addEventListener('visibilitychange',()=>{
+  clearTimeout(_hostAwayTimer);
+  if(!document.hidden||state.p2pRole!=='host'||!activeDuel())return;
+  safeP2PSend(state.conn,{t:'hc-away'});
+  _hostAwayTimer=setTimeout(()=>{
+    if(!document.hidden||!activeDuel())return;
+    const lost=leaveDuel();
+    setTimeout(()=>{
+      executeReturnToLobbyHome();
+      showCallout(lost?'자리를 비워 기권 처리됐어요':'자리를 비워 경기가 종료됐어요','bg-rose-950 text-white');
+    },200);
+  },HOST_AWAY_MS);
+});
 function endInterrupted(){
   if(!recovery&&!activeDuel())return;
   document.getElementById('p2pReadyModal')?.classList.add('hidden');
@@ -9292,7 +9356,12 @@ function setupConn(conn) {
     if(epoch!==liveRoom||conn._obsolete)return;
     if(conn===state.conn)lastPulse=Date.now();
     if(msg.t==='hc-pulse')return;
-    if(msg.t==='hc-leave'&&conn===state.conn){endInterrupted();return;}
+    if(msg.t==='hc-leave'&&conn===state.conn){
+      if(msg.forfeit===true&&window.hcIsRanked?.()&&activeDuel()&&!state._p2pCountingDown)winByForfeit();
+      else endInterrupted();
+      return;
+    }
+    if(msg.t==='hc-away'&&conn===state.conn){showCallout('상대가 잠시 자리를 비웠어요 · 15초 뒤 종료','bg-slate-900/95 border-amber-400 text-amber-200');return;}
     if(recovery)return;
     if (msg.t === 'full') {
       if (_p2pConnectTimeout) { clearTimeout(_p2pConnectTimeout); _p2pConnectTimeout = null; }
@@ -9472,7 +9541,6 @@ function setupConn(conn) {
       applyHandednessToPlayer(myP, userProfile.handedness || 'right');
       } catch (gearErr) { console.warn('P2P gear sync warn:', gearErr); }
       if (state.p2pRole === 'guest' && (msg.wp === 7 || msg.wp === 11 || msg.wp === 21)) {
-    hcAcceptStats(msg.stats);
         state.winPoints = msg.wp;
       }
       if (state.p2pRole === 'host') {
@@ -9600,6 +9668,7 @@ function setupConn(conn) {
     }
     if (msg.t === 'over' && (state.p2pRole === 'guest' || state.p2pRole === 'client_p1' || state.p2pRole === 'spectator')) {
     if(state.phase==='matchOver' && state.resultHandled)return;
+      hcAcceptStats(msg.stats);
       state.p1Sets = msg.s1 || 0; state.p2Sets = msg.s2 || 0;
       if (typeof msg.br === 'number') state.bestRally = msg.br;
       state.phase = 'matchOver';
@@ -13515,6 +13584,7 @@ function startMatch(mode = state.mode) {
   document.getElementById('menuModal').classList.add('hidden');
   document.getElementById('resultModal').classList.add('hidden');
   updatePingUI(mode === 'p2p' ? state.p2pPingMs : null);
+  p2.aiOppDepthHist = []; p2.aiReadPattern = false; p2.aiSmashStreak = 0; p2.aiAdaptZ = 0;
   resetServePosition();
 
   if (mode === 'p2p') {
@@ -13914,6 +13984,8 @@ function showLobbyScreen(view = 'home') {
     if (p2.groundRingOuter && isLiveStage) p2.groundRingOuter.visible = false;
   }
   if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = !isLiveStage;
+  shuttleFloorShadow.visible = false;
+  shuttleShadow.visible = !isLiveStage;
   setLobbyShowcaseAtmosphere(isLiveStage);
   if (typeof showroomPodium !== 'undefined') {
     showroomPodium.visible = isLiveStage;
@@ -14652,6 +14724,8 @@ document.getElementById('btnMenu').onclick = () => {
   if (!modal) { executeReturnToLobbyHome(); return; }
   state._prevPausedBeforeExit = Boolean(state.paused);
   if (state.mode !== 'p2p') state.paused = true;
+  document.getElementById('exitConfirmNote').textContent = window.hcIsRanked?.() && activeDuel()
+    ? '랭크전 도중에 나가면 패배로 기록돼요.' : '진행 중인 경기를 마치고 홈 화면으로 돌아갑니다.';
   modal.classList.remove('hidden');
 };
 document.getElementById('btnCancelExit')?.addEventListener('click', () => {
@@ -14659,11 +14733,12 @@ document.getElementById('btnCancelExit')?.addEventListener('click', () => {
   if (state.mode !== 'p2p') state.paused = Boolean(state._prevPausedBeforeExit);
 });
 document.getElementById('btnConfirmExit')?.addEventListener('click', () => {
-  if(activeDuel())safeP2PSend(state.conn,{t:'hc-leave'});
-  executeReturnToLobbyHome();
+  // Give the forfeit notice time to leave before the connection closes.
+  setTimeout(executeReturnToLobbyHome, leaveDuel() ? 200 : 0);
 });
-window.addEventListener('pagehide', cleanupP2P);
-window.addEventListener('beforeunload', cleanupP2P);
+const closePageDuel = () => { leaveDuel(); cleanupP2P(); };
+window.addEventListener('pagehide', closePageDuel);
+window.addEventListener('beforeunload', closePageDuel);
 document.addEventListener('visibilitychange', () => {
   audio.syncBgm(state.phase === 'menu');
   if (!audio.ctx) return;
@@ -14874,7 +14949,7 @@ function animate(now) {
       // Smooth Exact-Frame Sub-Stepping (zero 60/90/120Hz freeze-or-double-step judder, zero net-tunneling!)
       const subSteps = dt > 0.018 ? Math.min(3, Math.ceil(dt / 0.012)) : 1;
       const FIXED_DT = dt / subSteps;
-      const baseAiSpd = state.storySpeedMul || ({ easy: 0.46, normal: 0.68, hard: 0.88 }[state.aiDiff]); const aiSpd = state.mode === 'ai' ? (state.rallyCount === 1 ? Math.max(baseAiSpd, 0.58) : baseAiSpd) : 1.0;
+      const baseAiSpd = state.storySpeedMul || ({ easy: 0.46, normal: 0.68, hard: 0.88 }[state.aiDiff]); const aiSpd = state.mode === 'ai' ? (state.rallyCount === 1 ? Math.max(baseAiSpd, 0.58) : baseAiSpd * (p2.aiReadPattern ? 1.2 : 1)) : 1.0;
       for (let steps = 0; steps < subSteps; steps++) {
         if (state.mode === 'ai') updateAI(FIXED_DT);
         updatePlayerPhysics(p1, FIXED_DT, 1.0);
@@ -15259,7 +15334,13 @@ function animate(now) {
           state.shopSpinAngle = (state.shopSpinAngle || 0) + state.shopSpinVel * rawDt;
           state.shopSpinVel *= Math.exp(-7.5 * rawDt);
         }
-        const camTargetX = focusCat === 'racket' ? (p1.x - 0.18) : p1.x;
+        // On the home stage, frame the character in the free space between the side panels.
+        let stageShift = 0;
+        if (isHomeStage) {
+          const sr = document.getElementById('homeStage').getBoundingClientRect();
+          stageShift = -((sr.left + sr.width / 2) / window.innerWidth * 2 - 1) * Math.tan(camera.fov * Math.PI / 360) * camera.aspect * dist;
+        }
+        const camTargetX = focusCat === 'racket' ? (p1.x - 0.18) : p1.x + stageShift;
         camera.position.x = damp(camera.position.x, camTargetX, 8.0, rawDt);
         camera.position.y = damp(camera.position.y, camY, 8.0, rawDt);
         camera.position.z = damp(camera.position.z, p1.z + dist, 8.0, rawDt);
