@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './js/audio.js?v=500';
 import { applyCharacterLook, updateBlink } from './js/character-look.js?v=480';
-import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, strokePose, poseArms, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=550';
+import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, strokePose, poseArms, meetShuttle, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=560';
 import { createArenaCrowd } from './js/arena-crowd.js?v=480';
 import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261217-r45';
 const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');
@@ -4586,6 +4586,36 @@ function solveLegIK(hipXOff, hipY, footX, footY, footZ) {
 }
 
 const _strikeAt = new THREE.Vector3();
+const shuttleSide = (p) => (shuttle.x - p.x) * (-p.attackDir) * (p.handedness === 'left' ? -1 : 1); // + = forehand
+// A lifted shuttle about to come down on this player: time to get side-on behind it.
+function overheadSoon(p) {
+  if (state.phase !== 'rally' || shuttle.lastHitter === p.id || shuttle.isSmash || shuttle.y < 1.9 || shuttle.vz * p.attackDir > 0) return false;
+  const fall = Math.max(0, shuttle.y - 2.1), t = Math.max(fall / 7, (shuttle.vy + Math.sqrt(shuttle.vy ** 2 + 2 * GRAVITY * fall)) / GRAVITY);
+  return t < 0.5 && Math.hypot(shuttle.x + shuttle.vx * t * 0.8 - p.x, shuttle.z + shuttle.vz * t * 0.8 - p.z) < 1.5;
+}
+// ---- Lunge: the foot goes long, the weight follows onto it, sinks, and only then pushes back out ----
+const LUNGE_IN = 0.17, LUNGE_DEEP = 0.15, LUNGE_HOLD = 0.27, LUNGE_OUT = 0.62; // seconds; the last three count from contact
+function aimLunge(p, cx, cz, t) { // put the foot where the racket can comfortably reach the contact point from
+  const L = p.lungeStep, px = p.x + p.vx * t * 0.7, pz = p.z + p.vz * t * 0.7, d = Math.hypot(cx - px, cz - pz) || 1;
+  L.dx = (cx - px) / d; L.dz = (cz - pz) / d;
+  const reach = Math.max(0.62, Math.min(1.1, d - 0.62));
+  L.x = px + L.dx * reach; L.z = pz + L.dz * reach;
+}
+function lungeBody(p, dt) { // where the lunge carries the hips, as an offset from the player's position
+  const L = p.lungeStep;
+  if (!L) return null;
+  const waiting = p.stroke && 1 - p.swingTimer / Math.max(0.01, p.swingDuration) < 0.32;
+  L.t = waiting ? Math.min(LUNGE_IN, L.t + dt) : Math.max(LUNGE_IN, L.t) + dt;
+  const after = L.t - LUNGE_IN;
+  if (after > LUNGE_OUT || !p.onGround || state.phase === 'serve' || state.phase === 'menu') { p.lungeStep = null; return null; }
+  if (p.hitTargetPos && after > 0 && after < 0.03) aimLunge(p, p.hitTargetPos.x, p.hitTargetPos.z, 0);
+  const ease = (v) => { const c = Math.max(0, Math.min(1, v)); return c * c * (3 - 2 * c); };
+  const deep = ease(after / LUNGE_DEEP), out = ease((after - LUNGE_HOLD) / (LUNGE_OUT - LUNGE_HOLD));
+  const gap = 0.56 - 0.28 * deep, hold = ease(L.t / LUNGE_IN) * (1 - out);
+  const x = (L.x - L.dx * gap - p.x) * hold, z = (L.z - L.dz * gap - p.z) * hold, k = Math.min(1, 0.85 / (Math.hypot(x, z) || 1));
+  L.drop = 0.05 + (0.11 + 0.15 * deep) * (1 - ease((after - LUNGE_HOLD + 0.05) / 0.16)); // legs straighten first, that is the push
+  return { x: x * k, z: z * k };
+}
 // Which way the hips face, relative to the net (+ = turned to the player's left), and what kind of stroke the feet are serving.
 function bodyTurn(p, h, fwdVel, latVel) {
   if (p.swingTimer > 0) {
@@ -4595,23 +4625,32 @@ function bodyTurn(p, h, fwdVel, latVel) {
       const high = /Overhead|Smash|Drop|Feint/.test(p.swingMotion), far = Math.hypot(x, z);
       p.stroke = p.swingMotion === 'serve' ? null : { high, bh: p.swingMotion.startsWith('bh'), angle: Math.atan2(x, Math.max(0.25, z)), aim: Math.atan2(x, z), far,
         defend: !high && shuttle.isSmash && shuttle.lastHitter !== p.id, retreat: high && fwdVel < -0.8 };
-      p.lungeStep = null;
+      p.lungeStep = p.plantStep = null;
+      if (p.stroke && !high && !p.stroke.defend && far > 0.4 && p.onGround) {
+        p.lungeStep = { foot: h === 1 ? 'r' : 'l', t: 0, angle: p.stroke.angle, x: 0, z: 0, dx: 0, dz: 1 };
+        aimLunge(p, at.x + (t && shuttle.vx * t), at.z + (t && shuttle.vz * t), t);
+      }
     }
     p.lastSwingTimer = p.swingTimer;
     const st = p.stroke;
     if (!st) return 0;
     const at = 1 - p.swingTimer / Math.max(0.01, p.swingDuration);
-    if (st.high) return (st.bh ? 1.15 : -0.6) * h * (1 - Math.max(0, Math.min(1, (at - (st.bh ? 0.3 : 0.08)) / 0.3)));
+    if (st.high) { // side-on until the hips drive through
+      const k = Math.max(0, Math.min(1, (at - (st.bh ? 0.3 : 0.07)) / 0.26)), turn = k * k * (3 - 2 * k);
+      return (st.bh ? 1.15 - 1.15 * turn : -1.2 + 1.45 * turn) * h;
+    }
     return Math.max(-1.05, Math.min(1.05, st.angle * (st.defend ? 0.3 : 0.75)));
   }
-  p.lastSwingTimer = 0; p.stroke = null; p.lungeStep = null;
+  p.lastSwingTimer = 0; p.stroke = null; p.plantStep = null;
+  if (p.lungeStep) return Math.max(-1.05, Math.min(1.05, p.lungeStep.angle * 0.75));
   if (state.phase === 'menu' || state.phase === 'serve') return 0;
+  if (overheadSoon(p)) return (shuttleSide(p) < -0.22 ? 0.7 : -1.2) * h;
   const speed = Math.hypot(fwdVel, latVel);
   if (speed < 0.5) return 0;
   const k = Math.min(1, speed / 3);
   if (fwdVel < -0.35 * speed) { // going back: racket shoulder leads, or the other one toward the backhand corner
     const bhCorner = state.phase === 'rally' && shuttle.lastHitter !== p.id && latVel * h < -0.55 * speed;
-    return (bhCorner ? 0.35 : -0.75) * h * k;
+    return (bhCorner ? 0.5 : -1.05) * h * k;
   }
   if (fwdVel > 0.35 * speed) return Math.atan2(-latVel, fwdVel) * 0.6 * k;
   return -Math.sign(latVel) * 0.15 * k;
@@ -4620,24 +4659,37 @@ function bodyTurn(p, h, fwdVel, latVel) {
 function footPlan(p, h, fwdVel, latVel, wide, serving) {
   const rk = h === 1 ? 'r' : 'l', fr = h === 1 ? 'l' : 'r', speed = Math.hypot(fwdVel, latVel), st = p.stroke;
   const plan = { [rk]: { x: -wide * h, z: serving ? -0.16 : 0.05 }, [fr]: { x: wide * h, z: serving ? 0.16 : -0.05 }, toe: { r: -0.3, l: 0.3 },
-    quick: p.swingTimer > 0, split: false, lunge: null, gait: null };
+    quick: p.swingTimer > 0, split: false, lunge: null, plant: null, gait: null };
   const at = 1 - p.swingTimer / Math.max(0.01, p.swingDuration);
-  if (st && !st.high && !st.defend && st.far > 0.4 && at < 0.62) { // the last step is always the racket foot, pointing where it goes
-    const turned = p.root.rotation.y, reach = Math.min(0.54, 0.32 + st.far * 0.2), dir = st.angle + (p.attackDir === -1 ? Math.PI : 0);
-    p.lungeStep = p.lungeStep || { foot: rk, x: Math.sin(dir) * reach, z: Math.cos(dir) * reach };
+  const turned = p.root.rotation.y, toBody = (x, z) => Math.atan2(Math.sin(Math.atan2(x, z) - turned), Math.cos(Math.atan2(x, z) - turned));
+  if (p.lungeStep && p.lungeStep.t < LUNGE_IN + LUNGE_HOLD + 0.03) { // the last step is always the racket foot, pointing where it goes
     plan.lunge = p.lungeStep;
-    plan.toe[rk] = Math.atan2(Math.sin(dir - turned), Math.cos(dir - turned));
+    plan.toe[rk] = toBody(p.lungeStep.dx, p.lungeStep.dz);
     plan.toe[fr] = 0.7 * h;
-  } else if (st && st.high) { // side-on behind the shuttle, then the hips come through and the feet change places
-    const through = at > (st.bh ? 0.6 : 0.2);
-    plan[rk].z = through ? 0.24 : -0.22; plan[fr].z = through ? -0.24 : 0.18;
-    plan.toe[rk] = through ? 0 : -0.7 * h;
-    plan.split = st.retreat && through && at < 0.45; // scissor jump when hitting on the way back
+  } else if (st && st.high && p.onGround) { // racket foot steps back and takes the weight, then comes through with the hips
+    const through = at > (st.bh ? 0.6 : 0.17);
+    if (!through) {
+      const back = -p.attackDir, side = -p.attackDir * h; // world directions: away from the net, toward the racket side
+      p.plantStep = p.plantStep || { foot: rk, x: side * (st.bh ? -0.34 : 0.12), z: back * (st.bh ? 0.30 : 0.46) };
+      plan.plant = p.plantStep;
+      plan[fr] = st.bh ? { x: 0.04 * h, z: -0.28 } : { x: 0.24 * h, z: 0.06 }; // turned to the backhand corner, the free foot stays behind
+      plan.toe[rk] = toBody(side * (st.bh ? -1 : 1), back * 0.25);
+      plan.toe[fr] = 0.5 * h;
+    } else {
+      plan[rk] = { x: -0.13 * h, z: 0.34 }; plan[fr] = { x: 0.15 * h, z: -0.30 };
+      plan.toe[rk] = 0; plan.toe[fr] = 0.8 * h;
+      plan.split = !st.bh && at < 0.42; // the feet change places in one small jump
+    }
+  } else if (!st && speed <= 0.9 && overheadSoon(p)) { // side-on stance: turned hips put the racket foot behind
+    plan[rk] = { x: -0.32 * h, z: 0 }; plan[fr] = { x: 0.24 * h, z: 0.04 };
+    plan.toe[rk] = -0.1 * h; plan.toe[fr] = 0.7 * h;
   } else if (st && at < 0.62) { // defending: stay wide and low, open the near foot
     plan[rk].x = -0.34 * h; plan[fr].x = 0.34 * h;
     if (st.far > 0.55) { const side = st.bh ? fr : rk; plan[side].x *= 1.35; plan.toe[side] = (side === 'l' ? 1 : -1) * 0.6; }
   } else if (p.splitStepTimer > 0 && speed < 3.2 && state.phase === 'rally') {
     plan[rk].x = -0.33 * h; plan[fr].x = 0.33 * h; plan.split = true;
+  } else if (speed <= 0.9 && !serving && state.phase === 'rally' && Math.abs(p.z) < 2.7) {
+    plan[rk].z = 0.20; plan[fr].z = -0.14; // at the net the racket foot stays in front
   } else if (speed > 0.9) {
     const cross = fwdVel > 0.75 * speed || state.phase !== 'rally' && fwdVel > 0;
     // Travelling right: the right foot reaches first. Going straight back, the racket foot does.
@@ -4720,7 +4772,7 @@ function updatePlayerRigAnimation(p, dt) {
     const toDive = Math.atan2(p.diveX, p.diveZ) - baseYaw;
     yaw = baseYaw + Math.atan2(Math.sin(toDive), Math.cos(toDive)); turnSpeed = 26;
   }
-  if (p.customIsTripo && diveAt < 0) { yaw = baseYaw + bodyTurn(p, h, fwdVel, latVel); turnSpeed = p.swingTimer > 0 ? 17 : 11; }
+  if (p.customIsTripo && diveAt < 0) { yaw = baseYaw + bodyTurn(p, h, fwdVel, latVel); turnSpeed = p.stroke?.high ? 26 : p.swingTimer > 0 ? 17 : 12; }
   p.root.rotation.y = damp(p.root.rotation.y, yaw, turnSpeed, dt);
 
   // Subtle Athletic Squash & Stretch (no excessive distortion on 3D rigged athletes!)
@@ -4757,13 +4809,15 @@ function updatePlayerRigAnimation(p, dt) {
     const x = (p.hitTargetPos.x - p.x) * p.attackDir, z = (p.hitTargetPos.z - p.z) * p.attackDir;
     p.stroke.far = Math.hypot(x, z); p.stroke.aim = Math.atan2(x, z);
   }
-  if (p.customIsTripo && diveAt < 0 && p.stroke && !p.stroke.high) {
+  const lunge = p.customIsTripo && diveAt < 0 ? lungeBody(p, dt) : null;
+  if (lunge) { outX = lunge.x; outZ = lunge.z; } else if (p.customIsTripo && diveAt < 0 && p.stroke?.defend) {
     const at = 1 - p.swingTimer / Math.max(0.01, p.swingDuration), k = Math.max(0, Math.min(1, at < 0.4 ? at / 0.3 : (0.95 - at) / 0.45));
-    const out = Math.min(0.75, Math.max(0, p.stroke.far - 1.0)) * k * k * (3 - 2 * k), dir = p.stroke.aim + baseYaw;
+    const out = Math.min(0.6, Math.max(0, p.stroke.far - 1.0)) * k * k * (3 - 2 * k), dir = p.stroke.aim + baseYaw;
     outX = Math.sin(dir) * out; outZ = Math.cos(dir) * out;
   }
-  p.outX = outX = damp(p.outX || 0, outX, 40, dt); p.outZ = outZ = damp(p.outZ || 0, outZ, 40, dt);
+  p.outX = outX = damp(p.outX || 0, outX, 34, dt); p.outZ = outZ = damp(p.outZ || 0, outZ, 34, dt);
   p.root.position.set(p.x + p.lagX + outX, Math.max(0, p.y + stepHop + emoteHop - rootSquashDrop), p.z + p.lagZ + outZ);
+  for (const mark of [p.groundRing, p.groundRingOuter, p.contactShadow]) if (mark) { mark.position.x += outX; mark.position.z += outZ; }
 
   if (p.customModel) {
     if (p.customMixer) p.customMixer.update(dt);
@@ -5372,6 +5426,14 @@ function updatePlayerRigAnimation(p, dt) {
         p.fist = damp(p.fist || 0, fist, 16, dt);
         if (Math.abs(p.fist - (p.fistShown || 0)) > 0.02) applyTripoHandGrip(p, p.fistShown = p.fist, p.thumbShown || 0);
 
+        if (diveAt < 0 && reactT < 0 && state.phase === 'rally') {
+          // The hips are side-on already, so the spine needs only part of its old twist; load the back leg, rise into the hit.
+          const st = p.stroke, coiled = st ? (st.high && !st.bh ? Math.max(0, 1 - swingAt / 0.3) : 0) : overheadSoon(p) && relShuttleSide >= -0.22 ? 1 : 0;
+          if (torsoY < 0) torsoY *= 1 - 0.55 * coiled;
+          if (hipY < 0) hipY *= 1 - 0.8 * coiled;
+          if (st?.high && p.onGround) hipDropW = swingAt < 0.12 ? 0.17 : 0.03 + 0.09 * Math.max(0, Math.min(1, (swingAt - 0.35) / 0.2));
+          else if (coiled) hipDropW = Math.max(hipDropW, 0.14);
+        }
         if (diveAt >= 0) {
           armName = null;
           const d = divePose(diveAt);
@@ -5411,7 +5473,7 @@ function updatePlayerRigAnimation(p, dt) {
         // Where the feet want to be, in body space (racket side first, mirrored for left-handers)
         const wide = reactT >= 0 ? 0.23 : inReceiveServePose ? 0.26 : inShowroomIdle ? 0.13 : defending ? 0.32 : 0.22;
         if (p.legs) solveLegs(p, footPlan(p, h, fwdVel, latVel, wide, inServePose),
-          Math.max(0, Math.min(0.2, hipDropW)), p.onGround && emoteHop < 0.02 && (diveAt < 0 || diveAt > DIVE_UP), dt);
+          p.lungeStep ? p.lungeStep.drop || 0 : Math.max(0, Math.min(0.2, hipDropW)), p.onGround && emoteHop < 0.02 && (diveAt < 0 || diveAt > DIVE_UP), dt);
         const low = p.swingTimer > 0 && armName;
         if (low) _strikeAt.copy(p.hitTargetPos || shuttle);
         const strike = low ? Math.max(0, Math.min(1, swingAt < 0.34 ? (swingAt - 0.16) / 0.14 : 1 - (swingAt - 0.38) / 0.12)) : 0;
@@ -5429,6 +5491,7 @@ function updatePlayerRigAnimation(p, dt) {
           euler.z = damp(euler.z, tRz, rSpd, dt);
           p.activeRacket.rotation.copy(euler);
           poseArms(p, armName, armName && strokePose(armName, low ? swingAt : 1), h, armName ? 1 : 0, low ? _strikeAt : null, strike, dt);
+          if (p.stroke?.high && p.hitTargetPos) meetShuttle(p, h, _strikeAt.copy(p.hitTargetPos), Math.max(0, Math.min(1, swingAt < 0.24 ? 1 : 1 - (swingAt - 0.24) / 0.14)));
         }
         return;
       }

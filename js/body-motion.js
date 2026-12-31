@@ -38,10 +38,18 @@ const other = (s) => (s === 'r' ? 'l' : 'r');
 const lift = (foot, dur) => { foot.from.copy(foot.at); foot.t = 0; foot.dur = Math.max(0.09, dur); foot.rise = foot.y; };
 
 // Badminton steps. plan: { r, l: resting spots in body space (+x = left, +z = forward), quick, toe: { r, l },
-//   split: both feet hop and land wide, lunge: { foot, x, z } reach that foot out along a world offset,
+//   split: both feet hop and land wide, lunge: { foot, x, z } put that foot on a world spot and keep it there,
+//   plant: { foot, x, z } step that foot out by a world offset to take the weight before hitting,
 //   gait: { x, z, lead, cross } travel direction; the lead foot reaches and the other closes (chasse), or they pass (cross) }
 function placeFeet(p, plan, dt) {
-  const pos = p.root.position, speed = Math.hypot(p.vx, p.vz), { gait, lunge } = plan;
+  const pos = p.root.position, { gait, lunge, plant } = plan;
+  // Step by how the body really travels; coming out of a lunge that is faster than the player's own speed.
+  const was = p.feetFrom || (p.feetFrom = { x: pos.x, z: pos.z, vx: p.vx, vz: p.vz });
+  if (dt > 0) for (const [k, v] of [['x', 'vx'], ['z', 'vz']]) {
+    const now = (pos[k] - was[k]) / dt; was[k] = pos[k];
+    was[v] = Math.abs(now) > 12 ? p[v] : THREE.MathUtils.damp(was[v], now, 40, dt);
+  }
+  const { vx, vz } = was, speed = Math.hypot(vx, vz);
   const rest = (s, out) => out.set(plan[s].x, 0, plan[s].z).applyQuaternion(rootQ);
   if (!p.feet) p.feet = Object.fromEntries(SIDES.map((s) => [s, { at: rest(s, new THREE.Vector3()).setY(0).add(v5.set(pos.x, 0, pos.z)), from: new THREE.Vector3(), t: 1, dur: 0.2, y: 0, rise: 0, yaw: 0, pitch: 0 }]));
   const size = Math.min(1, speed / 2.6), fast = Math.min(1, speed / 6);
@@ -49,13 +57,14 @@ function placeFeet(p, plan, dt) {
   const stepTime = Math.max(0.13, 0.25 - speed * 0.022) * (plan.quick ? 0.75 : 1);
   // Where foot s should come down if it lands in `left` seconds.
   const landing = (s, left, out) => {
-    if (lunge && s === lunge.foot) return out.set(pos.x + p.vx * left * 0.6 + lunge.x, 0, pos.z + p.vz * left * 0.6 + lunge.z);
+    if (lunge && s === lunge.foot) return out.set(lunge.x, 0, lunge.z);
+    if (plant && s === plant.foot) return out.set(pos.x + vx * left + plant.x, 0, pos.z + vz * left + plant.z);
     rest(s, out);
-    if (!gait) return out.add(v5.set(pos.x + p.vx * (left + stepTime * 0.35), 0, pos.z + p.vz * (left + stepTime * 0.35)));
-    const ahead = gait.cross ? 0.10 + 0.27 * size : s === gait.lead ? 0.19 + 0.23 * size : -0.17 + 0.23 * size;
+    if (!gait) return out.add(v5.set(pos.x + vx * (left + stepTime * 0.35), 0, pos.z + vz * (left + stepTime * 0.35)));
+    const ahead = gait.cross ? 0.12 + 0.32 * size : s === gait.lead ? 0.19 + 0.23 * size : -0.17 + 0.23 * size;
     const along = out.x * gait.x + out.z * gait.z; // keep only the sideways part of the resting spot
     out.x = (out.x - gait.x * along) * 0.75 + gait.x * ahead; out.z = (out.z - gait.z * along) * 0.75 + gait.z * ahead;
-    return out.add(v5.set(pos.x + p.vx * left, 0, pos.z + p.vz * left));
+    return out.add(v5.set(pos.x + vx * left, 0, pos.z + vz * left));
   };
   for (const s of SIDES) {
     const foot = p.feet[s];
@@ -74,17 +83,21 @@ function placeFeet(p, plan, dt) {
 
   if (plan.split && !p.splitting) for (const s of SIDES) lift(p.feet[s], 0.17);
   p.splitting = plan.split;
-  if (lunge && p.lunging !== lunge) lift(p.feet[lunge.foot], 0.15);
+  if (lunge && p.lunging !== lunge) lift(p.feet[lunge.foot], 0.17);
   p.lunging = lunge;
+  if (plant && p.planting !== plant) lift(p.feet[plant.foot], 0.13);
+  p.planting = plant;
 
   if (lunge) {
     p.gait = null;
-    const front = p.feet[lunge.foot], back = p.feet[other(lunge.foot)];
-    if (front.t >= 1 && landing(lunge.foot, 0, v1).distanceTo(front.at) > 0.42) lift(front, 0.14); // still carried forward
+    const back = p.feet[other(lunge.foot)];
     if (back.t >= 1) { // the back foot drags on its toes
-      v1.set(back.at.x - pos.x, 0, back.at.z - pos.z).clampLength(0, 0.52);
+      v1.set(back.at.x - pos.x, 0, back.at.z - pos.z).clampLength(0, 0.60);
       back.at.set(pos.x + v1.x, 0, pos.z + v1.z);
     }
+  } else if (plant) {
+    p.gait = null;
+    for (const s of SIDES) if (p.feet[s].t >= 1 && landing(s, 0, v1).distanceTo(p.feet[s].at) > 0.3) lift(p.feet[s], 0.12); // follow the body if it is still moving
   } else if (gait) {
     const hold = Math.min(0.62, 0.52 / Math.max(0.4, speed) / cycle); // share of the cycle a foot can stay down at this speed
     if (!p.gait || p.gait.lead !== gait.lead || p.gait.cross !== gait.cross) p.gait = { lead: gait.lead, cross: gait.cross, phase: hold };
@@ -108,7 +121,7 @@ function placeFeet(p, plan, dt) {
     const foot = p.feet[s], front = lunge && s === lunge.foot, back = lunge && !front;
     foot.yaw = THREE.MathUtils.damp(foot.yaw, plan.toe[s], foot.t < 1 ? 26 : 9, dt);
     const roll = front ? (foot.t < 1 ? -0.45 * foot.t : 0) // heel first
-      : back ? 0.75 : foot.t < 1 ? Math.sin(Math.PI * Math.min(1, foot.t * 1.5)) * 0.55 : 0;
+      : back ? 0.75 : foot.t < 1 ? Math.sin(Math.PI * Math.min(1, foot.t * 1.5)) * 0.55 - (gait?.cross ? 0.30 * foot.t * foot.t : 0) : 0;
     foot.pitch = THREE.MathUtils.damp(foot.pitch, roll, 32, dt);
   }
   p.flight = THREE.MathUtils.damp(p.flight || 0, p.feet.r.t < 1 && p.feet.l.t < 1 ? (plan.split ? 0.10 : 0.055) : 0, 20, dt);
@@ -139,8 +152,7 @@ export function solveLegs(p, stance, drop, grounded, dt) {
     shiftX = v1.x * 0.55; shiftZ = v1.z * 0.35;
     for (const s of SIDES) {
       const leg = legs[s], foot = p.feet[s], len = (leg.thigh + leg.shin) * 0.985;
-      const lunging = stance.lunge && s === stance.lunge.foot; // sink for where the foot is going, so it arrives flat
-      const flat = Math.min(len * 0.86, (lunging ? Math.max(Math.hypot(stance.lunge.x, stance.lunge.z), Math.hypot(foot.at.x - p.root.position.x, foot.at.z - p.root.position.z)) : Math.hypot(foot.at.x - p.root.position.x, foot.at.z - p.root.position.z)) * (lunging ? 0.95 : 0.85));
+            const flat = Math.min(len * 0.9, Math.hypot(foot.at.x - p.root.position.x, foot.at.z - p.root.position.z) * (stance.lunge ? 0.95 : 0.85));
       if (foot.t >= 1 || stance.lunge && foot.t > 0.25) sink = Math.max(sink, leg.hipY - leg.ankleY - Math.sqrt(len * len - flat * flat));
     }
   }
@@ -394,4 +406,15 @@ export function poseArms(p, name, pose, h, weight, target, targetWeight, dt) {
   at(11, elbow); at(14, hand);
   reachArm(bones, { ...rest, [fr + 'Hand']: bones[fr + 'Hand'].quaternion.clone() }, fr, elbow, hand);
   if (p.armGrip < 0.98) names.forEach((n, i) => { const b = bones[n].quaternion; b.copy(qTurn.fromArray(before[i]).slerp(b, p.armGrip)); });
+}
+
+// Overheads keep their joint-angle swing; near contact the whole arm tips so the strings meet the shuttle.
+export function meetShuttle(p, h, target, weight) {
+  const up = p.customBones[(h === 1 ? 'r' : 'l') + 'Arm'], racket = p.activeRacket;
+  up.updateWorldMatrix(true, true);
+  up.getWorldPosition(shoulder);
+  w1.set(0, RACKET_REACH, 0).applyMatrix4(racket.matrixWorld).sub(shoulder).normalize();
+  w2.subVectors(target, shoulder).normalize();
+  const angle = Math.min(1.1, w1.angleTo(w2)) * weight;
+  if (angle > 0.01) twist(up, axis.crossVectors(w1, w2).normalize(), angle);
 }
