@@ -418,3 +418,71 @@ export function meetShuttle(p, h, target, weight) {
   const angle = Math.min(1.1, w1.angleTo(w2)) * weight;
   if (angle > 0.01) twist(up, axis.crossVectors(w1, w2).normalize(), angle);
 }
+
+// ---- Grip ----
+// Bends each finger until its joints rest on the handle, once per hand. Returns bone name -> quaternion for both grips:
+// forehand (thumb wrapped beside the middle finger, index a little higher) and backhand (thumb flat along the handle).
+const HANDLE_SKIN = 0.0155 + 0.0115; // handle radius plus half a finger
+export function solveGrip(p) {
+  const pre = p.handedness === 'left' ? 'L_' : 'R_', side = pre === 'R_' ? 1 : -1, racket = p.activeRacket;
+  const bones = p.customFingerBones, rest = p.customFingerRestQ, turnE = new THREE.Euler(), turnQ = new THREE.Quaternion();
+  const keep = racket.quaternion.clone();
+  racket.rotation.set(0.22, 0, -1.18);
+  racket.updateWorldMatrix(true, false);
+  const chain = (name) => [1, 2, 3].map((n) => bones[pre + name + n]);
+  const place = (name, a) => chain(name).forEach((b, i) => {
+    turnE.set(a[i * 3] * side, a[i * 3 + 1], a[i * 3 + 2] * side);
+    b.quaternion.copy(rest[pre + name + (i + 1)]).multiply(turnQ.setFromEuler(turnE));
+  });
+  const points = (name) => { // second joint, third joint and fingertip, in racket space (y runs up the handle)
+    const [a, b, c] = chain(name);
+    a.updateWorldMatrix(false, true);
+    const tipAt = c.localToWorld(c.position.clone().multiplyScalar(0.85));
+    return [b.getWorldPosition(new THREE.Vector3()), c.getWorldPosition(new THREE.Vector3()), tipAt].map((v) => racket.worldToLocal(v));
+  };
+  const search = (name, start, free, cost) => { // coordinate descent: a handful of joints, a smooth cost
+    const a = start.slice(); place(name, a);
+    let best = cost(points(name), a);
+    for (let step = 0.4; step > 0.02; step *= 0.6) for (let round = 0; round < 3; round++) for (const i of free) for (const d of [step, -step]) {
+      const was = a[i]; a[i] = was + d; place(name, a);
+      const now = cost(points(name), a);
+      if (now < best) best = now; else a[i] = was;
+    }
+    place(name, a);
+    return chain(name).map((b) => b.quaternion.clone());
+  };
+  const gap = (v) => (Math.hypot(v.x, v.z) - HANDLE_SKIN) ** 2;
+  const grip = { hand: p.handedness, forehand: {}, backhand: {} };
+  const store = (into, name, quats) => quats.forEach((q, i) => { into[pre + name + (i + 1)] = q; });
+  for (const [n, name] of ['Index', 'Mid', 'Ring', 'Pinky'].entries()) {
+    const base = racket.worldToLocal(bones[pre + name + '1'].getWorldPosition(new THREE.Vector3())), high = base.y + (n ? 0 : 0.014);
+    const quats = search(name, [0.9, 0, 0, 1.1, 0, 0, 0.8, 0, 0], [0, 3, 6, 2], (at, a) => {
+      let c = gap(at[0]) + gap(at[1]) + gap(at[2]) * 1.5 + (at[2].y - high) ** 2 * 0.5;
+      // Stay near a natural curl, so neighbouring fingers lie side by side.
+      return c + ((a[0] - 0.95) ** 2 + (a[3] - 1.15) ** 2 + (a[6] - 0.8) ** 2) * 0.00022 + a[2] ** 2 * 0.0006;
+    });
+    store(grip.forehand, name, quats); store(grip.backhand, name, quats);
+  }
+  const root = racket.worldToLocal(bones[pre + 'Thumb1'].getWorldPosition(new THREE.Vector3()));
+  const palm = Math.sign(root.z) || 1;
+  for (const [into, goal] of [['forehand', new THREE.Vector3(-0.010, root.y + 0.020, palm * 0.026)], ['backhand', new THREE.Vector3(0.012, root.y + 0.070, palm * 0.025)]]) {
+    store(grip[into], 'Thumb', search('Thumb', [0.4, 0, 0.3, 0.3, 0, 0, 0.2, 0, 0], [0, 1, 2, 3, 5, 6, 8], (at, a) => {
+      let c = at[2].distanceToSquared(goal) * 1.5 + gap(at[1]);
+      const near = Math.hypot(at[0].x, at[0].z) - HANDLE_SKIN; if (near < 0) c += near * near * 3; // never through the handle
+      return c + a.reduce((sum, v, i) => sum + v * v * (i === 1 ? 0.0006 : 0.00012) + Math.max(0, Math.abs(v) - 0.8) ** 2 * 0.004, 0); // a thumb only bends so far
+    }));
+  }
+  racket.quaternion.copy(keep);
+  return grip;
+}
+// Overhead swings whip the racket inside the hand; hand most of that turn to the wrist so the fingers stay on the handle.
+const gripRest = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.22, 0, -1.18));
+export function wristTakesTurn(p, h) {
+  const racket = p.activeRacket, wrist = p.customBones[(h === 1 ? 'r' : 'l') + 'Hand'];
+  q1.copy(racket.quaternion).multiply(q2.copy(gripRest).invert()); // turn beyond the resting grip, in hand space
+  const angle = 2 * Math.acos(Math.min(1, Math.abs(q1.w)));
+  if (angle < 0.01) return;
+  q3.identity().slerp(q1, Math.min(1, 0.55 / angle));
+  wrist.quaternion.multiply(q3);
+  racket.quaternion.premultiply(q3.invert());
+}

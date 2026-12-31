@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './js/audio.js?v=500';
 import { applyCharacterLook, updateBlink } from './js/character-look.js?v=480';
-import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, strokePose, poseArms, meetShuttle, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=560';
+import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, strokePose, poseArms, meetShuttle, solveGrip, wristTakesTurn, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=561';
 import { createArenaCrowd } from './js/arena-crowd.js?v=480';
 import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261217-r45';
 const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');
@@ -2839,16 +2839,14 @@ function applyTripoHandGrip(p, fist = 0, thumb = 0) { // thumb: 1 = backhand gri
     }
   };
 
-  // Racket Hand: Firm authentic badminton forehand grip wrapped cleanly around overgrip!
-  curlFinger(rkPref, 'Thumb1', 0.48 - thumb * 0.25, 0.35 - thumb * 0.25);
-  curlFinger(rkPref, 'Thumb2', 0.52 - thumb * 0.45, 0.0);
-  curlFinger(rkPref, 'Thumb3', 0.35 - thumb * 0.35, 0.0);
-  ['Index', 'Mid', 'Ring', 'Pinky'].forEach((f, idx) => {
-    const extra = idx * 0.06; // Pinky & ring curl slightly tighter like a real badminton grip
-    curlFinger(rkPref, f + '1', 0.92 + extra, 0);
-    curlFinger(rkPref, f + '2', 1.15 + extra, 0);
-    curlFinger(rkPref, f + '3', 0.78 + extra, 0);
-  });
+  // Racket hand: fingers solved against the handle once the racket is in this hand.
+  const holding = p.customBones?.[isLeft ? 'lHand' : 'rHand'];
+  if (p.activeRacket && p.activeRacket.parent === holding && (p.gripPose?.bones !== p.customFingerBones || p.gripPose.hand !== p.handedness)) {
+    p.gripPose = { ...solveGrip(p), bones: p.customFingerBones };
+  }
+  if (p.gripPose?.bones === p.customFingerBones && p.gripPose.hand === p.handedness) {
+    for (const [name, q] of Object.entries(thumb ? p.gripPose.backhand : p.gripPose.forehand)) p.customFingerBones[name]?.quaternion.copy(q);
+  }
 
   // Free Hand: Natural relaxed athletic semi-curled fingers (never flat mannequin hands!)
   curlFinger(frPref, 'Thumb1', 0.22 + fist * 0.55, 0.14 + fist * 0.45);
@@ -5477,6 +5475,7 @@ function updatePlayerRigAnimation(p, dt) {
         const low = p.swingTimer > 0 && armName;
         if (low) _strikeAt.copy(p.hitTargetPos || shuttle);
         const strike = low ? Math.max(0, Math.min(1, swingAt < 0.34 ? (swingAt - 0.16) / 0.14 : 1 - (swingAt - 0.38) / 0.12)) : 0;
+        if (p.gripPose?.bones !== p.customFingerBones || p.gripPose.hand !== p.handedness) applyTripoHandGrip(p, p.fistShown || 0, p.thumbShown || 0); // new character or hand
         const thumb = low && armName[0] === 'b' || armName === 'guard' ? 1 : 0;
         if (thumb !== (p.thumbShown || 0)) applyTripoHandGrip(p, p.fistShown || 0, p.thumbShown = thumb);
         const euler = p.racketTurn || (p.racketTurn = new THREE.Euler(0.22, 0, -1.18));
@@ -5490,6 +5489,7 @@ function updatePlayerRigAnimation(p, dt) {
           euler.y = damp(euler.y, tRy, rSpd, dt);
           euler.z = damp(euler.z, tRz, rSpd, dt);
           p.activeRacket.rotation.copy(euler);
+          wristTakesTurn(p, h);
           poseArms(p, armName, armName && strokePose(armName, low ? swingAt : 1), h, armName ? 1 : 0, low ? _strikeAt : null, strike, dt);
           if (p.stroke?.high && p.hitTargetPos) meetShuttle(p, h, _strikeAt.copy(p.hitTargetPos), Math.max(0, Math.min(1, swingAt < 0.24 ? 1 : 1 - (swingAt - 0.24) / 0.14)));
         }
