@@ -9,6 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './js/audio.js?v=500';
 import { applyCharacterLook, updateBlink } from './js/character-look.js?v=510';
 import { SUPERS, ENERGY_MAX, energyFor } from './js/super-shots.js?v=510';
+import { measureLegs, jointSpring, solveLegs } from './js/body-motion.js?v=520';
 import { createArenaCrowd } from './js/arena-crowd.js?v=480';
 import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261217-r45';
 const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');
@@ -4321,6 +4322,7 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null, modelKey 
     }
   });
   p.customHipsBaseY = cb.hips ? cb.hips.position.y : 0;
+  measureLegs(p, cb);
   p.customBaseModelY = m.position.y;
 
   // Cache Tripo finger bones & rest quaternions so racket hand curls firmly around the grip
@@ -4881,14 +4883,12 @@ function updatePlayerRigAnimation(p, dt) {
         // ============================================================
         const _eT = p._tripoTmpEuler || (p._tripoTmpEuler = new THREE.Euler(0, 0, 0, 'YXZ'));
         const _qD = p._tripoTmpQD || (p._tripoTmpQD = new THREE.Quaternion());
-        const _qT = p._tripoTmpQT || (p._tripoTmpQT = new THREE.Quaternion());
-        const applyTripo = (key, rx, ry, rz, spd) => {
+        const applyTripo = (key, rx, ry, rz, spd, damping = 0.85) => {
           const bone = cb[key], rq = p.customRestQuat[key], pq = p.customParentRestQ[key], pinv = p.customParentRestInv[key];
           if (!bone || !rq || !pq || !pinv) return;
-          _eT.set(rx, ry, rz, 'YXZ');
+          _eT.set(jointSpring(p, key, 0, rx, spd, damping, dt), jointSpring(p, key, 1, ry, spd, damping, dt), jointSpring(p, key, 2, rz, spd, damping, dt), 'YXZ');
           _qD.setFromEuler(_eT);
-          _qT.copy(pinv).multiply(_qD).multiply(pq).multiply(rq).normalize();
-          bone.quaternion.slerp(_qT, 1 - Math.exp(-spd * dt));
+          bone.quaternion.copy(pinv).multiply(_qD).multiply(pq).multiply(rq).normalize();
         };
         const rkClavK = h === 1 ? 'rClav' : 'lClav', frClavK = h === 1 ? 'lClav' : 'rClav';
         const rkArmK  = h === 1 ? 'rArm'  : 'lArm',  rkForeK = h === 1 ? 'rFore' : 'lFore', rkHandK = h === 1 ? 'rHand' : 'lHand';
@@ -4900,12 +4900,13 @@ function updatePlayerRigAnimation(p, dt) {
         const M = h;
         const tNow = performance.now() * 0.001;
         const idlePulse = Math.sin(tNow * 3.1 + p.id * 1.7);
-        const readyBounce = Math.abs(Math.sin(tNow * 4.4 + p.id * 1.1)) * 0.025;
+        // Light, uneven spring in the knees while waiting
+        const readyBounce = (0.5 + 0.5 * Math.sin(tNow * 5.2 + p.id * 1.1)) * (0.012 + 0.008 * Math.sin(tNow * 0.9 + p.id));
 
         // Canonical Right-Handed Pose Channels (rx, ry, rz) — Full Pelvis-to-Wrist Humanoid Kinetic Chain!
         let hipDropW = 0.075 + squashK * 0.14 + readyBounce;
         let hipX = 0.06, hipY = -0.08, hipZ = 0.0;
-        let torsoX = 0.28, torsoY = -0.16, torsoZ = p.leanX * 0.48 * M;
+        let torsoX = 0.28 + p.leanZ * 0.5, torsoY = -0.16, torsoZ = p.leanX * 0.48 * M;
         let headX = -0.20, headY = 0.18;
         // Racket side: clavicle, upperarm, forearm, wrist
         let rClY = 0, rClZ = 0;
@@ -5314,12 +5315,6 @@ function updatePlayerRigAnimation(p, dt) {
           }
         }
 
-        // Dynamic Hip-Drop Ground Planting (clamped so shoes never clip below court surface!)
-        if (typeof p.customBaseModelY === 'number') {
-          const safeHipDrop = Math.max(0, Math.min(0.16, hipDropW));
-          p.customModel.position.y = damp(p.customModel.position.y, p.customBaseModelY - safeHipDrop, 16, dt);
-        }
-
         // Full Pelvis -> Waist -> Spine01 -> Spine02 Kinetic Chain (eliminates stiff mannequin/plank torso!)
         applyTripo('hips',   hipX, hipY * M, hipZ * M, poseSpd + 3);
         applyTripo('waist',  torsoX * 0.28, (torsoY * 0.34 - torsoLagY * 0.55) * M, torsoZ * 0.28 * M, poseSpd + 2);
@@ -5329,14 +5324,15 @@ function updatePlayerRigAnimation(p, dt) {
         applyTripo('head',   headX * 0.62,  headY * 0.62 * M,  0, 14);
 
         // Shoulders, Arms, Elbows, Wrist (crisp high-speed wrist snap & forearm pronation!)
+        // Hand trails forearm, forearm trails upper arm; low damping lets the racket and free arm swing through and settle.
         applyTripo(rkClavK, 0, rClY * M, rClZ * M, armMoveSpd);
-        applyTripo(rkArmK,  rAx, rAy * M, rAz * M, armMoveSpd);
-        applyTripo(rkForeK, rFx, rFy * M, rFz * M, armMoveSpd + 8);
-        applyTripo(rkHandK, rWx, rWy * M, rWz * M, armMoveSpd + 14);
+        applyTripo(rkArmK,  rAx, rAy * M, rAz * M, armMoveSpd, 0.72);
+        applyTripo(rkForeK, rFx, rFy * M, rFz * M, armMoveSpd + 4, 0.66);
+        applyTripo(rkHandK, rWx, rWy * M, rWz * M, armMoveSpd + 6, 0.58);
 
         applyTripo(frClavK, 0, lClY * M, lClZ * M, poseSpd + 2);
-        applyTripo(frArmK,  lAx, lAy * M, lAz * M, poseSpd + 2);
-        applyTripo(frForeK, lFx, lFy * M, lFz * M, poseSpd + 4);
+        applyTripo(frArmK,  lAx, lAy * M, lAz * M, poseSpd * 0.8, 0.62);
+        applyTripo(frForeK, lFx, lFy * M, lFz * M, poseSpd * 0.8, 0.55);
 
         // Legs, Knees, Ankles
         applyTripo(rkUpK, rUx, rUy * M, rUz * M, legMoveSpd);
@@ -5345,6 +5341,19 @@ function updatePlayerRigAnimation(p, dt) {
         applyTripo(frUpK, lUx, lUy * M, lUz * M, legMoveSpd);
         applyTripo(frKnK, lKx, 0, 0, legMoveSpd + 2);
         applyTripo(frFtK, lFxA, 0, 0, legMoveSpd);
+
+        // Where the feet want to be, in body space (racket side first, mirrored for left-handers)
+        const lungeSwing = p.swingTimer > 0 && /Under|Hairpin/.test(p.swingMotion);
+        const highSwing = p.swingTimer > 0 && /Overhead|Smash|Drop|Feint/.test(p.swingMotion);
+        const swingAt = p.swingTimer > 0 ? 1 - p.swingTimer / Math.max(0.01, p.swingDuration) : 0;
+        const wide = inReceiveServePose || p.splitStepTimer > 0 ? 0.24 : inShowroomIdle ? 0.13 : 0.19;
+        let rkZ = 0.06, frZ = -0.06;
+        if (lungeSwing) { rkZ = 0.42; frZ = -0.24; }
+        else if (highSwing) { const through = swingAt > 0.22; rkZ = through ? 0.20 : -0.20; frZ = through ? -0.16 : 0.14; } // hips turn, feet swap
+        else if (inServePose) { rkZ = -0.14; frZ = 0.14; }
+        const rkSide = h === 1 ? 'r' : 'l', frSide = h === 1 ? 'l' : 'r';
+        if (p.legs) solveLegs(p, { [rkSide]: { x: -wide * M, z: rkZ }, [frSide]: { x: wide * M, z: frZ }, quick: p.swingTimer > 0 },
+          Math.max(0, Math.min(0.2, hipDropW)), p.onGround && !(p.diveT > 0), dt);
         if (p.activeRacket && p.activeRacket.parent) {
           const baseRx = 0.22, baseRz = -1.18;
           const tRx = inShowroomIdle ? baseRx : (baseRx + racketPitchExtra);
