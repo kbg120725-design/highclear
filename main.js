@@ -15448,7 +15448,7 @@ function animate(now) {
       dt = rawDt * 0.35;
     }
     if (firstMinute.active) dt *= firstMinute.scale();
-    else if (state.mode === 'practice' && !state.lessonMenu) {
+    else if (state.mode === 'practice' && !state.lessonMenu && state.phase !== 'menu') {
       if (state.lessonHits === 0 || ACADEMY_LESSONS[state.lessonIdx].id === 'serve') cueLesson();
       // the first time, more time to see it coming
       if (state.lessonHits === 0 && shuttle.inPlay && shuttle.lastHitter === 2 && ACADEMY_LESSONS[state.lessonIdx].goal < 9 && evaluateShuttleReach(p1).dist3D < 2.6) dt *= 0.5;
