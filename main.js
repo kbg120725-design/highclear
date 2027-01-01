@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './js/audio.js?v=500';
 import { applyCharacterLook, updateBlink } from './js/character-look.js?v=480';
-import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, strokePose, poseArms, meetShuttle, solveGrip, wristTakesTurn, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=591';
+import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, strokePose, poseArms, meetShuttle, solveGrip, wristTakesTurn, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=600';
 import { createArenaCrowd } from './js/arena-crowd.js?v=480';
 import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261217-r45';
 const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');
@@ -4884,9 +4884,13 @@ function updatePlayerRigAnimation(p, dt) {
     const out = Math.min(0.6, Math.max(0, p.stroke.far - 1.0)) * k * k * (3 - 2 * k), dir = p.stroke.aim + baseYaw;
     outX = Math.sin(dir) * out; outZ = Math.cos(dir) * out;
   }
+  if (p.stroke?.high && !p.stroke.round && p.onGround && diveAt < 0) { // get under a shuttle that is not quite overhead
+    const at = 1 - p.swingTimer / Math.max(0.01, p.swingDuration), out = Math.min(0.45, Math.max(0, p.stroke.far - 0.5)) * Math.max(0, Math.min(1, at < 0.3 ? at / 0.12 : (0.8 - at) / 0.4));
+    outX = Math.sin(p.stroke.aim + baseYaw) * out; outZ = Math.cos(p.stroke.aim + baseYaw) * out;
+  }
   if (p.stroke?.round && p.onGround) { // slide under it: the body moves toward the far shoulder
     const at = 1 - p.swingTimer / Math.max(0.01, p.swingDuration), side = ((p.hitTargetPos || shuttle).x - p.x) * p.attackDir * h; // + = away from the racket
-    outX = p.attackDir * h * Math.min(0.45, Math.max(0, side - 0.25)) * Math.max(0, Math.min(1, at < 0.3 ? at / 0.07 : (0.9 - at) / 0.5));
+    outX = p.attackDir * h * Math.min(0.6, Math.max(0, side - 0.15)) * Math.max(0, Math.min(1, at < 0.3 ? at / 0.07 : (0.9 - at) / 0.5));
   }
   p.outX = outX = damp(p.outX || 0, outX, p.stroke?.round ? 18 : 34, dt); p.outZ = outZ = damp(p.outZ || 0, outZ, 34, dt);
   const front = lunge && !p.lungeStep.released && p.feet?.[p.lungeStep.foot];
@@ -5493,7 +5497,7 @@ function updatePlayerRigAnimation(p, dt) {
                 [torsoX, torsoY] = pose; torsoZ = 0; torsoLagY = hipZ = 0; hipX = 0.10; hipY = torsoY * 0.4;
                 hipDropW = p.stroke.defend ? 0.16 : 0.12; poseSpd = 22;
               } else armName = null;
-            } else armName = p.stroke?.round && !/Feint/.test(m) ? 'fhRound' : null;
+            } else armName = !p.stroke || p.stroke.bh || /Feint/.test(m) ? null : p.stroke.round ? 'fhRound' : swingAt > 0.27 ? 'fhFinish' : null;
           } else if (reactT >= 0) {
             armName = null;
             hipX = hipY = hipZ = torsoZ = torsoLagY = 0; rClY = rClZ = lClY = lClZ = rWy = rWz = 0;
@@ -5557,7 +5561,7 @@ function updatePlayerRigAnimation(p, dt) {
         const low = p.swingTimer > 0 && armName;
         if (low) _strikeAt.copy(p.hitTargetPos || shuttle);
         const meetAt = armName === 'fhRound' ? 0.21 : 0.34;
-        const strike = low ? Math.max(0, Math.min(1, swingAt < meetAt ? (swingAt - meetAt + 0.16) / 0.14 : 1 - (swingAt - meetAt - 0.04) / 0.12)) : 0;
+        const strike = low && armName !== 'fhFinish' ? Math.max(0, Math.min(1, swingAt < meetAt ? (swingAt - meetAt + 0.16) / 0.14 : 1 - (swingAt - meetAt - 0.04) / 0.12)) : 0;
         if (p.gripPose?.bones !== p.customFingerBones || p.gripPose.hand !== p.handedness) applyTripoHandGrip(p, p.fistShown || 0, p.thumbShown || 0); // new character or hand
         const thumb = low && armName[0] === 'b' || armName === 'guard' ? 1 : 0;
         if (thumb !== (p.thumbShown || 0)) applyTripoHandGrip(p, p.fistShown || 0, p.thumbShown = thumb);
@@ -5574,7 +5578,7 @@ function updatePlayerRigAnimation(p, dt) {
           p.activeRacket.rotation.copy(euler);
           wristTakesTurn(p, h);
           poseArms(p, armName, armName && strokePose(armName, low ? swingAt : 1), h, armName ? 1 : 0, low ? _strikeAt : null, strike, dt, !low && p.onGround);
-          if (p.stroke?.high && armName !== 'fhRound' && p.hitTargetPos) meetShuttle(p, h, _strikeAt.copy(p.hitTargetPos), Math.max(0, Math.min(1, swingAt < 0.24 ? 1 : 1 - (swingAt - 0.24) / 0.14)));
+          if (p.stroke?.high && p.swingTimer > 0) meetShuttle(p, h, _strikeAt.copy(p.hitTargetPos || shuttle), Math.max(0, Math.min(1, p.hitTargetPos ? 1 - (swingAt - 0.24) / 0.09 : (swingAt - 0.09) / 0.09)));
         }
         return;
       }
@@ -6786,14 +6790,14 @@ function attemptHit(p, buttonType, aiAimX = null) {
       if (state.p2pRole === 'host' && p.id === 1) {
         state.p2pSendTimer = 0.040;
         const _htSrv = {
-          t: 'ht', id: 1, isSrv: 1, m: 'serve', d: 0.30,
+          t: 'ht', sq: ++_p2pTxSeq, id: 1, isSrv: 1, m: 'serve', d: 0.30,
           st: shuttle.shotStyle, gr: serveGrade, col: serveGrade === 'perfect' ? '#facc15' : '#38bdf8', pw: 0,
           sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
           vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
           lbl: '', kmh: 0,
         }; safeP2PSend(state.conn, _htSrv); broadcastSpecs(_htSrv);
       } else if ((state.p2pRole === 'guest' && p.id === 2) || (state.p2pRole === 'client_p1' && p.id === 1)) {
-        state._guestLocalHitHold = 0.28;
+        state._guestLocalHitHold = HIT_ACK_MAX;
         safeP2PSend(state.conn, {
           t: 'ghit', isSrv: 1, m: 'serve', d: 0.30,
           st: shuttle.shotStyle, gr: serveGrade, sm: 0, col: serveGrade === 'perfect' ? '#facc15' : '#38bdf8', pw: 0,
@@ -6992,14 +6996,14 @@ function attemptHit(p, buttonType, aiAimX = null) {
       if (state.p2pRole === 'host' && p.id === 1) {
         state.p2pSendTimer = 0.040;
         const _htDef = {
-          t: 'ht', id: 1, m: swingMotion, d: p.swingDuration,
+          t: 'ht', sq: ++_p2pTxSeq, id: 1, m: swingMotion, d: p.swingDuration,
           st: shotType, gr: grade, sm: 0, dv: p.diveT > 0 ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isCounterDrive ? 1 : 0,
           sx: r2d(shuttle.x), sy: r2d(shuttle.y), sz: r2d(shuttle.z),
           vx: r2d(shuttle.vx), vy: r2d(shuttle.vy), vz: r2d(shuttle.vz),
           lbl: label, kmh: defKmh,
         }; safeP2PSend(state.conn, _htDef); broadcastSpecs(_htDef);
       } else if ((state.p2pRole === 'guest' && p.id === 2) || (state.p2pRole === 'client_p1' && p.id === 1)) {
-        state._guestLocalHitHold = 0.28;
+        state._guestLocalHitHold = HIT_ACK_MAX;
         safeP2PSend(state.conn, {
           t: 'ghit', isSrv: 0, m: swingMotion, d: p.swingDuration,
           st: shotType, gr: grade, sm: 0, dc: 0, np: 0, cd: isCounterDrive ? 1 : 0, dv: p.diveT > 0 ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isCounterDrive ? 1 : 0,
@@ -7289,14 +7293,14 @@ function attemptHit(p, buttonType, aiAimX = null) {
     if (state.p2pRole === 'host' && p.id === 1) {
       state.p2pSendTimer = 0.040;
       const _htNor = {
-        t: 'ht', id: 1, m: swingMotion, d: p.swingDuration,
+        t: 'ht', sq: ++_p2pTxSeq, id: 1, m: swingMotion, d: p.swingDuration,
         st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, dv: p.diveT > 0 ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
         sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
         vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
         lbl: label, kmh: shotKmh,
       }; safeP2PSend(state.conn, _htNor); broadcastSpecs(_htNor);
     } else if ((state.p2pRole === 'guest' && p.id === 2) || (state.p2pRole === 'client_p1' && p.id === 1)) {
-      state._guestLocalHitHold = 0.28;
+      state._guestLocalHitHold = HIT_ACK_MAX;
       safeP2PSend(state.conn, {
         t: 'ghit', isSrv: 0, m: swingMotion, d: p.swingDuration,
         st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, dc: shuttle.isDrivenClear ? 1 : 0, np: shuttle.isNetPush ? 1 : 0, cd: shuttle.isCounterDrive ? 1 : 0, dv: p.diveT > 0 ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
@@ -7974,6 +7978,23 @@ function checkSinglesServeBox(x, z, serverId) {
 
 // Corrections move the simulation at once and let the picture catch up, so nothing jumps on screen.
 const shuttleLag = { x: 0, y: 0, z: 0 };
+// Online: how long a guest's own hit or serve stands while the host's confirmation is under way (normally one round trip).
+const HIT_ACK_MAX = 1.0;
+const oneWay = () => Math.min(0.15, (state.p2pPingMs || 28) * 0.0005);
+// Flies the shuttle on by the time the packet spent travelling, stopping short of the net so clearance is judged normally.
+function advanceShuttle(seconds) {
+  const side = Math.sign(shuttle.z);
+  for (let left = seconds; left > 0.001;) {
+    const h = Math.min(1 / 120, left), speed = Math.hypot(shuttle.vx, shuttle.vy, shuttle.vz), q = 0.18 + Math.min(0.72, speed * 0.036);
+    const flat = Math.exp(-(shuttle.isSmash ? q * 0.36 : shuttle.shotStyle === 'drive' ? q * 0.56 : q) * h);
+    const z = shuttle.z + shuttle.vz * flat * h;
+    if (side !== 0 && Math.sign(z) !== side) return;
+    shuttle.vx *= flat; shuttle.vz *= flat;
+    shuttle.vy = Math.max(shuttle.isSmash ? -12.5 : -7.6, (shuttle.vy - GRAVITY * h) * Math.exp(-q * 0.42 * h));
+    shuttle.x += shuttle.vx * h; shuttle.y = Math.max(0.12, shuttle.y + shuttle.vy * h); shuttle.z = z;
+    left -= h;
+  }
+}
 function correctShuttle(change) {
   const { x, y, z } = shuttle;
   change();
@@ -8176,7 +8197,7 @@ function updateShuttlePhysics(dt) {
     );
     if (_remoteDefending && !state._p2pFloorGraceDone) {
       shuttle.y = 0.06; shuttle.vx *= 0.25; shuttle.vz *= 0.25; shuttle.vy = 0;
-      state._p2pFloorGrace = Math.min(0.11, Math.max(0.065, (state.p2pPingMs || 30) * 0.0014));
+      state._p2pFloorGrace = Math.min(0.40, 0.06 + (state.p2pPingMs || 30) * 0.001); // a hit made in time on the other phone is up to a round trip away
       return;
     }
     state._p2pFloorGrace = 0; state._p2pFloorGraceDone = false;
@@ -8707,7 +8728,7 @@ function broadcastSpecs(payload) {
 
 function buildLocalP2PProfilePayload() {
   return {
-    t: 'hi',
+    t: 'hi', v: BUILD,
     n: getDisplayNickname(),
     r: getRankTier(userProfile.wins),
     fem: Boolean(userProfile.isFemale),
@@ -8859,7 +8880,7 @@ function applyHostLobbyLayoutAndSync() {
   if (hostSlot === 'p1') {
     state.p2pRole = 'host';
     state.conn = (mP2 && mP2._conn && mP2._conn.open) ? mP2._conn : null;
-    state.fastConn = (mP2 && mP2._fastConn && mP2._fastConn.open) ? mP2._fastConn : null;
+    state.fastConn = mP2?._fastConn || null; // may still be opening: senders check .open and use the slow channel until then
     if (state.conn) state.conn._playerSlot = 2;
     if (state.fastConn) state.fastConn._playerSlot = 2;
     state.p2pRemoteName = mP2 ? mP2.name : '';
@@ -8868,7 +8889,7 @@ function applyHostLobbyLayoutAndSync() {
   } else if (hostSlot === 'p2') {
     state.p2pRole = 'host';
     state.conn = (mP1 && mP1._conn && mP1._conn.open) ? mP1._conn : null;
-    state.fastConn = (mP1 && mP1._fastConn && mP1._fastConn.open) ? mP1._fastConn : null;
+    state.fastConn = mP1?._fastConn || null;
     if (state.conn) state.conn._playerSlot = 2;
     if (state.fastConn) state.fastConn._playerSlot = 2;
     state.p2pRemoteName = mP1 ? mP1.name : '';
@@ -8878,8 +8899,8 @@ function applyHostLobbyLayoutAndSync() {
     state.p2pRole = 'spec_host';
     state.p1Conn = (mP1 && mP1._conn && mP1._conn.open) ? mP1._conn : null;
     state.p2Conn = (mP2 && mP2._conn && mP2._conn.open) ? mP2._conn : null;
-    state.p1FastConn = (mP1 && mP1._fastConn && mP1._fastConn.open) ? mP1._fastConn : null;
-    state.p2FastConn = (mP2 && mP2._fastConn && mP2._fastConn.open) ? mP2._fastConn : null;
+    state.p1FastConn = mP1?._fastConn || null;
+    state.p2FastConn = mP2?._fastConn || null;
     if (state.p1Conn) state.p1Conn._playerSlot = 1;
     if (state.p2Conn) state.p2Conn._playerSlot = 2;
     if (state.p1FastConn) state.p1FastConn._playerSlot = 1;
@@ -9759,9 +9780,10 @@ function initP2P(role, code, retryCount=0, rank=null){
   }
 }
 
+const BUILD = new URL(import.meta.url).searchParams.get('v') || ''; // the ?v= this page loaded, so both phones can tell if one is stale
 function sendP2PProfile(conn) {
   safeP2PSend(conn, {
-    t: 'hi',
+    t: 'hi', v: BUILD,
     n: getDisplayNickname(),
     r: getRankTier(userProfile.wins),
     fem: Boolean(userProfile.isFemale),
@@ -9848,6 +9870,7 @@ function setupConn(conn) {
       }
       return;
     }
+    if (msg.t === 'hi' && (msg.v || '') !== BUILD) showCallout('⚠️ 상대와 게임 버전이 달라요 · 둘 다 새로고침해 주세요', 'bg-amber-950/95 border-amber-400 text-amber-200');
     if (msg.t === 'hi' && state.isRoomHost && conn._memberId) {
       const mObj = (state.lobbyMembers || []).find((m) => m.id === conn._memberId);
       if (mObj) {
@@ -10126,7 +10149,8 @@ function setupConn(conn) {
       return;
     }
     if (msg.t === 'po' && typeof msg.ts === 'number') {
-      state.p2pPingMs = Math.max(1, Math.round(performance.now() - msg.ts));
+      const ping = Math.max(1, Math.min(1000, performance.now() - msg.ts)); // one slow packet must not shift every prediction
+      state.p2pPingMs = Math.round(state.p2pPingMs ? state.p2pPingMs * 0.75 + ping * 0.25 : ping);
       updatePingUI(state.p2pPingMs);
       return;
     }
@@ -10158,25 +10182,7 @@ function setupConn(conn) {
         hPl.hitTargetPos = { x: shuttle.x, y: shuttle.y, z: shuttle.z };
         oPl.splitStepTimer = 0.22;
         state._p2pFloorGrace = 0; state._p2pFloorGraceDone = false;
-        // Advance shuttle by half-RTT using exact aerodynamic micro-steps (updating velocity + drag identically
-        // to updateShuttlePhysics, and stopping before z=0 so net clearance is never distorted or skipped!).
-        let remRtt = Math.min(0.025, (state.p2pPingMs || 26) * 0.00045);
-        const startSignZ = Math.sign(shuttle.z);
-        while (remRtt > 0.001) {
-          const sDt = Math.min(1 / 120, remRtt);
-          const spH = Math.hypot(shuttle.vx, shuttle.vy, shuttle.vz);
-          const qdH = 0.18 + Math.min(0.72, spH * 0.036);
-          const hdH = shuttle.isSmash ? qdH * 0.36 : (shuttle.shotStyle === 'drive' ? qdH * 0.56 : qdH);
-          const dhH = Math.exp(-hdH * sDt), dvH = Math.exp(-qdH * 0.42 * sDt);
-          const nextZ = shuttle.z + (shuttle.vz * dhH) * sDt;
-          if (startSignZ !== 0 && Math.sign(nextZ) !== startSignZ) break;
-          shuttle.vx *= dhH; shuttle.vz *= dhH;
-          shuttle.vy = Math.max(shuttle.isSmash ? -12.5 : -7.6, (shuttle.vy - GRAVITY * sDt) * dvH);
-          shuttle.x += shuttle.vx * sDt;
-          shuttle.y = Math.max(0.12, shuttle.y + shuttle.vy * sDt);
-          shuttle.z += shuttle.vz * sDt;
-          remRtt -= sDt;
-        }
+        correctShuttle(() => advanceShuttle(Math.min(0.08, oneWay())));
         audio.playShuttleHit(validSrv ? 'serve' : shuttle.shotStyle, shuttle.hitGrade);
         spawnHitFX(shuttle.x, shuttle.y, shuttle.z, msg.col || '#facc15', shuttle.hitGrade, Boolean(msg.pw));
         if (msg.kmh && msg.kmh > 0) {
@@ -10190,7 +10196,7 @@ function setupConn(conn) {
         }
         if (msg.lbl) showCallout(msg.lbl, 'bg-rose-950/95 border-rose-400 text-rose-200');
         const _htMir = {
-          t: 'ht', id: hId, isSrv: validSrv ? 1 : 0, m: hPl.swingMotion, d: hPl.swingDuration,
+          t: 'ht', sq: ++_p2pTxSeq, id: hId, isSrv: validSrv ? 1 : 0, m: hPl.swingMotion, d: hPl.swingDuration,
           st: shuttle.shotStyle, gr: shuttle.hitGrade, sm: shuttle.isSmash ? 1 : 0, col: msg.col || '#facc15', pw: msg.pw ? 1 : 0,
           sx: shuttle.x, sy: shuttle.y, sz: shuttle.z, vx: shuttle.vx, vy: shuttle.vy, vz: shuttle.vz,
           lbl: msg.lbl || '', kmh: msg.kmh || 0, dv: msg.dv ? 1 : 0,
@@ -10229,6 +10235,7 @@ function setupConn(conn) {
       if (typeof msg.ge === 'number') inPl._p2pServeGaugeErr = Math.max(0, Math.min(1, msg.ge));
       if (msg.b || msg.j) triggerJump(inPl); if (msg.s) attemptHit(inPl, msg.s, typeof msg.ax === 'number' ? msg.ax : null);
     } else if ((state.p2pRole === 'guest' || state.p2pRole === 'client_p1' || state.p2pRole === 'spectator') && msg.t === 'ht') {
+      if (msg.sq > _p2pRxStSeq) _p2pRxStSeq = msg.sq; // snapshots sent before this hit are out of date now
       const hp = msg.id === 2 ? p2 : p1;
       hp.swingMotion = msg.m || 'fhOverhead';
       hp.swingDuration = msg.d || 0.34;
@@ -10242,8 +10249,12 @@ function setupConn(conn) {
       shuttle.feintReadable = Boolean(msg.fr);
       if ((state.p2pRole === 'spectator' || (state.p2pRole === 'guest' && msg.id === 1) || (state.p2pRole === 'client_p1' && msg.id === 2)) && typeof msg.vx === 'number') {
         state._guestLocalHitHold = 0;
-        correctShuttle(() => { shuttle.x = msg.sx; shuttle.y = msg.sy; shuttle.z = msg.sz; });
-        shuttle.vx = msg.vx; shuttle.vy = msg.vy; shuttle.vz = msg.vz;
+        correctShuttle(() => {
+          shuttle.x = msg.sx; shuttle.y = msg.sy; shuttle.z = msg.sz;
+          shuttle.vx = msg.vx; shuttle.vy = msg.vy; shuttle.vz = msg.vz; shuttle.isSmash = Boolean(msg.sm);
+          advanceShuttle(oneWay());
+        });
+        state._shDrift = 0;
         shuttle.lastHitter = msg.id || 1; shuttle.hitLockTimer = 0.06; shuttle.inPlay = true;
         shuttle.isSmash = Boolean(msg.sm);
         state.phase = 'rally';
@@ -10301,6 +10312,11 @@ function setupConn(conn) {
       }
       state._guestSnap = msg;
       state._guestSnapAt = performance.now();
+      // Snapshots sent before the host heard of our own hit or serve would undo it: keep ours, take only the rest.
+      const myHitId = state.p2pRole === 'client_p1' ? 1 : 2;
+      if (msg.sh[6] === myHitId && msg.ph === 'rally') state._guestLocalHitHold = 0;
+      const holdLocalHit = (state._guestLocalHitHold || 0) > 0 && state.phase === 'rally' && (msg.ph === 'rally' || msg.ph === 'serve');
+      if (holdLocalHit) msg.ph = 'rally';
       // Snap immediately on phase change (serve reset) to avoid flying across court
       const phaseChanged = state.phase !== msg.ph;
       if ((phaseChanged || !state._p2pCourtRevealed) && (msg.ph === 'serve' || msg.ph === 'rally')) {
@@ -10329,18 +10345,18 @@ function setupConn(conn) {
       p1.stamina = msg.p1[5]; p2.stamina = msg.p2[5];
       if (!isC1Role || msg.ph !== 'rally') { p1.vx = msg.p1[3]; p1.vz = msg.p1[4]; p1.onGround = msg.p1[1] <= 0.02; }
       if (!isG2Role || msg.ph !== 'rally') { p2.vx = msg.p2[3]; p2.vz = msg.p2[4]; p2.onGround = msg.p2[1] <= 0.02; }
-      const myHitId = isC1Role ? 1 : 2;
-      const holdLocalHit = (state._guestLocalHitHold || 0) > 0 && msg.ph === 'rally' && msg.sh[6] !== myHitId;
       if (!holdLocalHit) {
-        if (msg.sh[6] === myHitId) state._guestLocalHitHold = 0;
-        const hitterChanged = (shuttle.lastHitter !== msg.sh[6]);
-        const halfRttSt = Math.min(0.05, (state.p2pPingMs || 28) * 0.0005);
-        const targetShX = msg.sh[0] + (msg.sh[3] || 0) * halfRttSt;
-        const targetShY = Math.max(0.06, msg.sh[1] + (msg.sh[4] || 0) * halfRttSt);
-        const targetShZ = msg.sh[2] + (msg.sh[5] || 0) * halfRttSt;
-        const shDrift = Math.hypot(shuttle.x - targetShX, shuttle.y - targetShY, shuttle.z - targetShZ);
-        // Small drift is ordinary latency noise; anything larger is corrected at once and eased on screen.
-        if (phaseChanged || msg.ph !== 'rally' || hitterChanged || shDrift > 0.30) {
+        const ahead = oneWay();
+        const targetShX = msg.sh[0] + (msg.sh[3] || 0) * ahead;
+        const targetShY = Math.max(0.06, msg.sh[1] + (msg.sh[4] || 0) * ahead);
+        const targetShZ = msg.sh[2] + (msg.sh[5] || 0) * ahead;
+        // Between hits both phones fly the same shuttle, so a stray late packet is no reason to move it: only lasting drift is.
+        const allowed = 0.35 + Math.hypot(msg.sh[3], msg.sh[4], msg.sh[5]) * 0.05;
+        const off = Math.hypot(shuttle.x - targetShX, shuttle.y - targetShY, shuttle.z - targetShZ) > allowed;
+        state._shDrift = off ? (state._shDrift || 0) + 1 : 0;
+        const ours = msg.sh[6] === myHitId && shuttle.lastHitter === myHitId; // on its way to the host: ours runs ahead, leave it
+        if (phaseChanged || msg.ph !== 'rally' || shuttle.lastHitter !== msg.sh[6] || state._shDrift >= (ours ? 45 : 4)) {
+          state._shDrift = 0;
           correctShuttle(() => { shuttle.x = targetShX; shuttle.y = targetShY; shuttle.z = targetShZ; });
           shuttle.vx = msg.sh[3]; shuttle.vy = msg.sh[4]; shuttle.vz = msg.sh[5];
         }
@@ -10355,7 +10371,7 @@ function setupConn(conn) {
         || (typeof msg.rc === 'number' && state.rallyCount !== msg.rc)
         || (typeof msg.br === 'number' && state.bestRally !== msg.br);
       state.p1Score = msg.sc[0]; state.p2Score = msg.sc[1]; state.p1Sets = msg.sc[2]; state.p2Sets = msg.sc[3];
-      if (typeof msg.rc === 'number') state.rallyCount = msg.rc;
+      if (typeof msg.rc === 'number' && !holdLocalHit) state.rallyCount = msg.rc;
       if (typeof msg.br === 'number') state.bestRally = msg.br;
       shuttle.inPlay = (msg.ph === 'rally');
       if (!(state.phase === 'readyWait' && msg.ph === 'readyWait')) state.phase = msg.ph;
@@ -15643,7 +15659,7 @@ function animate(now) {
     if (shuttleMesh && state.phase !== 'menu') {
       shuttleMesh.visible = true;
     }
-    const lagKeep = Math.exp(-(state.phase === 'serve' ? 9 : 16) * rawDt);
+    const lagKeep = Math.exp(-(state.phase === 'serve' ? 9 : state.mode === 'p2p' ? 10 : 16) * rawDt);
     shuttleLag.x *= lagKeep; shuttleLag.y *= lagKeep; shuttleLag.z *= lagKeep;
     const holder = state.phase === 'serve' && state.mode !== 'practice' ? (state.server === 1 ? p1 : p2) : null;
     const pinch = holder?.customIsTripo && holder.customFingerBones?.[(holder.handedness === 'left' ? 'R_' : 'L_') + 'Index2'];

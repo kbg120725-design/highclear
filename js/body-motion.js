@@ -346,6 +346,12 @@ const STROKES = {
     [0.21, [0, 0, -0.38, 0.16, 0.02, -0.28, 0.38, 0.06, 0.20, 0.84, 0.18, ...BALANCE]],
     [0.40, [0, 0, -0.24, 0.02, 0.24, -0.10, 0.02, 0.38, 0.34, -0.34, 0.74, ...BALANCE]],
     [0.62, [0, 0, -0.26, -0.14, 0.16, -0.14, -0.20, 0.30, 0.12, -0.30, 0.84, ...GUARD_ARM]], READY_END] },
+  // After any forehand overhead: down and across to the other hip, clear of the face.
+  fhFinish: { face: [0, 0, 1], keys: [
+    [0.26, [0, 0, -0.34, 0.08, 0.14, -0.34, 0.22, 0.34, -0.20, 0.62, 0.90, ...BALANCE]],
+    [0.40, [0, 0, -0.28, -0.06, 0.22, -0.16, -0.06, 0.40, 0.22, -0.28, 0.94, ...BALANCE]],
+    [0.56, [0, 0, -0.24, -0.16, 0.18, -0.02, -0.24, 0.30, 0.46, -0.66, 0.44, ...GUARD_ARM]],
+    [0.72, [0, 0, -0.26, -0.18, 0.14, -0.10, -0.22, 0.30, 0.30, -0.40, 0.76, ...GUARD_ARM]], READY_END] },
   fhDrive: { face: [0, 0, 1], keys: [
     [0.08, [0.22, -0.50, -0.36, -0.04, -0.02, -0.46, 0.02, 0.10, -0.78, 0.25, -0.44, ...BALANCE]],
     [0.34, [0.28, 0.04, -0.32, -0.06, 0.14, -0.36, -0.02, 0.32, -0.42, 0.06, 0.98, ...BALANCE]],
@@ -452,15 +458,20 @@ export function poseArms(p, name, pose, h, weight, target, targetWeight, dt, loo
   if (p.armGrip < 0.98) names.forEach((n, i) => { const b = bones[n].quaternion; b.copy(qTurn.fromArray(before[i]).slerp(b, p.armGrip)); });
 }
 
-// Overheads keep their joint-angle swing; near contact the whole arm tips so the strings meet the shuttle.
+// Overheads keep their joint-angle swing; around contact wrist, elbow and shoulder give way just enough for the strings to meet the shuttle.
+const tipOf = (racket, out) => out.set(0, RACKET_REACH, 0).applyMatrix4(racket.matrixWorld);
 export function meetShuttle(p, h, target, weight) {
-  const up = p.customBones[(h === 1 ? 'r' : 'l') + 'Arm'], racket = p.activeRacket;
-  up.updateWorldMatrix(true, true);
-  up.getWorldPosition(shoulder);
-  w1.set(0, RACKET_REACH, 0).applyMatrix4(racket.matrixWorld).sub(shoulder).normalize();
-  w2.subVectors(target, shoulder).normalize();
-  const angle = Math.min(1.1, w1.angleTo(w2)) * weight;
-  if (angle > 0.01) twist(up, axis.crossVectors(w1, w2).normalize(), angle);
+  if (weight <= 0) return;
+  const s = h === 1 ? 'r' : 'l', racket = p.activeRacket, chain = ['Hand', 'Fore', 'Arm'].map((k) => p.customBones[s + k]);
+  const before = chain.map((b) => b.quaternion.toArray());
+  chain[2].updateWorldMatrix(true, true);
+  for (let round = 0; round < 4; round++) for (const bone of chain) {
+    bone.getWorldPosition(shoulder);
+    const from = tipOf(racket, w1).sub(shoulder).normalize(), to = w2.subVectors(target, shoulder).normalize();
+    const angle = Math.min(bone === chain[0] ? 0.25 : 0.5, from.angleTo(to));
+    if (angle > 0.005) twist(bone, axis.crossVectors(from, to).normalize(), angle);
+  }
+  if (weight < 1) chain.forEach((b, i) => b.quaternion.copy(qTurn.fromArray(before[i]).slerp(b.quaternion, weight)));
 }
 
 // ---- Grip ----
