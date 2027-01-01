@@ -6475,7 +6475,7 @@ function evaluateShuttleReach(p) {
   const airBonus = p.onGround ? (p.diveT > 0 ? 0.30 : 0) : 0.24;
   const inLatBox    = relSide >= -(1.52 * reachMul + extra + airBonus * 0.5) && relSide <= (1.68 * reachMul + extra + airBonus * 0.5);
   const inDepthBox  = relAhead >= -(0.85 * reachMul + extra * 0.5 + airBonus * 0.4) && relAhead <= (1.76 * reachMul + extra + airBonus * 0.6);
-  const inHeightBox = relHeight >= 0.06 && relHeight <= (p.onGround ? 2.84 : 3.90);
+  const inHeightBox = relHeight >= 0.06 && relHeight <= 2.5; // racket tip at full stretch, feet on the floor or in the air
 
   const yWeight = p.onGround ? 0.88 : 0.72;
   let dist3D = Math.hypot(shuttle.x - sweetX, (shuttle.y - sweetY) * yWeight, shuttle.z - sweetZ);
@@ -7268,6 +7268,9 @@ function attemptHit(p, buttonType, aiAimX = null) {
     }
   }
 
+  // A lift from the front goes up over the opponent's racket first; poor timing costs depth, not height.
+  if ((shotType === 'under' || shotType === 'clear') && distToNet < 3.2) vy = Math.max(vy, 11.8);
+
   // Pro Driven Clear (attacking flat deep clear to back corner!), Counter-Drive, & Net-Push!
   shuttle.isCounterDrive = false;
   shuttle.isNetPush = false;
@@ -7291,7 +7294,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
     desiredNetY = NET_H + (1.02 - timingQ * 0.85);
     label = `⚡ ${aimDirWord}카운터 드라이브!`;
     fxColor = '#22d3ee';
-  } else if (_inWasSoft && Math.abs(p.z) < 2.55 && !isBad && (buttonType === 'smash' || buttonType === 'clear')) {
+  } else if (_inWasSoft && Math.abs(p.z) < 2.55 && !isBad && buttonType === 'smash' && shuttle.y >= 1.18) { // only a shuttle at net height can be pushed; the clear button always lifts
     shotType = 'smash';
     shuttle.isSmash = true;
     shuttle.isNetPush = true;
