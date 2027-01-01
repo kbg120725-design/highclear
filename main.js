@@ -10,9 +10,9 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './js/audio.js?v=500';
 import { applyCharacterLook, updateBlink } from './js/character-look.js?v=480';
 import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, strokePose, poseArms, meetShuttle, solveGrip, wristTakesTurn, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=600';
-import { createFirstMinute } from './js/first-minute.js?v=650';
+import { createFirstMinute } from './js/first-minute.js?v=670';
 import { createArenaCrowd } from './js/arena-crowd.js?v=480';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261217-r45';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=670';
 const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');
 if(hcInk43){hcInk43.name='HC 플라이트 마크';hcInk43.sym='HC';}
 
@@ -4599,7 +4599,7 @@ const state = {
   gfxQuality: 'high', tutorialActive: false, tutorialStep: 0,
   lessonIdx: 0, lessonHits: 0, machineDir: 'center', machineTimer: 0, machineCycle: 0,
   lastP1ShotType: '', lastP1WasJump: false, footworkIdx: 0, academyCompleted: false,
-  needHomeReturn: false, shotCourseTarget: null,
+  needHomeReturn: false, lessonTarget: null, lessonMenu: false,
   storyStageIdx: null, storyRivalName: '', storySpeedMul: null,
   maxSpeedKmh: 0, perfectCount: 0, smashWinners: 0, speedRadarTimer: 0,
 };
@@ -9565,7 +9565,7 @@ setInterval(()=>{
 const NET_BLOCKED='방은 찾았지만 두 기기의 통신망이 서로 연결을 막고 있어요. 두 기기를 같은 와이파이에 연결해 보세요.';
 function initP2P(role, code, retryCount=0, rank=null){
   if(!window.hcOnline474?.())return;
-  firstMinute.stop();
+  firstMinute.stop(); closeLessonMenu();
   if(rank&&!String(rank.id).startsWith('casual-')&&!window.currentUserData)return;
   const statusEl = document.getElementById('p2pStatus');
   if (typeof window.Peer !== 'function') {
@@ -13756,8 +13756,8 @@ function planNextMachineFeed() {
     apexY = 3.60 + ((tz - 1.75) / 4.50) * 1.80;
     flightT = 1.06 + (tz - 1.75) * 0.12;
   } else {
-    tx = (Math.random() - 0.5) * 0.45;
-    tz = (L.id === 'smash' || L.id === 'feint') ? 3.15 : (L.id === 'drop' ? 2.85 : 3.55);
+    tx = (Math.random() - 0.5) * 0.45 * (L.id === 'defend' ? 4 : 1);
+    tz = L.id === 'defend' ? 3.9 : (L.id === 'smash' || L.id === 'feint') ? 3.15 : (L.id === 'drop' ? 2.85 : 3.55);
   }
   if (L.id === 'smash' && dir === 'center') { apexY = 5.1; flightT = 1.45; }
   else if (L.id === 'drop' && dir === 'center') { apexY = 3.9; flightT = 1.24; }
@@ -13784,73 +13784,91 @@ function renderLessonHUD() {
   const ov = document.getElementById('tutorialOverlay');
   if (!ov) return;
   if (state.mode !== 'practice') { ov.classList.add('hidden'); return; }
-  const L = ACADEMY_LESSONS[state.lessonIdx] || ACADEMY_LESSONS[0];
-  document.getElementById('tutStepBadge').textContent = `L${state.lessonIdx + 1}/${ACADEMY_LESSONS.length}`;
-  document.getElementById('tutProgressBadge').textContent = `${Math.min(state.lessonHits, L.goal)}/${L.goal}`;
-  const ts = document.getElementById('tutTitleShort'); if (ts) ts.textContent = L.title;
-  const guideEl = document.getElementById('tutTitle');
-  if (guideEl) {
-    guideEl.className = 'text-[11px] sm:text-[11.5px] font-medium text-sky-200/95 leading-snug bg-slate-900/80 border border-sky-500/30 rounded-lg px-2 py-1';
-    guideEl.textContent = L.guide || '';
-  }
-  const crs = L.courses ? L.courses[Math.min(state.lessonHits, L.courses.length - 1)] : null;
-  state.shotCourseTarget = crs;
-  if (crs) {
-    shotTargetZone.visible = true;
-    shotTargetZone.position.set(crs.x, 0.026, crs.z);
-    document.getElementById('tutDesc').textContent = `🎯 목표 코스: [${crs.name}] — ${L.desc}`;
-  } else {
-    shotTargetZone.visible = false;
-    document.getElementById('tutDesc').textContent = L.desc;
-  }
-  homePosPad.visible = (state.mode === 'practice');
-  document.getElementById('tutCoachTip').textContent = L.tip;
-  const dirRow = document.getElementById('machineDirRow');
-  if (dirRow) dirRow.classList.toggle('hidden', L.id === 'footwork');
-  updateTutorialButtonHighlights();
-  ov.classList.remove('hidden');
+  const L = ACADEMY_LESSONS[state.lessonIdx];
+  document.getElementById('tutTitleShort').textContent = `${L.icon} ${L.title}`;
+  document.getElementById('tutPips').innerHTML = L.goal < 9 ? Array.from({ length: L.goal }, (_, i) => `<i class="${i < state.lessonHits ? 'on' : ''}"></i>`).join('') : '';
+  document.getElementById('machineDirRow').classList.toggle('hidden', L.id !== 'free');
+  state.lessonTarget = L.targets ? L.targets[state.lessonHits % L.targets.length] : null;
+  shotTargetZone.visible = Boolean(state.lessonTarget);
+  if (state.lessonTarget) shotTargetZone.position.set(state.lessonTarget.x, 0.026, state.lessonTarget.z);
+  homePosPad.visible = L.id === 'multi' || L.id === 'free';
+  ov.classList.toggle('hidden', state.lessonMenu);
+  cueLesson();
 }
 
-function updateTutorialButtonHighlights() {
-  const joyEl = document.getElementById('joyZone');
-  const btnJump = document.getElementById('btnJumpTouch');
-  const btnClear = document.querySelector('#touchControls button[data-act="clear"]');
-  const btnDrop = document.querySelector('#touchControls button[data-act="drop"]');
-  const btnSmash = document.querySelector('#touchControls button[data-act="smash"]');
-  [joyEl, btnJump, btnClear, btnDrop, btnSmash].forEach((el) => el?.classList.remove('tut-blink'));
-  if (state.mode !== 'practice') return;
+// Until the first success the hand shows what to press; the words come back after a miss.
+function cueLesson(word = '') {
   const L = ACADEMY_LESSONS[state.lessonIdx];
-  if (!L) return;
-  if (L.id === 'footwork' || L.id === 'course') joyEl?.classList.add('tut-blink');
-  else if (L.id === 'clear' || L.id === 'drivenClear') btnClear?.classList.add('tut-blink');
-  else if (L.id === 'drop' || L.id === 'feint') btnDrop?.classList.add('tut-blink');
-  else if (L.id === 'smash') {
-    btnJump?.classList.add('tut-blink');
-    btnSmash?.classList.add('tut-blink');
+  if (state.lessonMenu || L.id === 'free') { firstMinute.cue(null); return; }
+  let hand = state.lessonHits > 0 ? null : L.hand, drag = L.hold ? 'hold' : '';
+  if (L.id === 'smash' && hand && !p1.onGround) hand = 'smash';
+  if (L.id === 'serve') {
+    const long = state.lessonHits % 2 === 1, keys = matchMedia('(hover:hover) and (pointer:fine)').matches; // on a keyboard G serves long and H short
+    hand = state.phase === 'serve' && state.lessonHits < 2 ? (long && !keys && p1.joyInput.y > -0.25 ? 'joy' : 'serve') : null;
+    drag = !long ? '' : hand === 'joy' ? 'top' : 'long';
+    word = word || (state.phase !== 'serve' ? '' : long ? (keys ? '길게!' : '위로 밀고 길게!') : state.lessonHits ? '짧게!' : '노란색일 때!');
+  } else if (hand === 'joy') {
+    const to = L.id === 'footwork' ? footworkPad.position.x - p1.x : L.id === 'course' ? state.lessonTarget.x : shuttle.x - p1.x;
+    drag = to < 0 ? 'left' : 'right';
   }
+  firstMinute.cue(hand, word, drag);
+}
+
+function openLessonMenu() {
+  state.lessonMenu = true;
+  shuttle.inPlay = false; shuttle.y = -5; state.phase = 'rally';
+  landingRing.visible = false; shuttleFloorShadow.visible = false; footworkPad.visible = false;
+  const done = userProfile.lessonsDone || {};
+  const grid = document.getElementById('lessonGrid');
+  grid.innerHTML = ACADEMY_LESSONS.map((L, i) => `<button type="button" data-lesson="${i}" class="${done[L.id] ? 'done' : ''}${L.id === 'free' ? ' wide' : ''}"><span>${L.icon}</span><b>${L.title}</b>${done[L.id] ? '<em aria-label="완료">✓</em>' : ''}</button>`).join('');
+  grid.querySelectorAll('button').forEach((b) => { b.onclick = () => { audio.ensure(); selectLesson(Number(b.dataset.lesson)); }; });
+  const left = ACADEMY_LESSONS.filter((L) => L.goal < 9 && !done[L.id]).length;
+  document.getElementById('lessonLeft').textContent = left ? `${left}개 남았어요` : '모두 완료! 👏';
+  document.getElementById('lessonMenu').hidden = false;
+  renderLessonHUD();
+}
+function closeLessonMenu() {
+  state.lessonMenu = false;
+  document.getElementById('lessonMenu').hidden = true;
 }
 
 function selectLesson(idx) {
+  closeLessonMenu();
   state.lessonIdx = Math.max(0, Math.min(ACADEMY_LESSONS.length - 1, idx));
   state.lessonHits = 0;
   state.footworkIdx = 0;
   state.machineTimer = 1.15;
   state.machineCycle = 0;
   const L = ACADEMY_LESSONS[state.lessonIdx];
-  setMachineDir(L.defaultDir);
+  setMachineDir(L.dir || 'center');
   p1.x = 0; p1.y = 0; p1.z = 3.2; p1.vx = 0; p1.vz = 0; p1.onGround = true; p1.emote = null;
-  shuttle.inPlay = false; shuttle.x = 0; shuttle.y = 1.25; shuttle.z = -3.5; shuttle.vx = 0; shuttle.vy = 0; shuttle.vz = 0;
+  shuttle.inPlay = false; shuttle.x = 0; shuttle.y = -5; shuttle.z = -3.5; shuttle.vx = 0; shuttle.vy = 0; shuttle.vz = 0;
   state.shuttleTrail = [];
   state.phase = 'rally';
+  shuttleMachine.group.visible = L.id !== 'serve';
   footworkPad.visible = (L.id === 'footwork');
   if (L.id === 'footwork') {
     const ft = FOOTWORK_TARGETS[0];
     footworkPad.position.set(ft.x, 0.025, ft.z);
-  } else {
-    planNextMachineFeed();
-  }
+  } else if (L.id === 'serve') practiceServe();
+  else planNextMachineFeed();
+  updateHud();
   renderLessonHUD();
-  showCallout(`🎓 ${L.title}`, 'bg-amber-400 border-slate-950 text-slate-950');
+  cueLesson(L.id === 'serve' ? '' : L.cue);
+}
+// One serve from alternating sides, as in a match.
+function practiceServe() {
+  state.server = 1; state.p1Score = state.lessonHits; state.p2Score = 0;
+  resetServePosition();
+}
+function finishLesson(L) {
+  userProfile.lessonsDone = { ...userProfile.lessonsDone, [L.id]: true };
+  if (!userProfile.tutorialDone && ACADEMY_LESSONS.every((x) => x.goal > 9 || userProfile.lessonsDone[x.id])) { userProfile.tutorialDone = true; hcGrant(30); }
+  saveProfile();
+  audio.playWin(); spawnConfetti(40);
+  firstMinute.cue(null, '성공!', '', true);
+  state.machineTimer = 99;
+  setTimeout(() => { if (state.mode === 'practice' && ACADEMY_LESSONS[state.lessonIdx] === L && !state.lessonMenu) openLessonMenu(); }, 1500);
 }
 
 function launchMachineShuttle() {
@@ -13866,11 +13884,13 @@ function launchMachineShuttle() {
   shuttleMachine.ledMat.color.setHex(0x34d399);
 
   shuttle.x = startX; shuttle.y = 1.32; shuttle.z = startZ;
-  const vel = aimVelocityToTarget(startX, startZ, tx, tz, flightT, 'normal');
+  const hard = L.id === 'defend'; // a smash from the machine: fast and falling, but playable
+  const vel = aimVelocityToTarget(startX, startZ, tx, tz, hard ? 0.8 : flightT, hard ? 'smash' : 'normal');
   shuttle.vx = vel.vx; shuttle.vz = vel.vz;
-  shuttle.vy = Math.max(7.2, Math.min(10.8, (apexY - 1.32) * 2.15 + 1.8));
+  shuttle.vy = hard ? 2.2 : Math.max(7.2, Math.min(10.8, (apexY - 1.32) * 2.15 + 1.8));
+  if (hard) shuttle.y = 2.6;
   shuttle.inPlay = true; shuttle.lastHitter = 2; shuttle.hitLockTimer = 0.06;
-  shuttle.isSmash = false; shuttle.shotStyle = 'clear'; shuttle.hitGrade = 'good';
+  shuttle.isSmash = hard; shuttle.shotStyle = hard ? 'smash' : 'clear'; shuttle.hitGrade = 'good';
   shuttle.isChanceBall = (L.id === 'smash'); shuttle.chanceNotified = false;
   state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
   state.rallyCount = 1;
@@ -13889,7 +13909,8 @@ function finishFirstMinute() {
   saveProfile();
 }
 function startFirstMinute() {
-  startTutorial();
+  enterPractice();
+  closeLessonMenu();
   document.getElementById('tutorialOverlay')?.classList.add('hidden');
   homePosPad.visible = false; shotTargetZone.visible = false;
   firstMinute.start(pendingInviteRoom ? '친구 방으로 가기' : undefined);
@@ -13906,71 +13927,32 @@ const mustLearn = () => SCHOOL && !userProfile.firstMinuteDone; // school: every
 
 function handlePracticePoint(winnerId, reasonText) {
   if (firstMinute.active) return firstMinute.landed();
-  const L = ACADEMY_LESSONS[state.lessonIdx] || ACADEMY_LESSONS[0];
+  const L = ACADEMY_LESSONS[state.lessonIdx];
   shuttle.inPlay = false;
   state.machineTimer = 1.25;
   planNextMachineFeed();
-  if (L.id === 'footwork') return;
-  if (winnerId === 1) {
-    let matched = false, hint = '';
-    if (L.id === 'clear') {
-      matched = (state.lastP1ShotType === 'clear' || state.lastP1ShotType === 'under');
-      if (!matched) hint = '인(IN) 성공! 이번엔 ☁️ 클리어(G)로 쳐보세요!';
-    } else if (L.id === 'drop') {
-      matched = (state.lastP1ShotType === 'drop' || state.lastP1ShotType === 'hairpin');
-      if (!matched) hint = '인(IN) 성공! 이번엔 🍃 드롭(H)으로 쳐보세요!';
-    } else if (L.id === 'smash') {
-      matched = (state.lastP1ShotType === 'jumpSmash' || (state.lastP1ShotType === 'smash' && state.lastP1WasJump));
-      if (!matched) hint = '좋아요! ⬆ 점프(Space) 후 공중에서 🔥 스매시(F)를 눌러보세요!';
-    } else if (L.id === 'feint') {
-      matched = (state.lastP1ShotType === 'feint');
-    } else if (L.id === 'drivenClear') {
-      matched = Boolean(state.lastP1WasDrivenClear);
-      if (!matched) hint = '점프 중 🍃 드롭 또는 🍃 드롭 길게(PC E키)로 페인트를 써보세요!';
-    } else {
-      matched = true;
-    }
-    if (matched && state.shotCourseTarget) {
-      const dCourse = Math.hypot(shuttle.x - state.shotCourseTarget.x, shuttle.z - state.shotCourseTarget.z);
-      if (dCourse > 1.75) {
-        matched = false;
-        hint = `인(IN) 성공! 이번엔 방향키로 [${state.shotCourseTarget.name}] 노란 원 쪽을 노려보세요!`;
-      }
-    }
-    if (matched) {
-      state.lessonHits++;
-      audio.playScore(true);
-      renderLessonHUD();
-      if (state.lessonHits >= L.goal) {
-        if (state.lessonIdx < ACADEMY_LESSONS.length - 1) {
-          audio.playWin(); spawnConfetti(28);
-          showCallout(`🎉 ${L.title} 클리어! 다음 레슨으로 이동!`, 'bg-emerald-400 border-slate-950 text-slate-950');
-          setTimeout(() => { if (state.mode === 'practice') selectLesson(state.lessonIdx + 1); }, 1350);
-          state.machineTimer = 2.6;
-        } else {
-          audio.playWin(); spawnConfetti(55);
-          if (!userProfile.tutorialDone) {
-            userProfile.tutorialDone = true;
-      hcGrant(30);
-            saveProfile();
-            showCallout('🎓 아카데미 전체 수료! 보너스 +30 EXP (계속 자유 연습 가능!)', 'bg-amber-400 border-slate-950 text-slate-950');
-          } else {
-            showCallout('🔥 종합 훈련 완벽 달성! 머신 방향을 바꿔가며 계속 연습해보세요!', 'bg-amber-400 border-slate-950 text-slate-950');
-          }
-        }
-      } else {
-        showCallout(`✅ 나이스 샷! (${state.lessonHits}/${L.goal})`, 'bg-emerald-950/95 border-emerald-400 text-emerald-200');
-      }
-    } else {
-      showCallout(hint, 'bg-amber-950/95 border-amber-400 text-amber-200');
-    }
-  } else {
-    audio.playShuttleFloorBounce();
-    showCallout(`${reasonText} · 다시 머신이 올려줍니다!`, 'bg-slate-900/95 border-slate-500 text-slate-200');
+  if (state.lessonMenu || state.lessonHits >= L.goal) return;
+  const shot = state.lastP1ShotType, goal = state.lessonTarget, far = Math.abs(shuttle.z);
+  let hint = '한 번 더!';
+  let good = winnerId === 1;
+  if (good) {
+    const wanted = {
+      clear: shot === 'clear' || shot === 'under', drop: shot === 'drop' || shot === 'hairpin', feint: shot === 'feint',
+      drivenClear: state.lastP1WasDrivenClear, smash: shot === 'jumpSmash' || (shot === 'smash' && state.lastP1WasJump),
+      serve: state.lessonHits % 2 ? far > 5 : far < 3.6,
+    }[L.id];
+    if (wanted === false) { good = false; hint = L.cue; }
+    else if (goal && Math.hypot(shuttle.x - goal.x, shuttle.z - goal.z) > goal.r) { good = false; hint = L.id === 'clear' ? '더 깊게!' : L.id === 'drop' ? '더 짧게!' : goal.x < 0 ? '왼쪽으로!' : '오른쪽으로!'; }
   }
+  if (!good) { audio.playShuttleFloorBounce(); if (L.id !== 'free') cueLesson(hint); return; }
+  state.lessonHits++;
+  audio.playScore(true);
+  renderLessonHUD();
+  if (state.lessonHits >= L.goal) finishLesson(L);
+  else if (L.id !== 'free') firstMinute.cue(null, '좋아요!', '', true);
 }
 
-function startTutorial() {
+function enterPractice() {
   state.mode = 'practice';
   state.tutorialActive = true;
   state.paused = false;
@@ -13987,7 +13969,10 @@ function startTutorial() {
   document.getElementById('reviewOverlay')?.classList.add('hidden');
   document.getElementById('emoteBar')?.classList.add('hidden'); document.getElementById('emoteDock')?.classList.add('hidden');
   updateHud();
-  selectLesson(0);
+}
+function startTutorial() {
+  enterPractice();
+  openLessonMenu();
 }
 
 function advanceTutorial() { /* Handled by selectLesson & handlePracticePoint */ }
@@ -14115,7 +14100,7 @@ function resetArmedShotButtons() {
 }
 
 function startMatch(mode = state.mode) {
-  firstMinute.stop();
+  firstMinute.stop(); closeLessonMenu();
   beginResultCycle();
   if (mode !== 'p2p') {
     document.getElementById('spectatorHudBar')?.classList.add('hidden');
@@ -14160,7 +14145,6 @@ function startMatch(mode = state.mode) {
   }
   p2.root.visible = true; p2.groundRing.visible = true;
   shuttleMachine.group.visible = false; footworkPad.visible = false; shotTargetZone.visible = false; homePosPad.visible = false; state.needHomeReturn = false;
-  if (typeof updateTutorialButtonHighlights === 'function') updateTutorialButtonHighlights();
   const _sb = document.getElementById('mainScoreboard'); if (_sb) { _sb.classList.remove('hidden'); _sb.style.boxShadow = ''; } state.slowMoTimer = 0;
   document.getElementById('topRightHudBar')?.classList.remove('hidden');
   if (p1 && p1.groundRing) p1.groundRing.visible = true;
@@ -14528,7 +14512,7 @@ function clearShopPreview() {
 }
 
 function showLobbyScreen(view = 'home') {
-  firstMinute.stop();
+  firstMinute.stop(); closeLessonMenu();
   resetArmedShotButtons();
   if (state.fxPreviewActive) closeFxPreviewModal(false);
   state.lobbyView = view;
@@ -14790,17 +14774,14 @@ document.querySelectorAll('.diff-btn').forEach((b) => { b.onclick = () => { appl
 document.querySelectorAll('.pts-btn').forEach((b) => { b.onclick = () => { applyPtsSelection(b.dataset.pts); saveProfile(); }; });
 document.getElementById('btnOpenRecord').onclick = () => showLobbyScreen('settings');
 document.getElementById('btnStartTutorial').onclick = () => { audio.ensure(); if (userProfile.firstMinuteDone) startTutorial(); else startFirstMinute(); };
-document.getElementById('btnLessonPrev').onclick = () => { if (state.mode === 'practice') selectLesson(state.lessonIdx - 1); };
-document.getElementById('btnLessonNext').onclick = () => { if (state.mode === 'practice') selectLesson(state.lessonIdx + 1); };
+document.getElementById('btnLessonList').onclick = openLessonMenu;
+document.getElementById('btnLessonHome').onclick = () => executeReturnToLobbyHome();
 document.querySelectorAll('.mdir-btn').forEach((b) => {
   b.onclick = () => {
     setMachineDir(b.dataset.mdir);
     showCallout(`🤖 머신 코스: ${b.textContent}`, 'bg-amber-950/95 border-amber-400 text-amber-200');
   };
 });
-document.getElementById('btnSkipTutorial').onclick = () => {
-  document.getElementById('btnMenu').click();
-};
 document.querySelectorAll('[data-hcgfx]').forEach(b=>b.onclick=()=>applyGraphicsQuality(b.dataset.hcgfx));
 document.getElementById('btnCopyRoomLink').onclick = () => {
   if (!state.p2pRoomCode) return;
@@ -15291,7 +15272,6 @@ function executeReturnToLobbyHome() {
   if (state.mode === 'p2p') cleanupP2P();
   p2.root.visible = true; p2.groundRing.visible = true;
   shuttleMachine.group.visible = false; footworkPad.visible = false; shotTargetZone.visible = false; homePosPad.visible = false; state.needHomeReturn = false;
-  if (typeof updateTutorialButtonHighlights === 'function') updateTutorialButtonHighlights();
   const _sb = document.getElementById('mainScoreboard'); if (_sb) { _sb.classList.remove('hidden'); _sb.style.boxShadow = ''; } state.slowMoTimer = 0;
   document.getElementById('topRightHudBar')?.classList.remove('hidden');
   if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = true;
@@ -15468,6 +15448,11 @@ function animate(now) {
       dt = rawDt * 0.35;
     }
     if (firstMinute.active) dt *= firstMinute.scale();
+    else if (state.mode === 'practice' && !state.lessonMenu) {
+      if (state.lessonHits === 0 || ACADEMY_LESSONS[state.lessonIdx].id === 'serve') cueLesson();
+      // the first time, more time to see it coming
+      if (state.lessonHits === 0 && shuttle.inPlay && shuttle.lastHitter === 2 && ACADEMY_LESSONS[state.lessonIdx].goal < 9 && evaluateShuttleReach(p1).dist3D < 2.6) dt *= 0.5;
+    }
     if (state.mode === 'p2p' && state.conn && state.conn.open) {
       if (state.phase === 'rally' || state.phase === 'serve') refreshMovement(now);
       state.p2pPingTimer += rawDt;
@@ -15547,37 +15532,33 @@ function animate(now) {
           }
         }
         if (firstMinute.active) firstMinute.step(FIXED_DT, now);
-        else if (state.mode === 'practice') {
+        else if (state.mode === 'practice' && !state.lessonMenu) {
           const curL = ACADEMY_LESSONS[state.lessonIdx] || ACADEMY_LESSONS[0];
           if (curL.id === 'footwork') {
             const ft = FOOTWORK_TARGETS[state.footworkIdx % FOOTWORK_TARGETS.length];
             const pulse = 1.0 + Math.sin(now * 0.009) * 0.14;
             footworkPad.scale.setScalar(pulse);
-            if (Math.hypot(p1.x - ft.x, p1.z - ft.z) < 0.62) {
+            if (state.lessonHits < curL.goal && Math.hypot(p1.x - ft.x, p1.z - ft.z) < 0.62) {
               state.lessonHits++;
               state.footworkIdx++;
               audio.playScore(true);
-              renderLessonHUD();
-              if (state.lessonHits >= curL.goal) {
-                audio.playWin(); spawnConfetti(24);
-                showCallout('🎉 기본 풋워크 완료! 이제 머신 타격 레슨으로 갑니다!', 'bg-emerald-400 border-slate-950 text-slate-950');
-                selectLesson(1);
-              } else {
+              if (state.lessonHits >= curL.goal) { footworkPad.visible = false; renderLessonHUD(); finishLesson(curL); }
+              else {
                 const nxt = FOOTWORK_TARGETS[state.footworkIdx % FOOTWORK_TARGETS.length];
                 footworkPad.position.set(nxt.x, 0.025, nxt.z);
-                showCallout(`✅ 도달! 다음 목표 원으로 이동 (${state.lessonHits}/${curL.goal})`, 'bg-emerald-950/95 border-emerald-400 text-emerald-200');
+                renderLessonHUD();
               }
             }
           } else {
             if (shuttle.inPlay) {
               updateShuttlePhysics(FIXED_DT);
-            } else {
+            } else if (state.phase === 'rally') {
               landingRing.visible = false; shuttleFloorShadow.visible = false;
               state.machineTimer -= FIXED_DT;
               if (state.machineTimer < 0.48 && state.machineTimer > 0) {
                 shuttleMachine.ledMat.color.setHex(Math.floor(now / 90) % 2 === 0 ? 0xfacc15 : 0xf97316);
               }
-              if (state.machineTimer <= 0) launchMachineShuttle();
+              if (state.machineTimer <= 0) { if (curL.id === 'serve') { practiceServe(); cueLesson(); } else launchMachineShuttle(); }
             }
           }
           if (shotTargetZone.visible) {

@@ -1,9 +1,10 @@
 // The first minute of play: no reading. The world stops when the shuttle arrives and only the control to touch is lit.
 const SHOTS = {
-  clear: { word: '높이 멀리!', key: 'G' },
-  drop: { word: '살짝 톡!', key: 'H' },
-  smash: { word: '세게 쾅!', key: 'F' },
+  clear: { word: '높이 멀리!' },
+  drop: { word: '살짝 톡!' },
+  smash: { word: '세게 쾅!' },
 };
+const KEYS = { clear: 'G', drop: 'H', smash: 'F', jump: 'Space', serve: 'H' };
 // stop: the world waits for the press. Otherwise it only slows down a little.
 const STEPS = [
   { move: { x: -1.7, z: 3.3 } }, { move: { x: 1.5, z: 2.1 } },
@@ -48,14 +49,14 @@ export function createFirstMinute({ state, player, shuttle, ring, machine, aim, 
     root.classList.toggle('fm-move', target === 'joy'); // keep the court bright: that is where to look
     if (word) say(word);
     if (!target) return;
-    const node = target === 'joy' ? document.getElementById('joyZone') : document.querySelector(`#rallyButtonsWrap [data-act="${target}"]`);
+    const node = target === 'joy' ? document.getElementById('joyZone') : document.querySelector(`#rightActionPad [data-act="${target}"]`);
     const box = node.getBoundingClientRect(), size = Math.max(box.width, box.height) + 18;
     const x = box.left + box.width / 2, y = box.top + box.height / 2;
     Object.assign(el('light').style, { width: size + 'px', height: size + 'px', left: x - size / 2 + 'px', top: y - size / 2 + 'px' });
     Object.assign(el('hand').style, { left: x + 'px', top: y + 'px' });
     el('hand').dataset.drag = drag;
-    el('hand').classList.toggle('above', !drag && !hasKeys && y + 88 > innerHeight); // no room below the lowest buttons
-    root.querySelector('kbd').textContent = !hasKeys ? '' : target === 'joy' ? { left: '←', right: '→', up: '↑ →' }[drag] || '← →' : SHOTS[target].key;
+    el('hand').classList.toggle('above', (!drag || drag === 'hold' || drag === 'long') && !hasKeys && y + 88 > innerHeight); // no room below the lowest buttons
+    root.querySelector('kbd').textContent = !hasKeys ? '' : target === 'joy' ? { left: '←', right: '→', up: '↑ →', top: '↑' }[drag] || '← →' : drag === 'hold' ? { clear: 'R', drop: 'E' }[target] : drag === 'long' ? 'G' : KEYS[target];
   }
   function enter() {
     misses = 0; won = false; timer = 0.5;
@@ -90,6 +91,7 @@ export function createFirstMinute({ state, player, shuttle, ring, machine, aim, 
   }
   me.start = (playLabel = '첫 경기 하기') => {
     el('play').textContent = playLabel;
+    me.uncue();
     me.active = true; at = 0; root.hidden = false; el('end').hidden = true; shown = '';
     document.body.classList.add('fm');
     player.x = 0; player.z = 3.2; player.y = 0; player.vx = player.vz = 0;
@@ -97,6 +99,7 @@ export function createFirstMinute({ state, player, shuttle, ring, machine, aim, 
     enter();
   };
   me.stop = () => {
+    me.uncue();
     if (!me.active) return;
     me.active = false; root.hidden = true; ring.visible = false; shuttle.inPlay = false;
     state.phase = 'menu'; // a room only lets in someone who is not playing
@@ -145,6 +148,17 @@ export function createFirstMinute({ state, player, shuttle, ring, machine, aim, 
     misses++; timer = 0.5; point(null); say('한 번 더!');
   };
   addEventListener('resize', () => { shown = ''; if (me.active && step()?.move && !won) point('joy', '원으로 가요!', step().move.x < player.x ? 'left' : 'up'); });
+  // The same hand and words for the lessons: no dimming, no progress badges. Words fade by themselves.
+  let fade = 0;
+  me.cue = (target, word = '', drag = '', good = false) => {
+    if (me.active) return;
+    root.hidden = false; root.classList.add('fm-cue');
+    point(target, '', drag);
+    if (!word || (word === el('word').textContent && el('word').classList.contains('show'))) return;
+    say(word, good); el('word').classList.add('show');
+    clearTimeout(fade); fade = setTimeout(() => el('word').classList.remove('show'), good ? 1000 : 2400);
+  };
+  me.uncue = () => { clearTimeout(fade); root.classList.remove('fm-cue', 'pointing', 'fm-move'); el('word').classList.remove('show'); shown = ''; if (!me.active) root.hidden = true; };
   const leave = (next) => () => { me.stop(); next(); };
   el('skip').onclick = leave(onHome); el('home').onclick = leave(onHome); el('play').onclick = leave(onPlay);
   return me;
