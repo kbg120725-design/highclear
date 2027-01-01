@@ -12,7 +12,7 @@ import { applyCharacterLook, updateBlink } from './js/character-look.js?v=480';
 import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, strokePose, poseArms, meetShuttle, solveGrip, wristTakesTurn, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=600';
 import { createFirstMinute } from './js/first-minute.js?v=690';
 import { createArenaCrowd } from './js/arena-crowd.js?v=480';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=691';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=720';
 const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');
 if(hcInk43){hcInk43.name='HC 플라이트 마크';hcInk43.sym='HC';}
 
@@ -3343,18 +3343,19 @@ function getJerseyGraphicStamp(key) {
   if (_jerseyStampCache.has(key)) return _jerseyStampCache.get(key);
   const cv = document.createElement('canvas');
   let W = 128, H = 128;
-  if (key === 'korea_back') { W = 320; H = 160; }
+  const isBack = key === 'korea_back' || key === 'hc_back_w' || key === 'hc_back_b';
+  if (isBack) { W = 320; H = 160; }
   else if (key === 'taegeuk' || key === 'chest_logo_w' || key === 'chest_logo_b') { W = 128; H = 80; }
   cv.width = W; cv.height = H;
   const g = cv.getContext('2d', { willReadFrequently: true });
   g.clearRect(0, 0, W, H);
 
-  if (key === 'korea_back') {
-    g.fillStyle = '#ffffff';
-    g.font = '900 58px "Arial Black", Impact, sans-serif';
+  if (isBack) {
+    g.fillStyle = key === 'hc_back_b' ? '#111827' : '#ffffff';
+    g.font = key === 'korea_back' ? '900 58px "Arial Black", Impact, sans-serif' : '900 44px "Arial Black", Impact, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText('K O R E A', W / 2, 52);
+    g.fillText(key === 'korea_back' ? 'K O R E A' : 'HIGHCLEAR', W / 2, 52, W - 16);
     drawHC43(g,W/2,112,76);
   } else if (key === 'taegeuk') {
     g.fillStyle = '#ffffff';
@@ -3395,6 +3396,78 @@ function sampleJerseyStamp(stamp, u, v) {
   return [r, g, b, a];
 }
 
+// Measured from each model's shoe: turn-out angle, width range, heel-to-toe range, sole top at heel/toe, collar height.
+const SHOE_FIT = {
+  male:    [0.18, 0.0450, 0.1291, -0.0630, 0.1045, 0.0185, 0.0185, 0.068],
+  female:  [0.08, 0.0352, 0.1113, -0.0340, 0.1182, 0.0290, 0.0165, 0.074],
+  male2:   [0.19, 0.0477, 0.1309, -0.0706, 0.1075, 0.0210, 0.0210, 0.071],
+  female2: [0.08, 0.0394, 0.1189, -0.0556, 0.1213, 0.0340, 0.0170, 0.075],
+};
+const _shoeRgb = [0, 0, 0];
+function paintShoeTexel(style, c1, c2, c3, gKey, x, h, z) {
+  const [yaw, l0, l1, a0, a1, soleHeel, soleToe, collar] = SHOE_FIT[gKey] || SHOE_FIT.male;
+  const cs = Math.cos(yaw), sn = Math.sin(yaw);
+  const u = (x * sn + z * cs - a0) / (a1 - a0);              // 0 = heel, 1 = toe
+  const lat = (x * cs - z * sn - l0) / (l1 - l0) * 2 - 1;    // -1 = inner side, 1 = outer side
+  const sm = (e0, e1, v) => { const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  const o = _shoeRgb;
+  const mix = (c, k) => { for (let n = 0; n < 3; n++) o[n] += (c[n] - o[n]) * k; };
+  const dim = (k) => { o[0] *= k; o[1] *= k; o[2] *= k; };
+  const WHITE = [246, 248, 252];
+  const top = u > 0.46 ? 0.097 : collar + 0.005 * sm(0.14, 0.04, u);
+  if (h > top) { // sock: white with one clean stripe in the shoe colour
+    o[0] = 246; o[1] = 248; o[2] = 252;
+    mix(c2, sm(0.1, 0.101, h) * (1 - sm(0.106, 0.107, h)));
+    return o;
+  }
+  const sole = soleHeel + (soleToe - soleHeel) * sm(0.15, 0.75, u);
+  o[0] = c1[0]; o[1] = c1[1]; o[2] = c1[2];
+  const al = Math.abs(lat);
+  if (u > 0.3 && Math.sin(u * 250) * Math.sin(lat * 62) > 0.45) dim(0.9);       // breathable mesh
+  mix(c2, 1 - sm(0.17, 0.185, u - (h - sole) * 1.6));                           // heel counter
+  const s = (u - 0.2) / 0.5, v = (h - sole) / (collar - sole);                  // side panel, both 0..1
+  if (s > 0 && s < 1 && al > 0.42 && v > 0.08) {
+    const fade = sm(0, 0.05, s) * sm(1, 0.95, s) * sm(0.08, 0.13, v);
+    const line = (d, w) => 1 - sm(w, w + 0.035, Math.abs(d));
+    if (style === 'wind') {
+      for (let n = 0; n < 3; n++) mix(c3, fade * line(v - (0.24 + n * 0.2 + 0.3 * (s - 0.35) ** 2 - n * s * 0.16), 0.035));
+    } else if (style === 'sprint') {
+      const k = s * 3.2 - v * 0.9; if (k > 0 && k < 3) mix(Math.floor(k) === 1 ? c3 : c2, fade * line(k - Math.floor(k) - 0.4, 0.2) * sm(0.86, 0.8, v));
+    } else if (style === 'flame') {
+      const k = s * 4; const tip = 0.2 + 0.62 * (1 - s * 0.7) * Math.pow(k - Math.floor(k), 1.4);
+      mix(c2, fade * sm(tip, tip - 0.05, v)); mix([250, 190, 60], fade * sm(tip - 0.26, tip - 0.31, v));
+    } else if (style === 'jump') {
+      const crest = 0.42 + 0.2 * Math.sin(s * 7.5); const t = sm(0.1, 0.9, s);
+      mix([c3[0] + (c2[0] - c3[0]) * t, c3[1] + (c2[1] - c3[1]) * t, c3[2] + (c2[2] - c3[2]) * t], fade * sm(crest, crest - 0.05, v));
+      mix(WHITE, fade * line(v - crest - 0.07, 0.015));
+    } else if (style === 'cloud') {
+      let d = 9; for (const [cx, cy, r] of [[0.2, 0.3, 0.17], [0.4, 0.44, 0.23], [0.63, 0.38, 0.19], [0.8, 0.28, 0.13]]) d = Math.min(d, Math.hypot((s - cx) * 1.5, v - cy) - r);
+      if (s > 0.2 && s < 0.8) d = Math.min(d, Math.abs(v - 0.24) - 0.1);
+      mix(c3, sm(0.03, 0, d));
+    } else if (style === 'star') {
+      const dx = (s - 0.42) * 1.6, dy = v - 0.45; const a = Math.atan2(dx, dy) / (Math.PI * 0.4);
+      const k = Math.abs(a - Math.round(a)) * 2;
+      mix(c3, sm(0.03, 0, Math.hypot(dx, dy) - (0.33 - 0.19 * k)));
+    } else if (style === 'wing') {
+      const dx = s - 0.02, dy = v - 0.12; const a = Math.atan2(dy, dx * 1.3) / 0.27, r = Math.hypot(dx * 1.3, dy);
+      if (a > 0 && a < 4) mix(c3, line(a - Math.floor(a) - 0.5, 0.3) * sm(0.14, 0.18, r) * sm(1.12 - Math.floor(a) * 0.14, 1.07 - Math.floor(a) * 0.14, r));
+    }
+  }
+  if (u > 0.4 && u < 0.8 && al < 0.5) {                                          // tongue, laces and eyelet edge
+    const half = 0.36 - 0.1 * sm(0.5, 0.8, u), inside = 1 - sm(half, half + 0.03, al), zone = inside * sm(0.8, 0.785, u);
+    mix(c2, zone); if (zone > 0.5) dim(0.82);
+    const k = (u - 0.47) / 0.065;
+    if (k > 0 && k < 5) mix(WHITE, zone * (1 - sm(0.24, 0.32, Math.abs(k - Math.floor(k) - 0.5 + al * 0.25))));
+  }
+  if (h > sole && u < 0.45) { mix(c2, sm(top - 0.008, top - 0.0072, h)); if (Math.abs(h - top + 0.0076) < 0.0007) dim(0.7); }
+  mix(c2, sm(sole + 0.011 + (u - 0.9) * 0.05, sole + 0.01 + (u - 0.9) * 0.05, h) * sm(0.8, 0.815, u));  // toe guard
+  if (h > sole && h < sole + 0.0012) dim(0.62);
+  mix(WHITE, sm(sole, sole - 0.0008, h));
+  if (Math.abs(h - sole * 0.58) < 0.0009) mix(c2, 0.95);
+  mix(c2, sm(0.0062, 0.0052, h));
+  return o;
+}
+
 function applyTripoDynamicTexture(p, gear) {
   if (!p || !p.customModel || !p.customIsTripo) return;
   const g = gear || p._lastGearSet;
@@ -3431,7 +3504,7 @@ function applyTripoDynamicTexture(p, gear) {
 
   let dynTex = _tripoDynTexCache.get(texKey);
   if (!dynTex) {
-    const { S, baseData, region, normY, normX, posXMap, posYMap, posZMap } = mask;
+    const { S, baseData, region, normY, posXMap, posYMap, posZMap } = mask;
     const out = (SHOP_ITEMS.outfit || []).find((x) => x.id === outId) || SHOP_ITEMS.outfit[0];
     const shoe = (SHOP_ITEMS.shoe || []).find((x) => x.id === shoeId) || SHOP_ITEMS.shoe[0];
     const slvItem = (SHOP_ITEMS.sleeve || []).find((x) => x.id === slvId);
@@ -3460,7 +3533,7 @@ function applyTripoDynamicTexture(p, gear) {
     const legC2 = hasLegSlv ? hexToRgbArr(legItem.c2 || '#38bdf8') : null;
     const accItem = (SHOP_ITEMS.acc || []).find((x) => x.id === accId);
     const hbStyle = accItem ? (accItem.hbStyle || 'off') : 'off';
-    const hasSkinHeadband = Boolean(accItem && hbStyle !== 'off' && hbStyle !== 'shades' && hbStyle !== 'crown');
+    const hasSkinHeadband = Boolean(accItem && ['pro', 'solid', 'ribbed', 'melange'].includes(hbStyle));
     const hbC1 = hasSkinHeadband ? hexToRgbArr(accItem.c1 || '#2563eb') : null;
     const hbC2 = hasSkinHeadband ? hexToRgbArr(accItem.c2 || '#f8fafc') : null;
     const legStyle = hasLegSlv ? (legItem.style || 'calf') : 'none';
@@ -3468,6 +3541,9 @@ function applyTripoDynamicTexture(p, gear) {
     const isLongSleeve = Boolean(out.longSleeve);
     const isLongPants = Boolean(out.longPants);
     const pantsStyle = out.pantsStyle || 'plain';
+    const collarC = hexToRgbArr(out.collar || out.c2 || '#111827');
+    const neckZ = isFem ? 0.013 : (gKey === 'male2' ? -0.018 : -0.015), neckR = isFem ? 0.0485 : 0.0585;
+    const darkTop = topC1[0] + topC1[1] + topC1[2] < 420;
 
     const cv = document.createElement('canvas');
     cv.width = S; cv.height = S;
@@ -3510,7 +3586,7 @@ function applyTripoDynamicTexture(p, gear) {
           if (sp) blendCol(sp, sp[3]);
         };
 
-        // ---- 9 REAL YONEX 2026 COLLECTION DESIGNS ----
+        const isKor = wear === 'ynx_korea_269' || wear === 'ynx_kor_lavender' || wear === 'ynx_kor_orange' || wear === 'pro_kor';
         if (wear === 'ynx_korea_269') {
           // 8428.jpg: 코리아컬렉션 화이트 (앞: 화이트 + 우소매 퍼플 / 좌소매 골드 + 레드 카라 + 태극기 / 뒤: 딥블랙 + KOREA!)
           if (!isFront && !isSleeve) {
@@ -3529,14 +3605,10 @@ function applyTripoDynamicTexture(p, gear) {
             // Front crisp white body + subtle black waist-side contour lines
             r = 248; gg = 250; b = 252;
             if (ax > 0.88 && ny < 0.78) { r = 24; gg = 26; b = 32; }
-            // Coral-red collar accents left & right of neckline!
-            if (ny > 0.89 && ax > 0.20 && ax < 0.52) { r = 232; gg = 72; b = 78; }
             // Chest emblems: left chest Taegeukgi (+X), right chest black brand logo (-X)
             stampAt('taegeuk', 0.24, 0.62, 0.66, 0.82, false);
             stampAt('chest_logo_b', -0.62, -0.26, 0.67, 0.80, false);
           }
-          // Back collar coral-red piping
-          if (!isFront && !isSleeve && ny > 0.90 && ax < 0.52) { r = 232; gg = 72; b = 78; }
         } else if (wear === 'ynx_all_black') {
           // 8430.jpg: TS-57 올블랙 프로 (매트 올블랙 + 레이어드 V넥 + 좌측 화이트 로고 + 우하단 화이트 슬릿)
           r = 22; gg = 24; b = 28;
@@ -3562,8 +3634,6 @@ function applyTripoDynamicTexture(p, gear) {
               const sT = smJ(0.14, 0.64, ny);
               blendCol([45 * (1 - sT) + 163 * sT, 212 * (1 - sT) + 230 * sT, 191 * (1 - sT) + 53 * sT], sideA);
             }
-            const colA = smJ(0.89, 0.94, ny) * (1 - smJ(0.42, 0.49, ax));
-            blendCol([245, 248, 250], colA);
             if (isFront) stampAt('chest_logo_w', 0.24, 0.58, 0.66, 0.79, false);
           }
         } else if (wear === 'ynx_pink_stripe') {
@@ -3587,7 +3657,7 @@ function applyTripoDynamicTexture(p, gear) {
               const vD = (1 - ny) + ax * 0.50;
               if (vD < 0.16 && ax < 0.44) { r = 26; gg = 38; b = 74; }
               stampAt('chest_logo_b', 0.24, 0.60, 0.70, 0.82, false);
-            } else if (ny > 0.91 && ax < 0.46) { r = 26; gg = 38; b = 74; }
+            }
           } else {
             // White sleeve with navy underarm accent
             if (ny < 0.56 && Math.abs(wx) < 0.16) { r = 26; gg = 38; b = 74; }
@@ -3605,7 +3675,7 @@ function applyTripoDynamicTexture(p, gear) {
               const vD = (1 - ny) + ax * 0.50;
               if (vD < 0.15 && ax < 0.44) { r = 248; gg = 250; b = 252; } // Crisp white V-neck!
               stampAt('chest_logo_w', 0.24, 0.60, 0.66, 0.79, false);
-            } else if (ny > 0.91 && ax < 0.46) { r = 248; gg = 250; b = 252; }
+            }
           } else {
             // Black sleeve with crisp white cuff + cyan/rose highlight
             if (Math.abs(wx) > (isFem ? 0.126 : 0.172)) { r = 245; gg = 248; b = 250; }
@@ -3629,7 +3699,6 @@ function applyTripoDynamicTexture(p, gear) {
             // Curved white side-mesh flank panels!
             if (ax > 0.78 && ny > 0.28 && ny < 0.76) { r = 238; gg = 242; b = 248; }
             // Crisp silver-white neck trim
-            if (ny > 0.90 && ax < 0.46) { r = 226; gg = 232; b = 240; }
             if (isFront) stampAt('chest_logo_w', 0.24, 0.60, 0.68, 0.81, false);
           }
         } else if (wear === 'ynx_hangul_char') {
@@ -3667,9 +3736,8 @@ function applyTripoDynamicTexture(p, gear) {
             const jq = wv > 0.25 ? -9 : (wv < -0.35 ? 6 : 0);
             r = 232 + jq; gg = 226 + jq; b = 242 + jq;
             // Periwinkle-violet (#6d72c3) neckline & sleeveless armhole binding trim
-            const isNeckTrim = (ny > 0.88 && ax < 0.48);
             const isArmholeTrim = (ax > 0.78 && ny > 0.44 && ny < 0.94);
-            if (isNeckTrim || isArmholeTrim) { r = 109; gg = 114; b = 195; }
+            if (isArmholeTrim) { r = 109; gg = 114; b = 195; }
             if (isFront) {
               // Signature curved deep navy chest arc (#1e2a54)
               const arcY = 0.58 - (sx * sx) * 0.10;
@@ -3702,7 +3770,6 @@ function applyTripoDynamicTexture(p, gear) {
               stampAt('chest_logo_w', 0.24, 0.56, 0.73, 0.85, false);
             } else {
               // Back crisp white curved neckline collar trim + bold white KOREA print
-              if (ny > 0.88 && ax < 0.44) { r = 248; gg = 250; b = 252; }
               stampAt('korea_back', -0.56, 0.56, 0.50, 0.80, true);
             }
           }
@@ -3730,8 +3797,6 @@ function applyTripoDynamicTexture(p, gear) {
               stampAt('taegeuk', -0.56, -0.22, 0.68, 0.81, false);
               stampAt('chest_logo_w', 0.24, 0.56, 0.68, 0.80, false);
             } else {
-              const backCol = smJ(0.89, 0.94, ny) * (1 - smJ(0.36, 0.44, ax));
-              blendCol(topC3, backCol * 0.92);
               stampAt('korea_back', -0.54, 0.54, 0.48, 0.76, true);
             }
           }
@@ -3744,13 +3809,39 @@ function applyTripoDynamicTexture(p, gear) {
           if (isFront && !isSleeve && Math.abs((ny - 0.52) - sx * 0.42) < 0.036) blendCol(topC3, 0.92);
           if (!isSleeve && ny < 0.068) blendCol(topC3, 0.88);
         } else if (wear === 'black_flare' || wear === 'game') {
-          // Olympic Gold / Dragonfire Pro Tournament Flare
-          const flankCurve = 0.62 + 0.14 * Math.sin(ny * Math.PI);
-          if (!isSleeve && ax > flankCurve && ny > 0.07 && ny < 0.84) blendCol(topC2, 0.78);
-          if (!isSleeve && Math.abs(ax - flankCurve) < 0.036 && ny > 0.06 && ny < 0.82) blendCol(topC3, 0.92);
-          if (!isSleeve && Math.abs((ny - 0.56) - sx * 0.55) < 0.048) blendCol(topC3, 0.95);
-          else if (!isSleeve && Math.abs((ny - 0.42) + sx * 0.55) < 0.036) blendCol(topC2, 0.92);
-          if (!isSleeve && ny < 0.068) blendCol(topC3, 0.88);
+          // One bold lightning bolt across the chest and back, with a thin echo line beside it
+          const seg = Math.abs(((ny * 2.2 + 0.15) % 1) - 0.5) * 2, mid = (seg - 0.5) * 0.62 + (ny - 0.5) * 0.5;
+          if (!isSleeve && ny < 0.72) {
+            const d = Math.abs(sx - mid);
+            blendCol(topC3, 1 - smJ(0.10, 0.125, d)); blendCol(topC2, smJ(0.165, 0.18, d) * (1 - smJ(0.215, 0.235, d)));
+            blendCol(topC2, smJ(0.86, 0.9, ax) * 0.9);
+          } else if (isSleeve) blendCol(topC2, smJ(sleeveCuffX - 0.006, sleeveCuffX + 0.002, Math.abs(wx)));
+        } else if (wear === 'wave') {
+          for (let n = 3; n >= 0; n--) {
+            const lv = 0.1 + n * 0.125 + 0.028 * Math.sin(sx * 5.5 + n * 1.9), k = 1 - n * 0.24;
+            blendCol([topC1[0] + (topC2[0] - topC1[0]) * k, topC1[1] + (topC2[1] - topC1[1]) * k, topC1[2] + (topC2[2] - topC1[2]) * k], isSleeve ? 0 : 1 - smJ(lv, lv + 0.012, ny));
+            if (!isSleeve) blendCol(topC3, (1 - smJ(0.006, 0.014, Math.abs(ny - lv - 0.012))) * 0.9);
+          }
+          if (isSleeve) blendCol(topC2, smJ(sleeveCuffX - 0.008, sleeveCuffX - 0.002, Math.abs(wx)));
+        } else if (wear === 'petal' || wear === 'galaxy') {
+          const petal = wear === 'petal', cell = petal ? 0.034 : 0.013;
+          const t = petal ? smJ(0.75, 0.05, ny) * 0.75 : smJ(0.15, 0.95, ny * 0.75 + (sx + 1) * 0.16);
+          blendCol(topC2, t);
+          if (!petal) { const band = Math.abs(ny - 0.42 - sx * 0.24 + 0.05 * Math.sin(sx * 7)); blendCol(topC3, (1 - smJ(0, 0.24, band)) * 0.5); }
+          const gx = wx / cell + (isFront ? 0 : 7.3), gy = wy / cell, cx = Math.floor(gx), cy = Math.floor(gy);
+          const h1 = Math.abs(Math.sin(cx * 127.1 + cy * 311.7) * 43758.5) % 1, h2 = Math.abs(Math.sin(cx * 269.5 + cy * 183.3) * 24634.6) % 1;
+          const dx = gx - cx - 0.22 - ((h1 * 97) % 1) * 0.56, dy = gy - cy - 0.22 - h2 * 0.56, rr = Math.hypot(dx, dy);
+          if (petal && h1 > 0.35 && (isSleeve || ny < (isFront && sx < 0.1 ? 0.9 : 0.6))) {
+            const size = 0.2 + h2 * 0.1;
+            blendCol(topC3, 1 - smJ(0, 0.05, rr - size * (0.55 + 0.45 * Math.abs(Math.cos(Math.atan2(dy, dx) * 2.5 + h1 * 6)))));
+            blendCol([250, 204, 90], 1 - smJ(0.04, 0.07, rr));
+          } else if (!petal && h1 > 0.62) blendCol([255, 255, 255], (1 - smJ(0.05 + h2 * 0.06, 0.12 + h2 * 0.08, rr)) * (0.6 + h2 * 0.4));
+        } else if (wear === 'checker') {
+          if (isSleeve) blendCol(topC2, 1);
+          else if (ny > 0.34 && ny < 0.58) {
+            const odd = (Math.floor((sx + 1) * 5) + Math.floor((ny - 0.34) / 0.08)) & 1;
+            r = odd ? topC2[0] : topC3[0]; gg = odd ? topC2[1] : topC3[1]; b = odd ? topC2[2] : topC3[2];
+          } else if (!isSleeve && (Math.abs(ny - 0.315) < 0.012 || Math.abs(ny - 0.605) < 0.012)) blendCol(topC2, 1);
         } else if (wear === 'track') {
           if ((isSleeve && Math.abs(wz - torsoZMid) < 0.022) || (!isSleeve && (Math.abs(ax - 0.76) < 0.045 || Math.abs(ax - 0.88) < 0.045))) {
             r = topC2[0]; gg = topC2[1]; b = topC2[2];
@@ -3767,6 +3858,22 @@ function applyTripoDynamicTexture(p, gear) {
           else if (wear === 'hoodie' && isFront && !isSleeve && ny > 0.12 && ny < 0.36 && ax < 0.52) { r *= 0.90; gg *= 0.90; b *= 0.90; }
         }
 
+        // Finish shared by every jersey: round ribbed collar, back print, stitched hems and side seams, knit texture
+        const bare = isSleeve && (wear === 'ynx_sleeveless' || wear === 'ynx_kor_lavender');
+        if (!bare) {
+          if (['grad_red', 'game', 'wave', 'petal', 'galaxy', 'checker'].includes(wear) && isFront) stampAt(darkTop ? 'chest_logo_w' : 'chest_logo_b', wear === 'grad_red' ? -0.6 : 0.24, wear === 'grad_red' ? -0.24 : 0.60, 0.72, 0.85, false);
+          if (!isFront && !isKor) stampAt(darkTop ? 'hc_back_w' : 'hc_back_b', -0.6, 0.6, wear === 'game' ? 0.62 : 0.54, wear === 'game' ? 0.92 : 0.84, true);
+          const nk = Math.hypot(wx, wz - neckZ);
+          const ca = ny > 0.72 ? 1 - smJ(neckR - 0.0008, neckR + 0.0006, nk) : 0;
+          blendCol(collarC, ca);
+          let fin = 1 + 0.022 * Math.sin(wx * 2100) * Math.sin(wy * 2100);
+          if (ca > 0.5) fin *= Math.sin(Math.atan2(wx, wz - neckZ) * 90) > 0.2 ? 0.93 : 1;
+          else if (ny > 0.72 && nk < neckR + 0.002) fin *= 0.76;
+          if (!isSleeve && Math.abs(ny - 0.045) < 0.006) fin *= 0.8;
+          if (isSleeve && Math.abs(Math.abs(wx) - sleeveCuffX + 0.004) < 0.0009) fin *= 0.8;
+          if (!isSleeve && ax > 0.72 && ny < 0.72 && Math.abs(wz - torsoZMid) < 0.0011) fin *= 0.76;
+          r *= fin; gg *= fin; b *= fin;
+        }
         dst[p4]     = Math.min(255, Math.round(r * shade));
         dst[p4 + 1] = Math.min(255, Math.round(gg * shade));
         dst[p4 + 2] = Math.min(255, Math.round(b * shade));
@@ -3790,55 +3897,8 @@ function applyTripoDynamicTexture(p, gear) {
         dst[p4 + 2] = Math.min(255, Math.round(col[2] * shadeS));
         dst[p4 + 3] = 255;
       } else if (reg === 3 && shoeId !== 'default') {
-        // SHOES: High-detail multi-zone Yonex badminton court shoe renderer!
         const shadeSh = Math.max(0.38, Math.min(1.16, (0.299 * br + 0.587 * bg + 0.114 * bb) / 205));
-        const ny = normY[i] / 255;
-        const fz = wz - (gKey === 'female2' ? 0.010 : (gKey === 'male2' ? -0.020 : (isFem ? 0.032 : -0.005))); // + = toe/forefoot, - = heel
-        const sideX = Math.abs(Math.abs(wx) - 0.068);
-        let sr = shoeC1[0], sg = shoeC1[1], sb = shoeC1[2];
-
-        const mixSh = (tr, tg, tb, a) => {
-          const k = Math.max(0, Math.min(1, a));
-          sr = sr * (1 - k) + tr * k; sg = sg * (1 - k) + tg * k; sb = sb * (1 - k) + tb * k;
-        };
-        const smSh = (e0, e1, v) => { const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-        if (shoeStyle === 'aerus_navy') {
-          // 에어윈드 Z 네이비블루: 부드러운 코발트 네이비 + 화이트 아웃솔 림 + 딥네이비 칼라 (톱니 노이즈 제거!)
-          const diag = (Math.sin(fz * 95 + ny * 20) * 0.5 + 0.5) * 10;
-          sr = 22 + diag; sg = 68 + diag; sb = 156 + diag;
-          mixSh(246, 248, 252, 1 - smSh(0.17, 0.23, ny));
-          mixSh(14, 36, 92, smSh(0.68, 0.75, ny));
-          if (fz > 0.036 && ny > 0.34 && ny < 0.54 && sideX < 0.020) mixSh(248, 250, 252, 0.88);
-        } else if (shoeStyle === 'dial88_wy') {
-          // 88 스핀핏 화이트·옐로우: 매끄러운 화이트 어퍼 + 옐로우 아웃솔 + 그레이 힐 크래들 + 다크 BOA 다이얼
-          sr = 248; sg = 250; sb = 252;
-          mixSh(100, 116, 139, (1 - smSh(0.34, 0.40, ny)) * (1 - smSh(0.008, 0.022, fz)));
-          mixSh(250, 204, 21, 1 - smSh(0.18, 0.24, ny));
-          mixSh(250, 204, 21, smSh(0.67, 0.74, ny) * (1 - smSh(0.006, 0.020, fz)));
-          if (ny > 0.58 && ny < 0.76 && Math.abs(fz - 0.010) < 0.018 && sideX < 0.024) mixSh(42, 46, 54, 0.92);
-        } else if (shoeStyle === 'ray2_blk') {
-          // 스트라이드 R2 블랙·레드: 깔끔한 카본블랙 어퍼 + 화이트 미드솔 + 크림슨 힐/텅 포인트
-          sr = 30; sg = 32; sb = 37;
-          mixSh(246, 248, 252, smSh(0.12, 0.17, ny) * (1 - smSh(0.30, 0.36, ny)) * (1 - smSh(0.032, 0.044, fz)));
-          mixSh(20, 22, 26, 1 - smSh(0.12, 0.16, ny));
-          if (fz < -0.016 || (fz > 0.008 && fz < 0.036)) mixSh(239, 68, 68, smSh(0.70, 0.77, ny));
-          if (ny > 0.43 && ny < 0.60 && Math.abs(fz + 0.002) < 0.020 && sideX > 0.016) mixSh(244, 246, 250, 0.90);
-        } else if (shoeStyle === 'elz3_cyan' || shoeStyle === 'elz3_coral') {
-          // 이클립스 V3: 깔끔한 제트블랙 + 부드러운 시안/코랄 미드셸 & 그라데이션 사이드 액센트 (지저분한 점무늬 제거!)
-          sr = 24; sg = 26; sb = 32;
-          const shellBand = smSh(0.16, 0.22, ny) * (1 - smSh(0.37, 0.44, ny));
-          const waveMix = smSh(-0.025, 0.030, fz);
-          const acR = shoeC3[0] * (1 - waveMix) + shoeC2[0] * waveMix;
-          const acG = shoeC3[1] * (1 - waveMix) + shoeC2[1] * waveMix;
-          const acB = shoeC3[2] * (1 - waveMix) + shoeC2[2] * waveMix;
-          mixSh(acR, acG, acB, shellBand * 0.92);
-          const diagSweep = smSh(0.38, 0.48, ny) * (1 - smSh(0.56, 0.66, ny)) * smSh(-0.01, 0.025, fz);
-          mixSh(shoeC2[0], shoeC2[1], shoeC2[2], diagSweep * 0.68);
-          if (ny > 0.49 && ny < 0.64 && Math.abs(fz) < 0.016 && sideX > 0.018) mixSh(248, 250, 252, 0.90);
-        } else {
-          if (ny < 0.24) { sr = br; sg = bg; sb = bb; }
-          else { const sc = ny > 0.68 ? shoeC2 : shoeC1; sr = sc[0]; sg = sc[1]; sb = sc[2]; }
-        }
+        const [sr, sg, sb] = paintShoeTexel(shoeStyle, shoeC1, shoeC2, shoeC3, gKey, Math.abs(wx), wy, wz);
         dst[p4]     = Math.min(255, Math.round(sr * shadeSh));
         dst[p4 + 1] = Math.min(255, Math.round(sg * shadeSh));
         dst[p4 + 2] = Math.min(255, Math.round(sb * shadeSh));
@@ -3868,7 +3928,7 @@ function applyTripoDynamicTexture(p, gear) {
         } else {
           dst[p4] = br; dst[p4 + 1] = bg; dst[p4 + 2] = bb; dst[p4 + 3] = 255;
         }
-      } else if (reg === 5 || (hasArmSlv && reg === 1 && Math.abs(wx) > (isV2 ? 0.126 : (isFem ? 0.145 : 0.168)))) {
+      } else if (reg === 5) {
         // SKIN REGION: First check skin-tight spandex Sleeves / Long-Sleeves / Long-Pants!
         const luma01 = (0.299 * br + 0.587 * bg + 0.114 * bb) / 255;
         const absX = Math.abs(wx);
@@ -4086,15 +4146,20 @@ function syncTripoGearAttachments(p, gear) {
   if (wbItem && wbItem.id !== 'none' && rkFore) {
     const wg = new THREE.Group();
     const wbTex = getTripoGearFabricTex(wbItem.c1 || '#111827', wbItem.c2 || '#f8fafc', 'ribbed');
-    const wbMat = new THREE.MeshStandardMaterial({ map: wbTex, roughness: 0.78, metalness: 0.05 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: wbItem.c2 || '#f8fafc', roughness: 0.45, metalness: 0.25 });
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(rArmRad * 0.96, rArmRad * 1.05, 0.038, 20), wbMat);
-    const wbY = gKey === 'male2' ? 0.096 : 0.088;
-    cuff.position.y = wbY;
+    const wbMat = new THREE.MeshStandardMaterial({ map: wbTex, roughness: 0.85, metalness: 0.02 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: wbItem.c2 || '#f8fafc', roughness: 0.6, metalness: 0.1 });
+    // Wrist radius measured on each model; the soft rounded profile sits just above the skin.
+    const wr = gKey === 'male2' ? 0.0275 : (gKey === 'female2' ? 0.0245 : (isFem ? 0.0225 : 0.0262));
+    const wbY = 0.078, hh = 0.016;
+    const prof = [[-1, 0.0005], [-0.94, 0.0032], [-0.72, 0.0052], [-0.3, 0.006], [0.3, 0.006], [0.72, 0.0052], [0.94, 0.0032], [1, 0.0005]];
+    const cuff = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([t, d]) => new THREE.Vector2(wr + d, t * hh)), 32), wbMat);
+    cuff.position.set(gKey === 'male2' ? -0.0045 : -0.001, wbY, -0.002);
+    [-0.42, 0.42].forEach((t) => {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(wr + 0.0058, 0.0011, 6, 36), trimMat);
+      ring.rotation.x = Math.PI * 0.5; ring.position.y = t * hh;
+      cuff.add(ring);
+    });
     wg.add(cuff);
-    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(rArmRad * 1.01, 0.0022, 8, 22), trimMat);
-    ring1.rotation.x = Math.PI * 0.5; ring1.position.y = wbY;
-    wg.add(ring1);
     reg(rkFore, wg);
   }
 
@@ -4110,6 +4175,13 @@ function syncTripoGearAttachments(p, gear) {
     hg.quaternion.copy(headWorldRestQ).invert();
 
     const style = accItem.hbStyle;
+    const hbRx = gKey === 'male2' ? 0.108 : (gKey === 'female2' ? 0.096 : (isFem ? 0.104 : 0.095));
+    const hbRz = gKey === 'male2' ? 0.110 : (gKey === 'female2' ? 0.140 : (isFem ? 0.114 : 0.103));
+    const hbY  = gKey === 'male2' ? 0.110 : (gKey === 'female2' ? 0.108 : (isFem ? 0.106 : 0.104));
+    const hbZ  = gKey === 'male2' ? 0.022 : (gKey === 'female2' ? -0.010 : (isFem ? 0.018 : 0.002));
+    const hbRxRot = gKey === 'male2' ? -0.12 : (gKey === 'female2' ? -0.16 : (isFem ? -0.17 : -0.13));
+    const headTop = gKey === 'male2' ? 0.212 : (gKey === 'female2' ? 0.208 : (isFem ? 0.214 : 0.208));
+    const headZ = isFem ? 0.0 : 0.012;
     if (style === 'shades') {
       // 8487.jpg: Sleek Curved Wrap-Around Pro Polarized Sports Sunglasses (VN7501CS aerodynamic shield + nose cutout + matte-black frame & temple arms!)
       const frameMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.34, metalness: 0.32 });
@@ -4202,23 +4274,70 @@ function syncTripoGearAttachments(p, gear) {
         hg.add(new THREE.Mesh(new THREE.TubeGeometry(armCurve, 12, 0.0030, 6, false), frameMat));
       });
     } else if (style === 'crown') {
-      // Champion 24K Metallic Golden Crown with Jewel Accents
-      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.22, roughness: 0.22, metalness: 0.92 });
+      // One continuous band with five points, each tipped with a pearl, pressed down into the hair
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.35, roughness: 0.3, metalness: 0.3, side: THREE.DoubleSide });
       const gemMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, emissive: 0xbe123c, emissiveIntensity: 0.4, roughness: 0.15, metalness: 0.5 });
-      const crownBaseY = (gKey === 'male2' || gKey === 'female2') ? 0.230 : (isFem ? 0.238 : 0.230);
-      const baseRing = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.052, 0.024, 24, 1, true), goldMat);
-      baseRing.material.side = THREE.DoubleSide;
-      baseRing.position.set(0, crownBaseY, 0.008);
-      hg.add(baseRing);
+      const geo = new THREE.CylinderGeometry(0.066, 0.06, 0.04, 60, 1, true);
+      const gp = geo.attributes.position;
+      for (let i = 0; i < gp.count; i++) {
+        if (gp.getY(i) < 0) continue;
+        const t = ((Math.atan2(gp.getX(i), gp.getZ(i)) / (Math.PI * 2)) * 5 + 5) % 1;
+        gp.setY(i, 0.004 + 0.034 * Math.abs(t - 0.5) * 2);
+      }
+      geo.computeVertexNormals();
+      const crown = new THREE.Group();
+      crown.add(new THREE.Mesh(geo, goldMat));
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.0605, 0.0032, 8, 40), goldMat);
+      rim.rotation.x = Math.PI / 2; rim.position.y = -0.019; crown.add(rim);
       for (let i = 0; i < 5; i++) {
         const ang = (i / 5) * Math.PI * 2;
-        const px = Math.sin(ang) * 0.055, pz = Math.cos(ang) * 0.055 + 0.008;
-        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.044, 6), goldMat);
-        spike.position.set(px, crownBaseY + 0.028, pz);
-        hg.add(spike);
-        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.0075, 0), gemMat);
-        gem.position.set(px * 1.05, crownBaseY + 0.002, pz + (i === 0 ? 0.004 : 0));
-        hg.add(gem);
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.006, 12, 8), goldMat);
+        ball.position.set(Math.sin(ang) * 0.068, 0.041, Math.cos(ang) * 0.068); crown.add(ball);
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.0078, 0), gemMat);
+        gem.position.set(Math.sin(ang) * 0.063, -0.003, Math.cos(ang) * 0.063); crown.add(gem);
+      }
+      crown.position.set(0, headTop + 0.006, headZ); crown.rotation.x = -0.1;
+      hg.add(crown);
+    } else if (style === 'visor') {
+      const mat = new THREE.MeshStandardMaterial({ color: accItem.c1, roughness: 0.7, side: THREE.DoubleSide });
+      const trim = new THREE.MeshStandardMaterial({ color: accItem.c2, roughness: 0.6, side: THREE.DoubleSide });
+      const band = new THREE.Mesh(new THREE.LatheGeometry([[0.985, -0.015], [1.03, -0.012], [1.04, 0], [1.03, 0.012], [0.985, 0.015]].map(([a, c]) => new THREE.Vector2(a, c)), 48), mat);
+      const brimPos = [], brimIdx = [], N = 28, M = 6;
+      for (let a = 0; a <= N; a++) for (let k = 0; k <= M; k++) {
+        const ang = (a / N - 0.5) * 2.1, t = k / M, out1 = 1.02 + 0.56 * t * Math.cos(ang * 1.48);
+        brimPos.push(Math.sin(ang) * out1, -0.006 - 0.006 * t - 0.022 * t * Math.sin(ang) ** 2, Math.cos(ang) * out1);
+      }
+      for (let a = 0; a < N; a++) for (let k = 0; k < M; k++) { const q = a * (M + 1) + k; brimIdx.push(q, q + 1, q + M + 1, q + 1, q + M + 2, q + M + 1); }
+      const brimGeo = new THREE.BufferGeometry();
+      brimGeo.setAttribute('position', new THREE.Float32BufferAttribute(brimPos, 3)); brimGeo.setIndex(brimIdx); brimGeo.computeVertexNormals();
+      const stripe = new THREE.Mesh(new THREE.TorusGeometry(1.038, 0.0022, 6, 48), trim); stripe.rotation.x = Math.PI / 2;
+      const cap = new THREE.Group(); cap.add(band, new THREE.Mesh(brimGeo, mat), stripe);
+      cap.scale.set(hbRx, 1, hbRz); stripe.scale.z = 1;
+      cap.position.set(0, hbY + 0.004, hbZ); cap.rotation.x = hbRxRot;
+      hg.add(cap);
+    } else if (style === 'ears' || style === 'sprout') {
+      const mat = new THREE.MeshStandardMaterial({ color: accItem.c1, roughness: 0.75 });
+      const inner = new THREE.MeshStandardMaterial({ color: accItem.c2, roughness: 0.8 });
+      if (style === 'ears') {
+        const arch = new THREE.Mesh(new THREE.TorusGeometry(1, 0.045, 8, 40, Math.PI), mat);
+        arch.scale.set(hbRx * 1.0, headTop - hbY + 0.0, 0.1); arch.position.set(0, hbY - 0.004, headZ - 0.012);
+        hg.add(arch);
+        [-1, 1].forEach((sx) => {
+          const ear = new THREE.Group();
+          const outer = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.078, 20), mat); outer.scale.z = 0.5;
+          const pink = new THREE.Mesh(new THREE.ConeGeometry(0.023, 0.052, 20), inner); pink.scale.z = 0.4; pink.position.set(0, -0.005, 0.0115);
+          ear.add(outer, pink); ear.position.set(sx * hbRx * 0.58, headTop + 0.03, headZ + 0.004); ear.rotation.z = -sx * 0.38;
+          hg.add(ear);
+        });
+      } else {
+        const sprout = new THREE.Group();
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.0028, 0.0036, 0.06, 8), mat); sprout.add(stem);
+        [-1, 1].forEach((sx) => {
+          const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.024, 16, 10), sx > 0 ? mat : inner);
+          leaf.scale.set(1, 0.2, 0.58); leaf.position.set(sx * 0.021, 0.036, 0); leaf.rotation.z = sx * 0.5; sprout.add(leaf);
+        });
+        sprout.position.set(0, headTop + 0.014, headZ);
+        hg.add(sprout);
       }
     } else {
       // 3D Sculpted Plush Contoured Athletic Headband (rounded puffy bevel cross-section hugging forehead & back of head like 614f0160 / a2e1a8c8!)
@@ -4236,11 +4355,6 @@ function syncTripoGearAttachments(p, gear) {
       ];
       const hbGeo = new THREE.LatheGeometry(hbProf, 48);
       const band = new THREE.Mesh(hbGeo, hbMat);
-      const hbRx = gKey === 'male2' ? 0.108 : (gKey === 'female2' ? 0.096 : (isFem ? 0.104 : 0.095));
-      const hbRz = gKey === 'male2' ? 0.110 : (gKey === 'female2' ? 0.140 : (isFem ? 0.114 : 0.103));
-      const hbY  = gKey === 'male2' ? 0.110 : (gKey === 'female2' ? 0.108 : (isFem ? 0.106 : 0.104));
-      const hbZ  = gKey === 'male2' ? 0.022 : (gKey === 'female2' ? -0.010 : (isFem ? 0.018 : 0.002));
-      const hbRxRot = gKey === 'male2' ? -0.12 : (gKey === 'female2' ? -0.16 : (isFem ? -0.17 : -0.13));
       band.scale.set(hbRx, 1.0, hbRz);
       band.position.set(0, hbY, hbZ);
       band.rotation.x = hbRxRot;
@@ -11312,6 +11426,20 @@ function makeShopItemSVG(tab, item) {
         <line x1="24" y1="60" x2="56" y2="60" stroke="#f8fafc" stroke-width="2.6"/>
       </svg>`;
     }
+    const art = {
+      game: `<path d="M44 20 L31 42 L40 42 L34 62 L50 37 L41 37 L50 20 Z" fill="${item.c3}"/>`,
+      wave: `<path d="M24 40 Q32 34 40 40 T56 40 L56 62 L24 62 Z" fill="${item.c2}" opacity="0.5"/><path d="M24 50 Q32 44 40 50 T56 50 L56 62 L24 62 Z" fill="${item.c2}"/><path d="M24 50 Q32 44 40 50 T56 50" fill="none" stroke="${item.c3}" stroke-width="2"/>`,
+      petal: [[33, 30], [47, 38], [32, 48], [46, 55], [49, 25]].map(([x, y]) => [0, 72, 144, 216, 288].map((a) => `<ellipse cx="${x}" cy="${y - 3}" rx="1.9" ry="3" fill="${item.c3}" transform="rotate(${a} ${x} ${y})"/>`).join('') + `<circle cx="${x}" cy="${y}" r="1.3" fill="#facc15"/>`).join(''),
+      galaxy: `<path d="M24 56 L56 30 L56 46 L36 62 L24 62 Z" fill="${item.c3}" opacity="0.55"/>` + [[30, 32], [38, 27], [49, 33], [35, 44], [51, 48], [43, 54], [29, 53], [44, 41]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${1 + (i % 3) * 0.4}" fill="#fff"/>`).join(''),
+      checker: Array.from({ length: 12 }, (_, i) => `<rect x="${24 + (i % 6) * 5.33}" y="${34 + Math.floor(i / 6) * 6}" width="5.4" height="6" fill="${(i + Math.floor(i / 6)) % 2 ? item.c2 : item.c3}"/>`).join(''),
+    }[item.wear];
+    if (art) {
+      return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
+        <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 L48 16 Q40 21 32 16 Z" fill="${item.c1}"/>${art}
+        <path d="M24 10 L10 22 L18 32 L24 27 L24 62 L56 62 L56 27 L62 32 L70 22 L56 10 L48 16 Q40 21 32 16 Z" fill="none" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M32 15 Q40 21 48 15" fill="none" stroke="${item.collar}" stroke-width="3"/>
+      </svg>`;
+    }
     if (item.wear === 'grad_red') {
       // Ryder ST-10 Black -> Crimson -> White Diagonal Streak Gradient!
       return `<svg viewBox="0 0 80 72" class="w-16 h-14 drop-shadow-md">
@@ -11362,46 +11490,20 @@ function makeShopItemSVG(tab, item) {
     </svg>`;
   }
   if (tab === 'shoe') {
-    if (item.style === 'aerus_navy') {
-      return `<svg viewBox="0 0 88 64" class="w-16 h-14 drop-shadow-md">
-        <path d="M12 43 L14 22 Q24 26 33 18 L49 30 L74 34 Q82 36 80 46 L12 46 Z" fill="#16449c" stroke="#020617" stroke-width="2.8" stroke-linejoin="round"/>
-        <path d="M14 22 Q24 26 33 18 L38 25 L14 31 Z" fill="#0e245c"/>
-        <circle cx="62" cy="40" r="2.2" fill="#f8fafc"/><circle cx="67" cy="40" r="2.2" fill="#f8fafc"/>
-        <rect x="10" y="46" width="70" height="5" rx="2.5" fill="#f8fafc" stroke="#020617" stroke-width="2"/>
-      </svg>`;
-    }
-    if (item.style === 'dial88_wy') {
-      return `<svg viewBox="0 0 88 64" class="w-16 h-14 drop-shadow-md">
-        <path d="M12 43 L14 22 Q24 26 33 18 L49 30 L74 34 Q82 36 80 46 L12 46 Z" fill="#f8fafc" stroke="#020617" stroke-width="2.8" stroke-linejoin="round"/>
-        <path d="M14 22 Q21 25 27 22 L25 29 L14 29 Z" fill="#facc15"/>
-        <circle cx="38" cy="28" r="4.5" fill="#334155" stroke="#94a3b8" stroke-width="1.5"/>
-        <path d="M12 41 L38 41 L44 46 L12 46 Z" fill="#64748b"/>
-        <rect x="10" y="46" width="70" height="5.5" rx="2.5" fill="#facc15" stroke="#020617" stroke-width="2"/>
-      </svg>`;
-    }
-    if (item.style === 'ray2_blk') {
-      return `<svg viewBox="0 0 88 64" class="w-16 h-14 drop-shadow-md">
-        <path d="M12 43 L14 22 Q24 26 33 18 L49 30 L74 34 Q82 36 80 46 L12 46 Z" fill="#1c1e22" stroke="#020617" stroke-width="2.8" stroke-linejoin="round"/>
-        <rect x="14" y="16" width="4.5" height="7" rx="1.5" fill="#ef4444"/><rect x="31" y="14" width="5" height="7" rx="1.5" fill="#ef4444"/>
-        <circle cx="44" cy="36" r="2.2" fill="#f8fafc"/><circle cx="49" cy="36" r="2.2" fill="#f8fafc"/>
-        <rect x="10" y="45" width="70" height="5.5" rx="2.5" fill="#f8fafc" stroke="#020617" stroke-width="2"/>
-        <rect x="11" y="50" width="68" height="3.5" rx="1.5" fill="#111827"/>
-      </svg>`;
-    }
-    if (item.style === 'elz3_cyan' || item.style === 'elz3_coral') {
-      return `<svg viewBox="0 0 88 64" class="w-16 h-14 drop-shadow-md">
-        <path d="M12 43 L14 22 Q24 26 33 18 L49 30 L74 34 Q82 36 80 46 L12 46 Z" fill="#18191d" stroke="#020617" stroke-width="2.8" stroke-linejoin="round"/>
-        <path d="M52 34 L68 35 L62 43 L48 41 Z" fill="${item.c2}" opacity="0.9"/>
-        <path d="M16 32 L34 36 L44 45 L20 45 Z" fill="${item.c3}" opacity="0.9"/>
-        <circle cx="43" cy="33" r="2.1" fill="#ffffff"/><circle cx="48" cy="33" r="2.1" fill="#ffffff"/>
-        <rect x="10" y="46" width="70" height="5" rx="2.5" fill="#111827" stroke="#020617" stroke-width="2"/>
-      </svg>`;
-    }
+    const side = {
+      wind: `<path d="M26 40 Q44 30 62 40 M28 35 Q42 27 54 34 M30 30 Q38 25 46 29" fill="none" stroke="${item.c3}" stroke-width="2"/>`,
+      sprint: `<path d="M32 43 L37 29 L42 29 L37 43 Z M48 43 L52 33 L57 33 L53 43 Z" fill="${item.c2}"/><path d="M40 43 L45 30 L49 31 L45 43 Z" fill="${item.c3}"/>`,
+      flame: `<path d="M24 44 L32 28 L34 38 L44 31 L45 40 L56 35 L58 44 Z" fill="${item.c2}"/><path d="M28 44 L33 36 L35 41 L43 37 L45 44 Z" fill="#fbbf24"/>`,
+      jump: `<path d="M24 44 Q32 28 42 38 T62 40 L62 44 Z" fill="${item.c3}"/><path d="M42 44 Q50 34 62 40 L62 44 Z" fill="${item.c2}"/>`,
+      cloud: `<path d="M28 43 a5 5 0 0 1 2 -9 a8 8 0 0 1 14 -1 a6 6 0 0 1 9 10 Z" fill="${item.c3}"/>`,
+      star: `<path d="M42 27 l2.6 5.4 5.9 .8 -4.3 4.1 1.1 5.9 -5.3 -2.9 -5.3 2.9 1.1 -5.9 -4.3 -4.1 5.9 -.8 Z" fill="${item.c3}"/>`,
+      wing: `<path d="M26 43 Q44 42 60 36 Q48 36 42 37 Q50 33 54 29 Q44 31 36 35 Q42 29 43 25 Q32 30 26 43 Z" fill="${item.c3}"/>`,
+    }[item.style] || '';
     return `<svg viewBox="0 0 88 64" class="w-16 h-14 drop-shadow-md">
-      <path d="M12 42 L14 22 Q24 26 32 18 L48 30 L74 34 Q82 36 80 46 L12 46 Z" fill="${item.c1}" stroke="#020617" stroke-width="3" stroke-linejoin="round"/>
-      <path d="M26 37 L54 31 L62 38 L30 41 Z" fill="${item.c2}"/>
-      <rect x="10" y="45" width="70" height="6" rx="3" fill="#f8fafc" stroke="#020617" stroke-width="2.2"/>
-      <rect x="11" y="50" width="68" height="4.5" rx="2" fill="${item.c3}" stroke="#020617" stroke-width="1.8"/>
+      <path d="M12 45 L14 22 Q24 27 33 18 L49 30 L74 34 Q82 36 80 46 L12 46 Z" fill="${item.c1}" stroke="#020617" stroke-width="2.8" stroke-linejoin="round"/>
+      <path d="M14 22 Q18 25 22 24 L21 44 L13 44 Z" fill="${item.c2}"/><path d="M72 35 Q81 37 79 44 L68 44 Z" fill="${item.c2}"/>${side}
+      <path d="M36 23 l6 -3 M41 27 l6 -3 M46 31 l6 -3" stroke="#f8fafc" stroke-width="2.6" stroke-linecap="round"/>
+      <rect x="10" y="45" width="70" height="6" rx="3" fill="#f8fafc" stroke="#020617" stroke-width="2"/><rect x="12" y="50.5" width="66" height="3" rx="1.5" fill="${item.c2}"/>
     </svg>`;
   }
   if (tab === 'racket') {
@@ -11524,6 +11626,12 @@ function makeShopItemSVG(tab, item) {
   if (item.id === 'no_band') {
     return `<svg viewBox="0 0 76 64" class="w-16 h-14 opacity-60"><circle cx="38" cy="32" r="20" fill="none" stroke="#94a3b8" stroke-width="3" stroke-dasharray="5 4"/><line x1="24" y1="46" x2="52" y2="18" stroke="#94a3b8" stroke-width="3"/></svg>`;
   }
+  const hat = {
+    visor: `<path d="M16 32 Q42 12 68 32 L66 40 Q42 24 18 40 Z" fill="${item.c1}"/><path d="M22 38 Q48 22 66 38 Q80 46 76 50 Q50 38 24 46 Z" fill="${item.c1}"/><path d="M18 36 Q42 18 66 36" fill="none" stroke="${item.c2}" stroke-width="3"/>`,
+    ears: `<path d="M14 50 Q14 20 42 20 Q70 20 70 50" fill="none" stroke="${item.c1}" stroke-width="6"/><path d="M18 30 L20 6 L38 20 Z M66 30 L64 6 L46 20 Z" fill="${item.c1}"/><path d="M22 24 L23 13 L31 20 Z M62 24 L61 13 L53 20 Z" fill="${item.c2}"/>`,
+    sprout: `<path d="M42 52 L42 30" stroke="${item.c1}" stroke-width="5" stroke-linecap="round"/><path d="M42 30 Q44 10 68 12 Q66 32 42 30 Z" fill="${item.c1}"/><path d="M42 30 Q40 14 18 16 Q20 34 42 30 Z" fill="${item.c2}"/>`,
+  }[item.hbStyle];
+  if (hat) return `<svg viewBox="0 0 84 58" class="w-16 h-14 drop-shadow-md"><g stroke-linejoin="round">${hat}</g></svg>`;
   if (item.hbStyle === 'ribbed') {
     // Wide Beige Ribbed-Knit Headband SVG (like 8220.jpg!)
     return `<svg viewBox="0 0 84 58" class="w-16 h-14 drop-shadow-md">
@@ -12361,7 +12469,7 @@ function applyGearSetToPlayer(p, gear) {
 
   const acc = (!gear.acc || gear.acc === 'none') ? 'no_band' : gear.acc;
   const accItem = SHOP_ITEMS.acc.find((x) => x.id === acc) || SHOP_ITEMS.acc[0];
-  const showBand = (acc !== 'no_band' && acc !== 'crown' && acc !== 'shades');
+  const showBand = ['pro', 'solid', 'ribbed', 'melange'].includes(accItem.hbStyle);
   if (p.rig.accs) {
     p.rig.accs.shades.visible = (acc === 'shades');
     p.rig.accs.crown.visible = (acc === 'crown');
