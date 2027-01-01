@@ -6851,8 +6851,11 @@ function attemptHit(p, buttonType, aiAimX = null) {
   const early = (p.swingHeld || 0) - (buttonType === 'feint' || buttonType === 'drivenClear' ? 0.27 : 0.06);
   const adjDist = (Math.max(Math.min(dist, p.strikeDist || 9), p.aiFirstDist || 0) + Math.min(0.9, Math.max(0, early) * 2.4)) / rkCtrl;
   p.swingHeld = 0; p.aiFirstDist = 0; p.windUp = 0; p.strikeDist = 9;
-  const grade = p.diveT > 0 ? (dist <= 1.2 ? 'good' : 'weak') : adjDist <= 0.44 ? 'perfect'
-              : (adjDist <= 0.78 ? 'great'
+  // One press per shuttle, two are forgiven. Hammering the button used to return everything.
+  const presses = aiAimX === null && state.mode !== 'practice' && p.pressedFor === state.rallyCount ? p.presses : 1;
+  const mashed = presses >= 4;
+  const grade = mashed ? 'bad' : p.diveT > 0 ? (dist <= 1.2 ? 'good' : 'weak') : adjDist <= 0.44 && presses < 3 ? 'perfect'
+              : (adjDist <= 0.78 && presses < 3 ? 'great'
               : (adjDist <= 1.18 ? 'good'
               : (adjDist <= 1.48 ? 'weak' : 'bad')));
   // Timing quality scalar q in [0.0 .. 1.0]: 1.0 = PERFECT!!, 0.78 = GREAT!, 0.56 = GOOD, 0.28 = WEAK, 0.0 = BAD
@@ -7225,6 +7228,12 @@ function attemptHit(p, buttonType, aiAimX = null) {
   shuttle.vx = solvedVel.vx;
   shuttle.vy = solvedVel.vy;
   shuttle.vz = solvedVel.vz;
+  // Nobody trades net shots, or rallies, for ever: after a while the hand slips and the shuttle stays in the net.
+  const atNet = distToNet < 2.6 && !shuttle.isSmash;
+  state.netRun = atNet ? (state.rallyCount <= 1 ? 1 : (state.netRun || 0) + (state.mode === 'p2p' ? 2 : 1)) : 0; // online each phone only counts its own player's hits
+  const strain = Math.max(0, state.netRun - 10, state.rallyCount - 60);
+  const slip = (mashed ? 0.35 : 0) + strain * (isPerfect ? 0.012 : 0.03);
+  if (Math.random() < slip) { shuttle.isSmash = false; shuttle.vy = solveVyForNetHeight(shuttle.y, shuttle.z, shuttle.vz, NET_H - 0.4, false); }
   shuttle.lastHitter = p.id; shuttle.hitLockTimer = 0.06; shuttle.isChanceBall = false; shuttle.chanceNotified = false;
   shuttle.shotStyle = shotType; shuttle.hitGrade = grade;
   if (p.id === 1) {
@@ -7347,6 +7356,8 @@ function attemptHit(p, buttonType, aiAimX = null) {
     showCallout(`⚡ GREAT! ${label}`, 'bg-cyan-950/95 border-cyan-400 text-cyan-200');
   } else if (isWeak) {
     showCallout(`WEAK · ${label}`, 'bg-orange-950/90 border-orange-400/70 text-orange-200');
+  } else if (mashed) {
+    showCallout('빗맞음! 한 번만 눌러요', 'bg-slate-900/90 border-slate-500 text-slate-300');
   } else if (isBad) {
     state.shakeTimer = 0.06; state.shakePower = 0.05;
     showCallout(`BAD · ${label}`, 'bg-slate-900/90 border-slate-500 text-slate-300');
@@ -10649,6 +10660,8 @@ function nextShotIntent(p) {
   const now = performance.now(); // a fresh press replaces an early one; hammering the button does not
   if (now - (p.lastPressAt || 0) > 300) p.swingHeld = 0;
   p.lastPressAt = now;
+  if (p.pressedFor !== state.rallyCount) { p.pressedFor = state.rallyCount; p.presses = 0; }
+  p.presses++; // how often the button went down for this one shuttle
   p.shotIntent = (p.shotIntent || 0) + 1;
   return p.shotIntent;
 }
