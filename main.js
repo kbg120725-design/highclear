@@ -10254,6 +10254,7 @@ function setupConn(conn) {
           shuttle.vx = msg.vx; shuttle.vy = msg.vy; shuttle.vz = msg.vz; shuttle.isSmash = Boolean(msg.sm);
           advanceShuttle(oneWay());
         });
+        if (msg.isSrv && Math.hypot(shuttleLag.x, shuttleLag.z) > 1) shuttleLag.x = shuttleLag.y = shuttleLag.z = 0; // served before we saw the last point end
         state._shDrift = 0;
         shuttle.lastHitter = msg.id || 1; shuttle.hitLockTimer = 0.06; shuttle.inPlay = true;
         shuttle.isSmash = Boolean(msg.sm);
