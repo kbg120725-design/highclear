@@ -6797,10 +6797,10 @@ function attemptHit(p, buttonType, aiAimX = null) {
           sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
           vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
           lbl: '', kmh: 0,
-        }; safeP2PSend(state.conn, _htSrv); broadcastSpecs(_htSrv);
+        }; sendHit(state.conn, state.fastConn, _htSrv); broadcastSpecs(_htSrv);
       } else if ((state.p2pRole === 'guest' && p.id === 2) || (state.p2pRole === 'client_p1' && p.id === 1)) {
         state._guestLocalHitHold = HIT_ACK_MAX;
-        safeP2PSend(state.conn, {
+        sendHit(state.conn, state.fastConn, {
           t: 'ghit', isSrv: 1, m: 'serve', d: 0.30,
           st: shuttle.shotStyle, gr: serveGrade, sm: 0, col: serveGrade === 'perfect' ? '#facc15' : '#38bdf8', pw: 0,
           sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
@@ -6851,11 +6851,11 @@ function attemptHit(p, buttonType, aiAimX = null) {
   const early = (p.swingHeld || 0) - (buttonType === 'feint' || buttonType === 'drivenClear' ? 0.27 : 0.06);
   const adjDist = (Math.max(Math.min(dist, p.strikeDist || 9), p.aiFirstDist || 0) + Math.min(0.9, Math.max(0, early) * 2.4)) / rkCtrl;
   p.swingHeld = 0; p.aiFirstDist = 0; p.windUp = 0; p.strikeDist = 9;
-  // One press per shuttle, two are forgiven. Hammering the button used to return everything.
+  // One press per shuttle, a few nervous ones are forgiven. Hammering the button used to return everything.
   const presses = aiAimX === null && state.mode !== 'practice' && p.pressedFor === state.rallyCount ? p.presses : 1;
-  const mashed = presses >= 4;
-  const grade = mashed ? 'bad' : p.diveT > 0 ? (dist <= 1.2 ? 'good' : 'weak') : adjDist <= 0.44 && presses < 3 ? 'perfect'
-              : (adjDist <= 0.78 && presses < 3 ? 'great'
+  const mashed = presses >= 5;
+  const grade = mashed ? 'bad' : p.diveT > 0 ? (dist <= 1.2 ? 'good' : 'weak') : adjDist <= 0.44 && presses < 4 ? 'perfect'
+              : (adjDist <= 0.78 && presses < 4 ? 'great'
               : (adjDist <= 1.18 ? 'good'
               : (adjDist <= 1.48 ? 'weak' : 'bad')));
   // Timing quality scalar q in [0.0 .. 1.0]: 1.0 = PERFECT!!, 0.78 = GREAT!, 0.56 = GOOD, 0.28 = WEAK, 0.0 = BAD
@@ -7006,10 +7006,10 @@ function attemptHit(p, buttonType, aiAimX = null) {
           sx: r2d(shuttle.x), sy: r2d(shuttle.y), sz: r2d(shuttle.z),
           vx: r2d(shuttle.vx), vy: r2d(shuttle.vy), vz: r2d(shuttle.vz),
           lbl: label, kmh: defKmh,
-        }; safeP2PSend(state.conn, _htDef); broadcastSpecs(_htDef);
+        }; sendHit(state.conn, state.fastConn, _htDef); broadcastSpecs(_htDef);
       } else if ((state.p2pRole === 'guest' && p.id === 2) || (state.p2pRole === 'client_p1' && p.id === 1)) {
         state._guestLocalHitHold = HIT_ACK_MAX;
-        safeP2PSend(state.conn, {
+        sendHit(state.conn, state.fastConn, {
           t: 'ghit', isSrv: 0, m: swingMotion, d: p.swingDuration,
           st: shotType, gr: grade, sm: 0, dc: 0, np: 0, cd: isCounterDrive ? 1 : 0, dv: p.diveT > 0 ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isCounterDrive ? 1 : 0,
           sx: r2d(shuttle.x), sy: r2d(shuttle.y), sz: r2d(shuttle.z),
@@ -7309,10 +7309,10 @@ function attemptHit(p, buttonType, aiAimX = null) {
         sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
         vx: r2(shuttle.vx), vy: r2(shuttle.vy), vz: r2(shuttle.vz),
         lbl: label, kmh: shotKmh,
-      }; safeP2PSend(state.conn, _htNor); broadcastSpecs(_htNor);
+      }; sendHit(state.conn, state.fastConn, _htNor); broadcastSpecs(_htNor);
     } else if ((state.p2pRole === 'guest' && p.id === 2) || (state.p2pRole === 'client_p1' && p.id === 1)) {
       state._guestLocalHitHold = HIT_ACK_MAX;
-      safeP2PSend(state.conn, {
+      sendHit(state.conn, state.fastConn, {
         t: 'ghit', isSrv: 0, m: swingMotion, d: p.swingDuration,
         st: shotType, gr: grade, sm: shuttle.isSmash ? 1 : 0, dc: shuttle.isDrivenClear ? 1 : 0, np: shuttle.isNetPush ? 1 : 0, cd: shuttle.isCounterDrive ? 1 : 0, dv: p.diveT > 0 ? 1 : 0, fr: shuttle.feintReadable ? 1 : 0, col: fxColor, pw: isPowerShot ? 1 : 0,
         sx: r2(shuttle.x), sy: r2(shuttle.y), sz: r2(shuttle.z),
@@ -8049,7 +8049,7 @@ function clearVisualLag() {
   p1.lagX = p1.lagZ = p2.lagX = p2.lagZ = 0;
 }
 function clearActions() {
-  for(const pl of [p1,p2]){pl.diveT=0;pl.windUp=0;pl.swingBufferAct=null;pl.swingBufferTimer=0;pl.jumpBuffer=0;}
+  for(const pl of [p1,p2]){pl.diveT=0;pl.windUp=0;pl.swingBufferAct=null;pl.swingBufferTimer=0;pl.jumpBuffer=0;pl.presses=0;pl.pressedFor=-1;}
 }
 function resetServePosition() {
   p1._netTargetAt = 0; p2._netTargetAt = 0; p1.feintStreak = 0; p2.feintStreak = 0; p2.aiLastTrackedRally = -1; p1.emote = null; p2.emote = null; for (const p of [p1, p2]) { const spot = serviceSpot(p.id); correctPlayer(p, spot.x, spot.z); } p1.y = 0; p1.vx = 0; p1.vy = 0; p1.vz = 0; p1.onGround = true; p1.swingTimer = 0;
@@ -8727,6 +8727,17 @@ document.addEventListener('visibilitychange', () => {
   else keepRoomOpen(state.isRoomHost && state.phase === 'readyWait' && performance.now() - _hiddenAt > 5000);
 });
 
+// Shown beside the ping when the phones cannot reach each other directly and the match runs through the relay.
+let _routeOf = null, _relayed = false;
+function checkRoute(conn) {
+  const pc = conn?.peerConnection;
+  if (!pc?.getStats || _routeOf === conn) return;
+  _routeOf = conn; _relayed = false;
+  pc.getStats().then((stats) => stats.forEach((x) => {
+    if (x.type === 'candidate-pair' && x.nominated && x.state === 'succeeded') _relayed = [x.localCandidateId, x.remoteCandidateId].some((id) => stats.get(id)?.candidateType === 'relay');
+  })).catch(() => {});
+}
+
 function updatePingUI(ms) {
   const pill = document.getElementById('p2pPingPill');
   const dot = document.getElementById('p2pPingDot');
@@ -8740,7 +8751,8 @@ function updatePingUI(ms) {
     pill.className = 'pointer-events-auto absolute top-14 left-2 sm:top-16 sm:left-4 z-10 px-2.5 py-1 rounded-full bg-slate-950/82 border border-amber-400/45 backdrop-blur-md shadow-lg flex items-center gap-1.5 text-[10px] font-black text-amber-300';
   } else {
     const r = Math.max(1, Math.round(ms));
-    txt.textContent = `${r}ms`;
+    checkRoute(state.conn);
+    txt.textContent = `${r}ms${_relayed ? ' · 중계' : ''}`;
     const isGood = r < 75, isMid = r < 150;
     dot.className = `w-2 h-2 rounded-full ${isGood ? 'bg-emerald-400' : (isMid ? 'bg-amber-400' : 'bg-rose-500')}`;
     pill.className = `pointer-events-auto absolute top-14 left-2 sm:top-16 sm:left-4 z-10 px-2.5 py-1 rounded-full bg-slate-950/82 border ${isGood ? 'border-emerald-400/45 text-emerald-300' : (isMid ? 'border-amber-400/45 text-amber-300' : 'border-rose-500/50 text-rose-300')} backdrop-blur-md shadow-lg flex items-center gap-1.5 text-[10px] font-black`;
@@ -8751,6 +8763,21 @@ let _p2pConnectTimeout = null;
 function safeP2PSend(conn, payload) {
   if (!conn || !conn.open) return false;
   try { conn.send(payload); return true; } catch (_) { return false; }
+}
+
+// A hit must not wait for a lost packet to be sent again (half a second or more on mobile): it goes out on both channels, and the receiver takes the first copy.
+let _hitNo = Date.now(); // keeps rising when a phone reloads and comes back
+const _hitSeen = {};
+function sendHit(conn, fast, pkt) {
+  pkt.n = ++_hitNo;
+  safeP2PSend(conn, pkt);
+  if (safeP2PSend(fast, pkt)) setTimeout(() => safeP2PSend(fast, pkt), 45);
+}
+function isRepeatedHit(conn, msg) {
+  if (!msg.n || (msg.t !== 'ht' && msg.t !== 'ghit')) return false;
+  if (msg.n <= (_hitSeen[conn.peer] || 0)) return true;
+  _hitSeen[conn.peer] = msg.n;
+  return false;
 }
 
 function isP2PAuthoritativeHost() {
@@ -9924,7 +9951,7 @@ function setupConn(conn) {
     if (!msg || typeof msg !== 'object') return;
     if(epoch!==liveRoom||conn._obsolete)return;
     if(conn===state.conn)lastPulse=Date.now();
-    if(msg.t==='hc-pulse')return;
+    if(msg.t==='hc-pulse'||isRepeatedHit(conn,msg))return;
     if(msg.t==='hc-leave'&&conn===state.conn){
       if(msg.forfeit===true&&window.hcIsRanked?.()&&activeDuel()&&!state._p2pCountingDown)winByForfeit();
       else endInterrupted();
@@ -10302,8 +10329,7 @@ function setupConn(conn) {
         };
         broadcastSpecs(_htMir);
         if (state.p2pRole === 'spec_host') {
-          const oppC = hId === 1 ? state.p2Conn : state.p1Conn;
-          if (oppC && oppC.open) safeP2PSend(oppC, _htMir);
+          sendHit(hId === 1 ? state.p2Conn : state.p1Conn, hId === 1 ? state.p2FastConn : state.p1FastConn, _htMir);
         }
         state.p2pSendTimer = 0.040;
         updateHud();
@@ -10334,7 +10360,8 @@ function setupConn(conn) {
       if (typeof msg.ge === 'number') inPl._p2pServeGaugeErr = Math.max(0, Math.min(1, msg.ge));
       if (msg.b || msg.j) triggerJump(inPl); if (msg.s) attemptHit(inPl, msg.s, typeof msg.ax === 'number' ? msg.ax : null);
     } else if ((state.p2pRole === 'guest' || state.p2pRole === 'client_p1' || state.p2pRole === 'spectator') && msg.t === 'ht') {
-      if (msg.sq > _p2pRxStSeq) _p2pRxStSeq = msg.sq; // snapshots sent before this hit are out of date now
+      const late = msg.sq < _p2pRxStSeq; // a newer picture of the court is already here: this must not move the shuttle back
+      if (!late) _p2pRxStSeq = msg.sq; // snapshots sent before this hit are out of date now
       const hp = msg.id === 2 ? p2 : p1;
       hp.swingMotion = msg.m || 'fhOverhead';
       hp.swingDuration = msg.d || 0.34;
@@ -10346,7 +10373,7 @@ function setupConn(conn) {
       shuttle.shotStyle = msg.st || 'clear';
       shuttle.hitGrade = msg.gr || 'good';
       shuttle.feintReadable = Boolean(msg.fr);
-      if ((state.p2pRole === 'spectator' || (state.p2pRole === 'guest' && msg.id === 1) || (state.p2pRole === 'client_p1' && msg.id === 2)) && typeof msg.vx === 'number') {
+      if ((state.p2pRole === 'spectator' || (state.p2pRole === 'guest' && msg.id === 1) || (state.p2pRole === 'client_p1' && msg.id === 2)) && typeof msg.vx === 'number' && !late) {
         state._guestLocalHitHold = 0;
         correctShuttle(() => {
           shuttle.x = msg.sx; shuttle.y = msg.sy; shuttle.z = msg.sz;
