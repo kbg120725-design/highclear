@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './js/audio.js?v=500';
 import { applyCharacterLook, updateBlink } from './js/character-look.js?v=480';
-import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, strokePose, poseArms, meetShuttle, solveGrip, wristTakesTurn, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=561';
+import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, strokePose, poseArms, meetShuttle, solveGrip, wristTakesTurn, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=570';
 import { createArenaCrowd } from './js/arena-crowd.js?v=480';
 import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261217-r45';
 const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');
@@ -36,6 +36,8 @@ const fxCtx = fxCanvas.getContext('2d');
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 const isMobileViewport = window.innerWidth < 768 || ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+// Phones with 8 GB or more draw real shadows too; 'auto' still switches them off between rallies if frames get slow.
+const canShadow = !isMobileViewport || navigator.deviceMemory >= 8;
 const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
 const initDpr = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.5 : 2);
 renderer.setPixelRatio(initDpr);
@@ -90,7 +92,7 @@ scene.add(hemiLight);
 
 const mainLight = new THREE.DirectionalLight(0xfffbeb, 1.55);
 mainLight.position.set(9.5, 15.0, 5.5); // Crisp diagonal sunlight casting soft shadows across court!
-mainLight.castShadow = !isMobileViewport;
+mainLight.castShadow = canShadow;
 const _shadowRes = isMobileViewport ? 1536 : 2048;
 mainLight.shadow.mapSize.width = _shadowRes;
 mainLight.shadow.mapSize.height = _shadowRes;
@@ -172,6 +174,16 @@ function makeCourtTextures() {
     g.fillStyle = (i & 1) ? 'rgba(255,255,255,0.022)' : 'rgba(0,0,0,0.028)';
     g.fillRect(gx, gy, 3, 3);
   }
+
+  // Arena lamps: brighter in the middle, falling off toward the edges, so near and far read differently.
+  for (const end of [0.27, 0.73]) {
+    const pool = g.createRadialGradient(c.width / 2, c.height * end, 60, c.width / 2, c.height * end, 620);
+    pool.addColorStop(0, 'rgba(235,255,225,0.17)'); pool.addColorStop(1, 'rgba(235,255,225,0)');
+    g.fillStyle = pool; g.fillRect(0, 0, c.width, c.height);
+  }
+  const edge = g.createRadialGradient(c.width / 2, c.height / 2, 520, c.width / 2, c.height / 2, 1180);
+  edge.addColorStop(0, 'rgba(0,20,12,0)'); edge.addColorStop(1, 'rgba(0,20,12,0.42)');
+  g.fillStyle = edge; g.fillRect(0, 0, c.width, c.height);
 
   // 5) Crisp BWF 40mm pure white court lines
   g.strokeStyle = '#ffffff';
@@ -1366,6 +1378,51 @@ const shuttleFloorShadow = new THREE.Mesh(
 shuttleFloorShadow.rotation.x = -Math.PI / 2;
 shuttleFloorShadow.position.y = 0.014;
 scene.add(shuttleFloorShadow);
+
+// Where the shuttle is over the floor: a plumb line down to its shadow, and a ring that closes on the landing spot as it falls.
+const plumbLine = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.011, 0.011, 1, 6, 1, true),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false })
+);
+const closingRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.335, 0.36, 40),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false })
+);
+const landingSpot = new THREE.Mesh(
+  new THREE.CircleGeometry(0.26, 32),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, depthWrite: false })
+);
+closingRing.rotation.x = landingSpot.rotation.x = -Math.PI / 2;
+scene.add(plumbLine, closingRing, landingSpot);
+const highMark = document.getElementById('shuttleHigh'), _mark = new THREE.Vector3();
+function updateDepthCues() {
+  const live = state.phase === 'rally' && shuttle.inPlay, at = shuttleMesh.position;
+  plumbLine.visible = live && at.y > 0.35;
+  plumbLine.position.set(at.x, at.y / 2, at.z); plumbLine.scale.y = Math.max(0.01, at.y - 0.12);
+  // A disguised drop or feint keeps its secret: no exact spot until the game shows it.
+  const known = live && landingRing.visible && typeof landingRing.userData.maskedOpacity !== 'number';
+  closingRing.visible = landingSpot.visible = known;
+  if (known) {
+    const fall = Math.max(0, shuttle.y), t = Math.max(fall / 7.5, (shuttle.vy + Math.sqrt(Math.max(0, shuttle.vy ** 2 + 2 * GRAVITY * fall))) / GRAVITY);
+    closingRing.position.copy(landingRing.position).setY(0.021); landingSpot.position.copy(landingRing.position).setY(0.018);
+    closingRing.scale.setScalar(1 + Math.min(1.6, t) * 1.9);
+    closingRing.material.opacity = 0.75 - Math.min(1.6, t) * 0.3;
+    closingRing.material.color.copy(landingRing.material.color); landingSpot.material.color.copy(landingRing.material.color);
+  }
+  _mark.copy(at).project(camera);
+  let above = live && _mark.z < 1 && _mark.y > 0.93, top = 6;
+  if (live && _mark.z < 1 && _mark.y > 0.4) { // the scoreboard can cover it too
+    const board = (state._boardEl ||= document.getElementById('mainScoreboard')).getBoundingClientRect();
+    const px = (_mark.x + 1) / 2 * innerWidth, py = (1 - _mark.y) / 2 * innerHeight;
+    if (px > board.left && px < board.right && py < board.bottom) { above = true; top = board.bottom + 4; }
+  }
+  if (highMark.hidden === above) highMark.hidden = !above;
+  if (above) {
+    highMark.style.left = `${Math.max(6, Math.min(94, (_mark.x + 1) * 50))}%`;
+    highMark.style.top = `${top}px`;
+    highMark.textContent = `▲ ${at.y.toFixed(0)}m`;
+  }
+}
 
 // Visual BWF Singles Service Box Guide (visible during serve: 1.98m short line to 6.70m back boundary line!)
 const serveBoxMesh = new THREE.Mesh(
@@ -4192,7 +4249,7 @@ function bindHumanGltfScene(p, clonedScene, labelText, tintHex = null, modelKey 
   m.traverse((o) => {
     if (o.isMesh) {
       // On mobile GPUs, skip real-time shadow-map pass for 12k-tri SkinnedMesh (cuts skinning GPU cost ~50%!)
-      o.castShadow = !isMobileViewport;
+      o.castShadow = canShadow;
       o.receiveShadow = !isMobileViewport;
       if (o.material) {
         const cloneMat = (mt) => {
@@ -4585,12 +4642,13 @@ function solveLegIK(hipXOff, hipY, footX, footY, footZ) {
 
 const _strikeAt = new THREE.Vector3();
 const shuttleSide = (p) => (shuttle.x - p.x) * (-p.attackDir) * (p.handedness === 'left' ? -1 : 1); // + = forehand
-// A lifted shuttle about to come down on this player: time to get side-on behind it.
-function overheadSoon(p) {
-  if (state.phase !== 'rally' || shuttle.lastHitter === p.id || shuttle.isSmash || shuttle.y < 1.9 || shuttle.vz * p.attackDir > 0) return false;
+// Seconds until a lifted shuttle comes down on this player, or Infinity: time to get side-on behind it.
+function overheadIn(p) {
+  if (state.phase !== 'rally' || shuttle.lastHitter === p.id || shuttle.isSmash || shuttle.y < 1.9 || shuttle.vz * p.attackDir > 0) return Infinity;
   const fall = Math.max(0, shuttle.y - 2.1), t = Math.max(fall / 7, (shuttle.vy + Math.sqrt(shuttle.vy ** 2 + 2 * GRAVITY * fall)) / GRAVITY);
-  return t < 0.5 && Math.hypot(shuttle.x + shuttle.vx * t * 0.8 - p.x, shuttle.z + shuttle.vz * t * 0.8 - p.z) < 1.5;
+  return t < 0.5 && Math.hypot(shuttle.x + shuttle.vx * t * 0.8 - p.x, shuttle.z + shuttle.vz * t * 0.8 - p.z) < 1.5 ? t : Infinity;
 }
+const PLANT_AHEAD = 0.30; // the racket foot is down behind the body well before the arm goes
 // ---- Lunge: the foot goes long, the weight follows onto it, sinks, and only then pushes back out ----
 const LUNGE_IN = 0.17, LUNGE_DEEP = 0.15, LUNGE_HOLD = 0.27, LUNGE_OUT = 0.62; // seconds; the last three count from contact
 function aimLunge(p, cx, cz, t) { // put the foot where the racket can comfortably reach the contact point from
@@ -4609,8 +4667,8 @@ function lungeBody(p, dt) { // where the lunge carries the hips, as an offset fr
   if (p.hitTargetPos && after > 0 && after < 0.03) aimLunge(p, p.hitTargetPos.x, p.hitTargetPos.z, 0);
   const ease = (v) => { const c = Math.max(0, Math.min(1, v)); return c * c * (3 - 2 * c); };
   const deep = ease(after / LUNGE_DEEP), out = ease((after - LUNGE_HOLD) / (LUNGE_OUT - LUNGE_HOLD));
-  const gap = 0.56 - 0.28 * deep, hold = ease(L.t / LUNGE_IN) * (1 - out);
-  const x = (L.x - L.dx * gap - p.x) * hold, z = (L.z - L.dz * gap - p.z) * hold, k = Math.min(1, 0.85 / (Math.hypot(x, z) || 1));
+  const gap = 0.52 - 0.24 * deep, hold = ease(L.t / LUNGE_IN) * (1 - out);
+  const x = (L.x - L.dx * gap - p.x) * hold, z = (L.z - L.dz * gap - p.z) * hold, k = Math.min(1, 0.95 / (Math.hypot(x, z) || 1));
   L.drop = 0.05 + (0.11 + 0.15 * deep) * (1 - ease((after - LUNGE_HOLD + 0.05) / 0.16)); // legs straighten first, that is the push
   return { x: x * k, z: z * k };
 }
@@ -4623,7 +4681,8 @@ function bodyTurn(p, h, fwdVel, latVel) {
       const high = /Overhead|Smash|Drop|Feint/.test(p.swingMotion), far = Math.hypot(x, z);
       p.stroke = p.swingMotion === 'serve' ? null : { high, bh: p.swingMotion.startsWith('bh'), angle: Math.atan2(x, Math.max(0.25, z)), aim: Math.atan2(x, z), far,
         defend: !high && shuttle.isSmash && shuttle.lastHitter !== p.id, retreat: high && fwdVel < -0.8 };
-      p.lungeStep = p.plantStep = null;
+      p.lungeStep = null;
+      if (!high) p.plantStep = null; // an overhead keeps the foot it has already planted
       if (p.stroke && !high && !p.stroke.defend && far > 0.4 && p.onGround) {
         p.lungeStep = { foot: h === 1 ? 'r' : 'l', t: 0, angle: p.stroke.angle, x: 0, z: 0, dx: 0, dz: 1 };
         aimLunge(p, at.x + (t && shuttle.vx * t), at.z + (t && shuttle.vz * t), t);
@@ -4639,10 +4698,11 @@ function bodyTurn(p, h, fwdVel, latVel) {
     }
     return Math.max(-1.05, Math.min(1.05, st.angle * (st.defend ? 0.3 : 0.75)));
   }
-  p.lastSwingTimer = 0; p.stroke = null; p.plantStep = null;
+  p.lastSwingTimer = 0; p.stroke = null;
+  if (!(overheadIn(p) < PLANT_AHEAD)) p.plantStep = null;
   if (p.lungeStep) return Math.max(-1.05, Math.min(1.05, p.lungeStep.angle * 0.75));
   if (state.phase === 'menu' || state.phase === 'serve') return 0;
-  if (overheadSoon(p)) return (shuttleSide(p) < -0.22 ? 0.7 : -1.2) * h;
+  if (overheadIn(p) < 1) return (shuttleSide(p) < -0.22 ? 0.7 : -1.2) * h;
   const speed = Math.hypot(fwdVel, latVel);
   if (speed < 0.5) return 0;
   const k = Math.min(1, speed / 3);
@@ -4660,25 +4720,25 @@ function footPlan(p, h, fwdVel, latVel, wide, serving) {
     quick: p.swingTimer > 0, split: false, lunge: null, plant: null, gait: null };
   const at = 1 - p.swingTimer / Math.max(0.01, p.swingDuration);
   const turned = p.root.rotation.y, toBody = (x, z) => Math.atan2(Math.sin(Math.atan2(x, z) - turned), Math.cos(Math.atan2(x, z) - turned));
-  if (p.lungeStep && p.lungeStep.t < LUNGE_IN + LUNGE_HOLD + 0.03) { // the last step is always the racket foot, pointing where it goes
+  if (p.lungeStep && !p.lungeStep.released) { // the last step is always the racket foot, pointing where it goes
     plan.lunge = p.lungeStep;
     plan.toe[rk] = toBody(p.lungeStep.dx, p.lungeStep.dz);
     plan.toe[fr] = 0.7 * h;
-  } else if (st && st.high && p.onGround) { // racket foot steps back and takes the weight, then comes through with the hips
-    const through = at > (st.bh ? 0.6 : 0.17);
+  } else if (p.onGround && (st ? st.high : overheadIn(p) < PLANT_AHEAD)) { // racket foot steps back and takes the weight, then comes through with the hips
+    const bh = st ? st.bh : shuttleSide(p) < -0.22, through = st && at > (bh ? 0.6 : 0.17);
     if (!through) {
       const back = -p.attackDir, side = -p.attackDir * h; // world directions: away from the net, toward the racket side
-      p.plantStep = p.plantStep || { foot: rk, x: side * (st.bh ? -0.34 : 0.12), z: back * (st.bh ? 0.30 : 0.46) };
+      p.plantStep = p.plantStep || { foot: rk, x: side * (bh ? -0.24 : 0.12), z: back * (bh ? 0.22 : 0.46) };
       plan.plant = p.plantStep;
-      plan[fr] = st.bh ? { x: 0.04 * h, z: -0.28 } : { x: 0.24 * h, z: 0.06 }; // turned to the backhand corner, the free foot stays behind
-      plan.toe[rk] = toBody(side * (st.bh ? -1 : 1), back * 0.25);
+      plan[fr] = bh ? { x: -0.25 * h, z: -0.02 } : { x: 0.24 * h, z: 0.06 }; // with the back turned, the free foot stays on the net side
+      plan.toe[rk] = toBody(side * (bh ? -1 : 1), back * 0.25);
       plan.toe[fr] = 0.5 * h;
     } else {
       plan[rk] = { x: -0.13 * h, z: 0.34 }; plan[fr] = { x: 0.15 * h, z: -0.30 };
       plan.toe[rk] = 0; plan.toe[fr] = 0.8 * h;
-      plan.split = !st.bh && at < 0.42; // the feet change places in one small jump
+      plan.split = !bh && at < 0.42; // the feet change places in one small jump
     }
-  } else if (!st && speed <= 0.9 && overheadSoon(p)) { // side-on stance: turned hips put the racket foot behind
+  } else if (!st && speed <= 0.9 && overheadIn(p) < 1) { // side-on stance: turned hips put the racket foot behind
     plan[rk] = { x: -0.32 * h, z: 0 }; plan[fr] = { x: 0.24 * h, z: 0.04 };
     plan.toe[rk] = -0.1 * h; plan.toe[fr] = 0.7 * h;
   } else if (st && at < 0.62) { // defending: stay wide and low, open the near foot
@@ -4814,6 +4874,12 @@ function updatePlayerRigAnimation(p, dt) {
     outX = Math.sin(dir) * out; outZ = Math.cos(dir) * out;
   }
   p.outX = outX = damp(p.outX || 0, outX, 34, dt); p.outZ = outZ = damp(p.outZ || 0, outZ, 34, dt);
+  const front = lunge && !p.lungeStep.released && p.feet?.[p.lungeStep.foot];
+  if (front && p.lunging && front.t >= 1) { // the planted foot holds the hips within a leg's length, until it pushes off
+    const L = p.lungeStep, x = p.x + p.lagX + outX - L.x, z = p.z + p.lagZ + outZ - L.z, far = Math.hypot(x, z);
+    if (L.t > LUNGE_IN + LUNGE_HOLD && far > 0.5 || L.t > LUNGE_OUT || far > 1.3) L.released = true;
+    else if (far > 0.5) { p.outX = outX += x * (0.5 / far - 1); p.outZ = outZ += z * (0.5 / far - 1); }
+  }
   p.root.position.set(p.x + p.lagX + outX, Math.max(0, p.y + stepHop + emoteHop - rootSquashDrop), p.z + p.lagZ + outZ);
   for (const mark of [p.groundRing, p.groundRingOuter, p.contactShadow]) if (mark) { mark.position.x += outX; mark.position.z += outZ; }
 
@@ -5426,7 +5492,7 @@ function updatePlayerRigAnimation(p, dt) {
 
         if (diveAt < 0 && reactT < 0 && state.phase === 'rally') {
           // The hips are side-on already, so the spine needs only part of its old twist; load the back leg, rise into the hit.
-          const st = p.stroke, coiled = st ? (st.high && !st.bh ? Math.max(0, 1 - swingAt / 0.3) : 0) : overheadSoon(p) && relShuttleSide >= -0.22 ? 1 : 0;
+          const st = p.stroke, coiled = st ? (st.high && !st.bh ? Math.max(0, 1 - swingAt / 0.3) : 0) : overheadIn(p) < 1 && relShuttleSide >= -0.22 ? 1 : 0;
           if (torsoY < 0) torsoY *= 1 - 0.55 * coiled;
           if (hipY < 0) hipY *= 1 - 0.8 * coiled;
           if (st?.high && p.onGround) hipDropW = swingAt < 0.12 ? 0.17 : 0.03 + 0.09 * Math.max(0, Math.min(1, (swingAt - 0.35) / 0.2));
@@ -7616,6 +7682,9 @@ function updateSwingBuffer(p, dt) {
     }
   }
   if (p.swingBufferTimer <= 0) {
+    // An early press is kept (at a lower grade) for as long as the shuttle is still on its way to this player.
+    const coming = shuttle.lastHitter !== p.id && shuttle.vz * p.attackDir < 0 && (shuttle.z - p.z) * p.attackDir > -0.6 && shuttle.y > 0.25;
+    if (coming && p.swingHeld < 1.1) return;
     p.swingBufferAct = null;
     p.swingDuration = 0.34; p.swingTimer = p.swingDuration * (1 - (p.windUp || 0));
     p.windUp = 0;
@@ -7637,9 +7706,10 @@ function steerPlayer(p, moveSpeed, dt) {
   }
   const want = Math.hypot(p.moveX, p.moveZ);
   const turning = p.vx * p.moveX + p.vz * p.moveZ < -0.2;
+  const pushing = p.lungeStep && !p.lungeStep.released && p.lungeStep.t > LUNGE_IN ? 0.4 : 1; // weight is on the front foot
   const grip = !p.onGround ? 1 : want < 0.08 ? 0.52 : turning ? 0.58 : 0.72;
-  p.vx = damp(p.vx, p.moveX * moveSpeed, hcAccel(p) * grip, dt);
-  p.vz = damp(p.vz, p.moveZ * moveSpeed, hcAccel(p) * grip, dt);
+  p.vx = damp(p.vx, p.moveX * moveSpeed, hcAccel(p) * grip * pushing, dt);
+  p.vz = damp(p.vz, p.moveZ * moveSpeed, hcAccel(p) * grip * pushing, dt);
 }
 
 function serviceSpot(id) {
@@ -10446,6 +10516,9 @@ function bindJoystick() {
 function nextShotIntent(p) {
   // Solo play: a shot button skips the rest of the pause between points.
   if (state.phase === 'pointPause' && state.mode !== 'p2p' && !state.pendingLine) state.pointPauseTimer = Math.min(state.pointPauseTimer, Math.max(0.55, state.pointPauseTimer - 1.2));
+  const now = performance.now(); // a fresh press replaces an early one; hammering the button does not
+  if (now - (p.lastPressAt || 0) > 300) p.swingHeld = 0;
+  p.lastPressAt = now;
   p.shotIntent = (p.shotIntent || 0) + 1;
   return p.shotIntent;
 }
@@ -10483,7 +10556,7 @@ function bindTouchControls() {
         ? explicitTid
         : (e && e.changedTouches && e.changedTouches.length ? e.changedTouches[0].identifier : 'mouse');
       if (btn._activeTouchId !== null) {
-        if (tid === btn._activeTouchId || tid === 'mouse' || (act !== 'jump' && act !== 'smash')) return;
+        if (tid === btn._activeTouchId || tid === 'mouse') return; // a new finger always counts, even if the old one never reported lifting
       }
       btn._pendingPlayer = null;
       btn._activeTouchId = tid;
@@ -10577,7 +10650,8 @@ function bindTouchControls() {
         if (wasQuickTap && btn._shotIntent === getLocalControlledPlayer().shotIntent) {
           triggerHaptic(10);
           const curP = getLocalControlledPlayer();
-          if (!attemptHit(curP, act, null)) {
+          // Already struck while the finger was down: lifting it must not queue another swing.
+          if (shuttle.lastHitter !== curP.id && !attemptHit(curP, act, null)) {
             curP.swingBufferAct = act;
             curP.swingBufferTimer = hcBuffer(curP);
           }
@@ -13497,7 +13571,7 @@ function applyGraphicsQuality(q) {
   state.gfxQuality=modes.includes(q)?q:'auto';
   userProfile.gfxQuality=state.gfxQuality;userProfile.graphicsV3=true;
   _autoShadowDown=false;_autoDprDown=false;_lowFpsAccum=0;_fpsEmaMs=16.6;
-  const shadow=!isMobileViewport&&['auto','high'].includes(state.gfxQuality);
+  const shadow=canShadow&&['auto','high'].includes(state.gfxQuality);
   renderer.shadowMap.enabled=shadow;mainLight.castShadow=shadow;
   document.querySelectorAll('[data-hcgfx]').forEach(el=>{
     el.setAttribute('aria-pressed',String(el.dataset.hcgfx===state.gfxQuality));
@@ -15577,7 +15651,7 @@ function animate(now) {
       state.serveGaugePhase = (state.serveGaugePhase || 0) + rawDt * 2.75;
     }
     shuttleShadow.position.set(shuttleMesh.position.x, 0.015, shuttleMesh.position.z);
-    const shScale = Math.max(0.28, 0.85 - shuttle.y * 0.075);
+    const shScale = Math.max(0.55, 0.95 - shuttle.y * 0.06);
     shuttleShadow.scale.set(shScale, shScale, 1);
 
 
@@ -15595,6 +15669,9 @@ function animate(now) {
       netTapeMat.emissiveIntensity = 0;
     }
 
+    const wideEye = state.phase !== 'menu' && state.camMode === 'hero' ? 4 : 0; // room overhead for high clears during play
+    const fov = (window.innerWidth < window.innerHeight ? 54 : 42) + wideEye;
+    if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
     const camSide = (state.mode === 'p2p' && state.p2pRole === 'guest') ? -1 : 1;
     mainLight.position.set(camSide * 9.5, 15.0, camSide * 5.5);
     rimCyan.position.set(camSide * -7.0, 5.2, camSide * -8.0);
@@ -15603,7 +15680,9 @@ function animate(now) {
     state.camX = damp(state.camX, myPlayer.x * 0.42 + shuttle.x * 0.14, 5.5, rawDt);
     // Smoothly pull camera back when player retreats deep to near baseline so back out-line is ALWAYS visible!
     const playerDepth = Math.max(0, Math.abs(myPlayer.z) - 3.6);
-    state.camZFollow = damp(state.camZFollow, playerDepth * 0.72, 4.5, rawDt);
+    // A deep shuttle pulls the camera back before the player gets there, so its landing spot is on screen.
+    const deep = state.phase === 'rally' && landingRing.visible ? Math.min(2.4, landingRing.position.z * camSide - 4.3) : 0;
+    state.camZFollow = damp(state.camZFollow, Math.max(playerDepth * 0.72, deep), 4.5, rawDt);
     state.camZoom = damp(state.camZoom, 0, 5.5, rawDt);
 
     let shakeX = 0, shakeY = 0;
@@ -15749,6 +15828,7 @@ function animate(now) {
       }
     }
 
+    updateDepthCues();
     update3DRibbonTrail();
     for (let i = courtScorchMarks.length - 1; i >= 0; i--) {
       const sm = courtScorchMarks[i];

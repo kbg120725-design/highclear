@@ -34,6 +34,7 @@ export function jointSpring(p, key, axis, target, speed, damping, dt) {
   return joint.x[axis];
 }
 
+const STRIDE = 0.48; // a planted foot further from the hips than this is out of the leg's reach, so it must step
 const other = (s) => (s === 'r' ? 'l' : 'r');
 const lift = (foot, dur) => { foot.from.copy(foot.at); foot.t = 0; foot.dur = Math.max(0.09, dur); foot.rise = foot.y; };
 
@@ -92,12 +93,12 @@ function placeFeet(p, plan, dt) {
     p.gait = null;
     const back = p.feet[other(lunge.foot)];
     if (back.t >= 1) { // the back foot drags on its toes
-      v1.set(back.at.x - pos.x, 0, back.at.z - pos.z).clampLength(0, 0.60);
+      v1.set(back.at.x - pos.x, 0, back.at.z - pos.z).clampLength(0, 0.56);
       back.at.set(pos.x + v1.x, 0, pos.z + v1.z);
     }
   } else if (plant) {
     p.gait = null;
-    for (const s of SIDES) if (p.feet[s].t >= 1 && landing(s, 0, v1).distanceTo(p.feet[s].at) > 0.3) lift(p.feet[s], 0.12); // follow the body if it is still moving
+    for (const s of SIDES) if (p.feet[s].t >= 1 && (landing(s, 0, v1).distanceTo(p.feet[s].at) > 0.3 || away(s) > STRIDE)) lift(p.feet[s], 0.12); // follow the body if it is still moving
   } else if (gait) {
     const hold = Math.min(0.62, 0.52 / Math.max(0.4, speed) / cycle); // share of the cycle a foot can stay down at this speed
     if (!p.gait || p.gait.lead !== gait.lead || p.gait.cross !== gait.cross) p.gait = { lead: gait.lead, cross: gait.cross, phase: hold };
@@ -106,7 +107,7 @@ function placeFeet(p, plan, dt) {
       const foot = p.feet[s], u = (p.gait.phase - (s === gait.lead ? 0 : gait.cross ? 0.5 : 0.42) + 1) % 1;
       if (foot.t < 1) continue;
       const partner = p.feet[other(s)], behind = (pos.x - foot.at.x) * gait.x + (pos.z - foot.at.z) * gait.z;
-      if ((u >= hold && u < 0.8 && (partner.t >= 1 || partner.t > 0.45)) || behind > 0.6) lift(foot, (1 - u) * cycle);
+      if ((u >= hold && u < 0.8 && (partner.t >= 1 || partner.t > 0.45)) || behind > 0.42 || away(s) > STRIDE) lift(foot, Math.min(1 - u, 0.6) * cycle);
     }
   } else {
     p.gait = null;
@@ -114,7 +115,7 @@ function placeFeet(p, plan, dt) {
     const err = (s) => landing(s, 0, v1).distanceTo(p.feet[s].at);
     for (const s of err('r') > err('l') ? SIDES : ['l', 'r']) {
       const foot = p.feet[s], e = err(s);
-      if (foot.t >= 1 && (p.feet[other(s)].t >= 1 || e > 0.5) && e > 0.085) lift(foot, stepTime);
+      if (foot.t >= 1 && ((p.feet[other(s)].t >= 1 || e > 0.5) && e > 0.085 || away(s) > STRIDE)) lift(foot, stepTime);
     }
   }
   for (const s of SIDES) {
@@ -175,9 +176,16 @@ export function solveLegs(p, stance, drop, grounded, dt) {
     leg.hip.quaternion.copy(rest[s + 'UpLeg']); leg.knee.quaternion.copy(rest[s + 'Leg']); leg.foot.quaternion.copy(rest[s + 'Foot']);
     leg.hip.updateWorldMatrix(false, true);
     const hip = leg.hip.getWorldPosition(v1);
-    const heel = foot.pitch;
+    const far = (leg.thigh + leg.shin) * 0.992;
+    let heel = foot.pitch;
     const to = v2.set(foot.at.x, leg.ankleY + foot.y + Math.max(0, heel) * 0.11, foot.at.z).sub(hip);
-    const far = (leg.thigh + leg.shin) * 0.992, dist = Math.min(far, Math.max(Math.abs(leg.thigh - leg.shin) + 0.02, to.length()));
+    const short = to.length() - far;
+    if (short > 0 && foot.t >= 1) { // the leg is stretched: roll up onto the toes instead of dragging the foot
+      const roll = Math.min(0.95, short * 14) * (1 - Math.max(0, Math.min(1, heel / 0.95)));
+      const flat = Math.hypot(to.x, to.z) || 1;
+      heel += roll; to.y += roll * 0.11; to.x -= to.x / flat * roll * 0.05; to.z -= to.z / flat * roll * 0.05;
+    }
+    const dist = Math.min(far, Math.max(Math.abs(leg.thigh - leg.shin) + 0.02, to.length()));
     to.setLength(dist);
     // Knee bends toward the toes, slightly outward.
     const pole = v3.set(Math.sin(foot.yaw) + (s === 'l' ? 0.1 : -0.1), 0, Math.cos(foot.yaw)).applyQuaternion(rootQ);
