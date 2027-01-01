@@ -12,7 +12,7 @@ import { applyCharacterLook, updateBlink } from './js/character-look.js?v=480';
 import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, strokePose, poseArms, meetShuttle, solveGrip, wristTakesTurn, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=600';
 import { createFirstMinute } from './js/first-minute.js?v=670';
 import { createArenaCrowd } from './js/arena-crowd.js?v=480';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=670';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=680';
 const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');
 if(hcInk43){hcInk43.name='HC 플라이트 마크';hcInk43.sym='HC';}
 
@@ -6359,7 +6359,7 @@ function evaluateShuttleReach(p) {
   let reachMul = 1.0;
   if (!isHuman) {
     if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
-      reachMul = STORY_STAGES[state.storyStageIdx].reachMul ?? 1.0;
+      reachMul = state.storyRival.reachMul ?? 1.0;
     } else {
       reachMul = aiVal('reach');
     }
@@ -7213,7 +7213,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   let aiPaceAdj = 1.0;
   if (state.mode === 'ai' && p.id === 2) {
     if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
-      aiPaceAdj = STORY_STAGES[state.storyStageIdx].paceSlow ?? 1.0;
+      aiPaceAdj = state.storyRival.paceSlow ?? 1.0;
     } else {
       aiPaceAdj = aiVal('pace');
     }
@@ -7441,7 +7441,7 @@ function updateAI(dt) {
     smashProb: aiVal('smashProb'), hitWindow: aiVal('hitWindow'), recovSpd: aiVal('recovSpd'),
   };
   if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
-    const stg = STORY_STAGES[state.storyStageIdx];
+    const stg = state.storyRival;
     cfg = {
       ...cfg,
       react: stg.react,
@@ -7450,7 +7450,7 @@ function updateAI(dt) {
       cornerAim: stg.cornerAim,
       smashProb: stg.smashProb,
       hitWindow: stg.hitWindow ?? cfg.hitWindow,
-      missSmash: stg.missSmash ?? 0,
+      missSmash: stg.missSmash ?? 0, missAny: stg.missAny || 0,
       allowEmerg: stg.idx >= 3,
       recovSpd: Math.min(0.88, stg.spd * 0.85),
     };
@@ -12649,6 +12649,15 @@ function renderStorySheet() {
       renderStorySheet();
     };
   });
+  const next = STORY_STAGES[cleared];
+  if (next) {
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'arcade-btn w-full min-h-[60px] mb-2 px-4 rounded-2xl bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 text-left flex items-center gap-3';
+    go.innerHTML = `<span class="text-[26px]">${next.icon}</span><span class="flex-1 min-w-0"><span class="brawl-title block text-[20px] leading-tight">${cleared ? '이어서 하기' : '투어 시작'}</span><span class="block text-[13px] font-bold truncate">${next.name} · ${next.rival}</span></span><span class="text-[22px] font-black">▶</span>`;
+    go.onclick = () => { audio.ensure(); document.getElementById('menuModal').classList.add('hidden'); startStoryStage(next.idx); };
+    wrap.appendChild(go);
+  }
   wrap.appendChild(mileCard);
 
   // Helper to compute per-continent progress
@@ -12859,12 +12868,21 @@ const STORY_RIVAL_LOADOUTS = (() => {
   return arr;
 })();
 
+// A rival who has beaten the player several times in a row comes in a little weaker each time (up to five steps), so no stage is a dead end.
+const STORY_HELP_MAX = 5;
+function rivalFor(idx) {
+  const st = STORY_STAGES[idx], help = Math.min(STORY_HELP_MAX, userProfile.storyLosses?.[idx] || 0);
+  if (!help) return st;
+  return { ...st, spd: st.spd * (1 - 0.04 * help), react: st.react + 0.03 * help, err: st.err + 0.07 * help, reachMul: st.reachMul - 0.018 * help,
+    missSmash: st.missSmash + 0.045 * help, missAny: (st.missAny || 0) + 0.028 * help, smashProb: st.smashProb * (1 - 0.08 * help), cornerAim: st.cornerAim * (1 - 0.06 * help), paceSlow: st.paceSlow + 0.02 * help };
+}
 function startStoryStage(idx) {
   const st = STORY_STAGES[idx];
   if (!st) return;
+  state.storyRival = rivalFor(idx);
   state.storyStageIdx = idx;
   state.storyRivalName = st.rival;
-  state.storySpeedMul = st.spd;
+  state.storySpeedMul = state.storyRival.spd;
   state.aiDiff = st.diff;
   state.winPoints = st.pts;
   startMatch('ai');
@@ -14012,7 +14030,7 @@ function showResultModal(winnerId) {
     const own=state.hcStats[localId-1];
     state.perfectCount=own.perfect;state.smashWinners=own.smash;
   }
-  let isNewRecord = false;
+  let isNewRecord = false, storyNote = '', earnedStarsNow = 0;
   state.hcGain=0;state.hcUp=false;
   if (state.mode !== 'local') {
     const isP2pMatch = (state.mode === 'p2p');
@@ -14031,13 +14049,14 @@ function showResultModal(winnerId) {
     state.hcUp=hcGrant(state.hcGain);
     if(state.hcUp)spawnConfetti(50);
     let coinDelta = 0;
-    let earnedStarsNow = 0, unlockedStoryRewards = [];
+    let unlockedStoryRewards = [];
     if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
       const stObj = STORY_STAGES[state.storyStageIdx];
       if (didWin) {
         const firstClear = state.storyStageIdx >= (userProfile.storyCleared || 0);
         coinDelta = firstClear ? stObj.reward : Math.round(stObj.reward * 0.4);
         if (firstClear) userProfile.storyCleared = state.storyStageIdx + 1;
+        if (userProfile.storyLosses) delete userProfile.storyLosses[state.storyStageIdx];
         // 3-Star Challenge Evaluation: ★ Win | ★★ 2:0 or +4pt margin | ★★★ Smash/NetKill>=2 or Perfect>=3
         earnedStarsNow = 1;
         const margin = state.p1Score - state.p2Score;
@@ -14063,6 +14082,9 @@ function showResultModal(winnerId) {
         }
       } else {
         coinDelta = 25;
+        const lost = (userProfile.storyLosses?.[state.storyStageIdx] || 0) + 1;
+        userProfile.storyLosses = { ...userProfile.storyLosses, [state.storyStageIdx]: lost };
+        storyNote = lost <= STORY_HELP_MAX ? '다시 도전하면 상대가 조금 약해져요' : '';
       }
     } else {
       coinDelta = didWin ? (isP2pMatch ? 65 : 50) : 15;
@@ -14085,10 +14107,13 @@ function showResultModal(winnerId) {
   const _stDone = (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) ? STORY_STAGES[state.storyStageIdx] : null;
   if (_stDone && didWin) {
     const _sStr = [1, 2, 3].map((k) => (k <= (Number((userProfile.storyStars || {})[state.storyStageIdx] || 1)) ? '★' : '☆')).join('');
-    document.getElementById('resultSub').textContent = `${_sStr} · ${_stDone.rival}: ${_stDone.winQuote}`;
+    const more = earnedStarsNow === 1 ? '2:0이나 4점 차로 이기면 ★★' : earnedStarsNow === 2 ? '스매시 득점 2번이나 퍼펙트 3번이면 ★★★' : `${_stDone.rival}: ${_stDone.winQuote}`;
+    document.getElementById('resultSub').textContent = `${_sStr} · ${more}`;
   } else {
-    document.getElementById('resultSub').textContent = `세트 ${localId === 2 ? `${state.p2Sets} : ${state.p1Sets}` : `${state.p1Sets} : ${state.p2Sets}`} · 최장 랠리 ${state.bestRally}회`;
+    document.getElementById('resultSub').textContent = `세트 ${localId === 2 ? `${state.p2Sets} : ${state.p1Sets}` : `${state.p1Sets} : ${state.p2Sets}`} · 최장 랠리 ${state.bestRally}회${storyNote ? ` · ${storyNote}` : ''}`;
   }
+  state.storyNext = _stDone && didWin && STORY_STAGES[state.storyStageIdx + 1] ? state.storyStageIdx + 1 : null;
+  document.getElementById('btnRematch').textContent = state.storyNext !== null ? '다음 대회 →' : '다시 경기';
   const sSpd = document.getElementById('statMaxSpeed'); if (sSpd) sSpd.textContent = `${state.maxSpeedKmh} km/h`;
   const sNr = document.getElementById('statNewRecordBadge'); if (sNr) sNr.classList.toggle('hidden', !isNewRecord);
   const sPrf = document.getElementById('statPerfects'); if (sPrf) sPrf.textContent = `${state.perfectCount}회`;
@@ -15192,7 +15217,7 @@ document.getElementById('btnRematch').onclick = () => {
       document.getElementById('btnBackLobby').click();
     }
   } else if (state.mode === 'ai' && state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
-    startStoryStage(state.storyStageIdx);
+    startStoryStage(state.storyNext ?? state.storyStageIdx);
   } else {
     startMatch(state.mode);
   }
