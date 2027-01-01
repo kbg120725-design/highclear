@@ -8,6 +8,7 @@
     .school :is(#btnQuick474,#official474,#btnAutoMatchLobby,#btnOpenSchoolClub,#btnSaveNick,#nickModalInput,#age473 label,#age473 #continue473,#age473 .account,#hcSign){display:none!important}
     .school #settingsNickInput{pointer-events:none}
     html:not(.school) .schoolOnly{display:none!important}
+    @media(max-width:639px){#p2pPingPill{top:102px!important;left:60px!important}} /* beside the emote button, clear of the names */
     .school .publicOnly{display:none!important}
   </style>
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
@@ -677,7 +678,7 @@
           <!-- Compact Glossy Title Lockup (Clean, No Debug Text, Maximum 3D Character Visibility!) -->
           <div class="text-center pt-0.5 pointer-events-none select-none">
             <div id="modelBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/75 border border-amber-400/65 backdrop-blur-md text-amber-300 text-[10px] font-extrabold tracking-wide shadow mb-0.5">
-              <span>🏆 1:1 단식 배드민턴 · v6.3.0</span>
+              <span>🏆 1:1 단식 배드민턴 · v6.3.1</span>
             </div>
             <h1><span class="hc43" role="img" aria-label="하이클리어 HIGH CLEAR"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 494 104" width="494" height="104" aria-hidden="true" aria-label="High Clear"><path fill="#FFCE44" d="M58 22A15.556 15.556 0 0 1 80 44L76 48 54 26Z"/><path fill="#48EAD2" d="M49 29L54 34 20 64 2 59ZM58 38L64 44 38 84 24 69ZM68 48L73 53 43 100 41 87Z"/><g fill-rule="evenodd" transform="translate(108 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/><path transform="translate(42 0)" fill="#F4F9FF" d="M0 0H11V42H0Z"/><path transform="translate(57 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/><path transform="translate(100 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/></g><g fill-rule="evenodd" transform="translate(279 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#48EAD2" d="M9 0H36V10H13L11 12V30L13 32H36V42H9L0 33V9Z"/><path transform="translate(40 0)" fill="#48EAD2" d="M0 0H11V32H34V42H0Z"/><path transform="translate(78 0)" fill="#48EAD2" d="M0 0H35V10H11V16H32V25H11V32H35V42H0Z"/><path transform="translate(117 0)" fill="#48EAD2" d="M0 42L11 0H32L43 42H31L29 34H14L12 42ZM16 25H27L23 10H20Z"/><path transform="translate(164 0)" fill="#48EAD2" d="M0 0H32L39 7V22L32 29L41 42H28L20 30H11V42H0ZM11 10V20H26L28 18V12L26 10Z"/></g><path fill="#FFCE44" d="M263 28H269L256 72H250Z"/></svg></span></h1>
             <p class="stroke-sm text-[11px] sm:text-xs font-bold text-slate-100/95 mt-0.5 tracking-tight">
@@ -1841,7 +1842,7 @@
       window.hcProfileKey=guestKey;
       entry('경기장을 준비하고 있어요…');
       try{
-        await import('./main.js?v=20270101-r630');
+        await import('./main.js?v=20270101-r631');
         if(auth.currentUser)return;
         clearTimeout(window.hcEntryTimer);
         gate.close();
@@ -3127,7 +3128,7 @@ window.startAutoMatchmaking=async function(){
       try{localStorage.removeItem('hc.presence.1.'+user.uid)}catch{}
       bootUid=user.uid;
       entry('경기장을 준비하고 있어요…');
-      await import('./main.js?v=20270101-r630');
+      await import('./main.js?v=20270101-r631');
       if(seq!==generation || auth.currentUser?.uid!==user.uid)return;
       resumeResults();
           renderStatusBar(userData);
@@ -3475,8 +3476,9 @@ body:not(.in-menu) main > div:not([id$="Modal"]), body:not(.in-menu) main > div:
 }
 </style>
 <dialog id="hcNews" aria-labelledby="hcNewsTitle">
-<div style="color:#ffda70;font-size:12px;letter-spacing:2px;font-weight:900">HIGHCLEAR　/　6.3.0</div>
+<div style="color:#ffda70;font-size:12px;letter-spacing:2px;font-weight:900">HIGHCLEAR　/　6.3.1</div>
 <h2 id="hcNewsTitle">이번 업데이트 소식</h2>
+<p><strong>온라인 대전</strong>다이빙 직후 점수가 나면 선수가 엎드린 채 굳던 문제를 고쳤어요.</p>
 <p><strong>학교 모드</strong>주소 끝에 ?school을 붙이면 이름이 자동으로 정해지고, 방 코드를 아는 친구하고만 경기해요.</p>
 <p><strong>실시간 매칭</strong>로그인과 게스트가 서로 만나고, 랭크 상대가 없으면 친선전으로 이어서 찾아요. 코드를 보내러 나갔다 와도 방이 유지돼요.</p>
 <p><strong>친구 대전</strong>서브나 샷을 친 뒤 멈추거나 공이 되돌아가던 문제를 고쳤어요. 둘 다 새로고침해 주세요.</p>
@@ -3494,7 +3496,7 @@ body:not(.in-menu) main > div:not([id$="Modal"]), body:not(.in-menu) main > div:
 <button type="button" id="hcNewsOK">확인하고 닫기</button></dialog>
 <script id="hcRelease">
 (()=>{
- const el=id=>document.getElementById(id),box=el('hcNews'),v='6.3.0';
+ const el=id=>document.getElementById(id),box=el('hcNews'),v='6.3.1';
  const show=()=>{if(!box.open)box.showModal()};
  el('hcNewsOpen').onclick=show;el('hcNewsOK').onclick=()=>box.close();
  box.addEventListener('close',()=>{try{localStorage.setItem('hc.news.seen',v)}catch{}});

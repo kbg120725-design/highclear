@@ -8009,6 +8009,9 @@ function clearVisualLag() {
   shuttleLag.x = shuttleLag.y = shuttleLag.z = 0;
   p1.lagX = p1.lagZ = p2.lagX = p2.lagZ = 0;
 }
+function clearActions() {
+  for(const pl of [p1,p2]){pl.diveT=0;pl.windUp=0;pl.swingBufferAct=null;pl.swingBufferTimer=0;pl.jumpBuffer=0;}
+}
 function resetServePosition() {
   p1._netTargetAt = 0; p2._netTargetAt = 0; p1.feintStreak = 0; p2.feintStreak = 0; p2.aiLastTrackedRally = -1; p1.emote = null; p2.emote = null; for (const p of [p1, p2]) { const spot = serviceSpot(p.id); correctPlayer(p, spot.x, spot.z); } p1.y = 0; p1.vx = 0; p1.vy = 0; p1.vz = 0; p1.onGround = true; p1.swingTimer = 0;
   p2.y = 0; p2.vx = 0; p2.vy = 0; p2.vz = 0; p2.onGround = true; p2.swingTimer = 0;
@@ -8017,7 +8020,7 @@ function resetServePosition() {
   shuttle.vx = 0; shuttle.vy = 0; shuttle.vz = 0;
   shuttle.inPlay = false; shuttle.lastHitter = 0; shuttle.hitLockTimer = 0; shuttle.isSmash = false; shuttle.isCounterDrive = false; shuttle.isNetPush = false; shuttle.isDrivenClear = false; shuttle.feintReadable = false;
   state.shuttleTrail = []; state.rallyCount = 0; state.phase = 'serve'; state.serveClock = 8.0; state.serveWarnSec = 4; document.getElementById('btnChallenge').classList.add('hidden'); document.getElementById('reviewOverlay').classList.add('hidden'); const _eb = document.getElementById('emoteBar'); if (_eb) _eb.classList.add('hidden');
-  for(const pl of [p1,p2]){pl.diveT=0;pl.swingBufferAct=null;pl.swingBufferTimer=0;pl.jumpBuffer=0;}
+  clearActions();
   updateHud();
 }
 
@@ -10373,6 +10376,7 @@ function setupConn(conn) {
         correctShuttle(() => { shuttle.x = msg.sh[0]; shuttle.y = msg.sh[1]; shuttle.z = msg.sh[2]; });
         p1.vy = 0; p2.vy = 0; p1.onGround = true; p2.onGround = true;
         p1.emote = null; p2.emote = null; state.shuttleTrail = [];
+        clearActions(); p1.swingTimer = 0; p2.swingTimer = 0;
       }
       const isC1Role = state.p2pRole === 'client_p1';
       const isG2Role = state.p2pRole === 'guest';
@@ -15638,7 +15642,9 @@ function animate(now) {
       }
       // Advance stridePhase & swingTimer on Guest so BOTH characters run & swing identically to Host!
       [p1, p2].forEach((pl) => {
-        if (pl.diveT > 0 && pl !== getLocalControlledPlayer()) pl.diveT = Math.max(0, pl.diveT - dt);
+        // Our own dive runs down with our movement, which stops when the rally does: finish it here or the player stays on the floor.
+        if (pl.diveT > 0 && (pl !== getLocalControlledPlayer() || state.phase !== 'rally')) pl.diveT = Math.max(0, pl.diveT - dt);
+        if (pl.splitStepTimer > 0 && !(isClientP1 && pl === p1 && state.phase === 'rally')) pl.splitStepTimer = Math.max(0, pl.splitStepTimer - dt);
         if (pl.swingTimer > 0) pl.swingTimer = Math.max(0, pl.swingTimer - dt);
         const spdG = Math.hypot(pl.vx, pl.vz);
         if (pl.onGround && spdG > 0.25) pl.stridePhase += spdG * dt * 2.15;
