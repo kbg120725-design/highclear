@@ -7719,7 +7719,7 @@ function updateSwingBuffer(p, dt) {
 }
 
 // Weighty but quick footwork: push off, glide to a stop, and plant before changing direction.
-const MOVE_SPEED = 4.7; // m/s at full stick: a quick player covers back line to net in a little over a second
+const MOVE_SPEED = 5.3; // m/s at full stick: back line to net in about a second
 function steerPlayer(p, moveSpeed, dt) {
   if (p.diveT > 0) {
     p.diveT = Math.max(0, p.diveT - dt);
@@ -7733,8 +7733,8 @@ function steerPlayer(p, moveSpeed, dt) {
   }
   const want = Math.hypot(p.moveX, p.moveZ);
   const turning = p.vx * p.moveX + p.vz * p.moveZ < -0.2;
-  const pushing = p.lungeStep && !p.lungeStep.released && p.lungeStep.t > LUNGE_IN ? 0.4 : 1; // weight is on the front foot
-  const grip = !p.onGround ? 1 : want < 0.08 ? 0.42 : turning ? 0.38 : 0.36; // body weight: about 0.2 s to get going
+  const pushing = p.lungeStep && !p.lungeStep.released && p.lungeStep.t > LUNGE_IN ? 0.6 : 1; // weight is on the front foot
+  const grip = !p.onGround ? 1 : want < 0.08 ? 0.50 : turning ? 0.62 : 0.56; // light on the feet: first step and turns in about 0.1 s
   p.vx = damp(p.vx, p.moveX * moveSpeed, hcAccel(p) * grip * pushing, dt);
   p.vz = damp(p.vz, p.moveZ * moveSpeed, hcAccel(p) * grip * pushing, dt);
 }
