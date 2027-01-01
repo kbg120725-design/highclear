@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './js/audio.js?v=500';
 import { applyCharacterLook, updateBlink } from './js/character-look.js?v=480';
-import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, strokePose, poseArms, meetShuttle, solveGrip, wristTakesTurn, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=590';
+import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, strokePose, poseArms, meetShuttle, solveGrip, wristTakesTurn, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=591';
 import { createArenaCrowd } from './js/arena-crowd.js?v=480';
 import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261217-r45';
 const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');

@@ -36,7 +36,7 @@ export function jointSpring(p, key, axis, target, speed, damping, dt) {
 
 const STRIDE = 0.48; // a planted foot further from the hips than this is out of the leg's reach, so it must step
 const other = (s) => (s === 'r' ? 'l' : 'r');
-const lift = (foot, dur) => { foot.from.copy(foot.at); foot.t = 0; foot.dur = Math.max(0.09, dur); foot.rise = foot.y; };
+const lift = (foot, dur) => { foot.from.copy(foot.at); foot.t = 0; foot.dur = Math.max(0.09, dur); foot.rise = foot.y; foot.goal = null; };
 
 // Badminton steps. plan: { r, l: resting spots in body space (+x = left, +z = forward), quick, toe: { r, l },
 //   split: both feet hop and land wide, lunge: { foot, x, z } put that foot on a world spot and keep it there,
@@ -73,7 +73,11 @@ function placeFeet(p, plan, dt) {
     if (foot.t < 1) {
       foot.t = Math.min(1, foot.t + dt / foot.dur);
       const k = foot.t * foot.t * (3 - 2 * foot.t);
-      foot.at.lerpVectors(foot.from, landing(s, (1 - foot.t) * foot.dur, v1), k);
+      landing(s, (1 - foot.t) * foot.dur, v1);
+      // The landing spot may still be corrected early in the step, but not as the foot comes down: that reads as a tremble.
+      if (!foot.goal) foot.goal = v1.clone();
+      else foot.goal.lerp(v1, 1 - Math.exp(-dt * (lunge && s === lunge.foot ? 40 : 26 * (1 - foot.t))));
+      foot.at.lerpVectors(foot.from, foot.goal, k);
       foot.y = Math.sin(Math.PI * Math.pow(foot.t, 0.85)) * (0.03 + Math.min(0.055, speed * 0.011)) + foot.rise * (1 - foot.t) ** 2;
       if (foot.t >= 1) foot.y = 0;
     }
@@ -182,8 +186,10 @@ export function solveLegs(p, stance, drop, grounded, dt) {
     let heel = foot.pitch;
     const to = v2.set(foot.at.x, leg.ankleY + foot.y + Math.max(0, heel) * 0.11, foot.at.z).sub(hip);
     const short = to.length() - far;
-    if (short > 0 && foot.t >= 1) { // the leg is stretched: roll up onto the toes instead of dragging the foot
-      const roll = Math.min(0.95, short * 14) * (1 - Math.max(0, Math.min(1, heel / 0.95)));
+    // A stretched leg rolls up onto the toes instead of dragging the foot; eased both ways, or the heel chatters.
+    foot.roll = THREE.MathUtils.damp(foot.roll || 0, foot.t >= 1 ? Math.max(0, Math.min(0.85, (short + 0.03) * 7)) : 0, 16, dt);
+    const roll = foot.roll * (1 - Math.max(0, Math.min(1, heel / 0.95)));
+    if (roll > 0.001) {
       const flat = Math.hypot(to.x, to.z) || 1;
       heel += roll; to.y += roll * 0.11; to.x -= to.x / flat * roll * 0.05; to.z -= to.z / flat * roll * 0.05;
     }
