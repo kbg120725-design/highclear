@@ -1379,11 +1379,7 @@ shuttleFloorShadow.rotation.x = -Math.PI / 2;
 shuttleFloorShadow.position.y = 0.014;
 scene.add(shuttleFloorShadow);
 
-// Where the shuttle is over the floor: a plumb line down to its shadow, and a ring that closes on the landing spot as it falls.
-const plumbLine = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.011, 0.011, 1, 6, 1, true),
-  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false })
-);
+// A ring that closes on the landing spot as the shuttle falls.
 const closingRing = new THREE.Mesh(
   new THREE.RingGeometry(0.335, 0.36, 40),
   new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false })
@@ -1393,12 +1389,10 @@ const landingSpot = new THREE.Mesh(
   new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, depthWrite: false })
 );
 closingRing.rotation.x = landingSpot.rotation.x = -Math.PI / 2;
-scene.add(plumbLine, closingRing, landingSpot);
+scene.add(closingRing, landingSpot);
 const highMark = document.getElementById('shuttleHigh'), _mark = new THREE.Vector3();
 function updateDepthCues() {
   const live = state.phase === 'rally' && shuttle.inPlay, at = shuttleMesh.position;
-  plumbLine.visible = live && at.y > 0.35;
-  plumbLine.position.set(at.x, at.y / 2, at.z); plumbLine.scale.y = Math.max(0.01, at.y - 0.12);
   // A disguised drop or feint keeps its secret: no exact spot until the game shows it.
   const known = live && landingRing.visible && typeof landingRing.userData.maskedOpacity !== 'number';
   closingRing.visible = landingSpot.visible = known;
@@ -7693,6 +7687,7 @@ function updateSwingBuffer(p, dt) {
 }
 
 // Weighty but quick footwork: push off, glide to a stop, and plant before changing direction.
+const MOVE_SPEED = 4.7; // m/s at full stick: a quick player covers back line to net in a little over a second
 function steerPlayer(p, moveSpeed, dt) {
   if (p.diveT > 0) {
     p.diveT = Math.max(0, p.diveT - dt);
@@ -7707,7 +7702,7 @@ function steerPlayer(p, moveSpeed, dt) {
   const want = Math.hypot(p.moveX, p.moveZ);
   const turning = p.vx * p.moveX + p.vz * p.moveZ < -0.2;
   const pushing = p.lungeStep && !p.lungeStep.released && p.lungeStep.t > LUNGE_IN ? 0.4 : 1; // weight is on the front foot
-  const grip = !p.onGround ? 1 : want < 0.08 ? 0.52 : turning ? 0.58 : 0.72;
+  const grip = !p.onGround ? 1 : want < 0.08 ? 0.42 : turning ? 0.38 : 0.36; // body weight: about 0.2 s to get going
   p.vx = damp(p.vx, p.moveX * moveSpeed, hcAccel(p) * grip * pushing, dt);
   p.vz = damp(p.vz, p.moveZ * moveSpeed, hcAccel(p) * grip * pushing, dt);
 }
@@ -7735,7 +7730,7 @@ function updatePlayerPhysics(p, dt, speedScale = 1.0) {
     return;
   }
 
-  const moveSpeed=6.15*speedScale*(.5+.5*hcFactor(p.racketSpec,'speedMul'));
+  const moveSpeed=MOVE_SPEED*speedScale*(.5+.5*hcFactor(p.racketSpec,'speedMul'));
   // Smooth athletic inertia (responsive yet weighty — zero twitchy '샤샤샥' snapping!)
   if (isWalkingBack()) {
     const spot = serviceSpot(p.id), dx = spot.x - p.x, dz = spot.z - p.z, d = Math.hypot(dx, dz);
@@ -7774,7 +7769,7 @@ function updatePlayerPhysics(p, dt, speedScale = 1.0) {
   p.x = Math.max(-PLAYER_MAX_X, Math.min(PLAYER_MAX_X, p.x));
   if (p.id === 1) p.z = Math.max(PLAYER_MIN_Z, Math.min(PLAYER_MAX_Z, p.z));
   else p.z = Math.max(-PLAYER_MAX_Z, Math.min(-PLAYER_MIN_Z, p.z));
-  const isSprinting = Math.hypot(p.vx, p.vz) > 4.2 && state.phase === 'rally';
+  const isSprinting = Math.hypot(p.vx, p.vz) > 3.5 && state.phase === 'rally';
   const stamDelta = state.phase === 'rally' ? (isSprinting ? -4.5 : 15.0) : 26.0;
   p.stamina = Math.max(0, Math.min(100, p.stamina + stamDelta * dt));
 }
@@ -15479,7 +15474,7 @@ function animate(now) {
         } else if (!isSpectator) {
         const { ix, iy } = getGuestInputVec();
         const gMoveX = -ix, gMoveZ = -iy;
-  const gSpd=6.15*(.5+.5*hcFactor(p2.racketSpec,'speedMul'));
+  const gSpd=MOVE_SPEED*(.5+.5*hcFactor(p2.racketSpec,'speedMul'));
         p2.moveX = gMoveX; p2.moveZ = gMoveZ;
         steerPlayer(p2, gSpd, dt);
         const gSpdNow = Math.hypot(p2.vx, p2.vz);
