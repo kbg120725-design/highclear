@@ -13853,8 +13853,8 @@ function launchMachineShuttle() {
 const firstMinute = createFirstMinute({
   state, player: p1, shuttle, ring: footworkPad, machine: shuttleMachine, aim: aimVelocityToTarget, reach: evaluateShuttleReach, timeToContact,
   sound: audio, confetti: spawnConfetti, physics: updateShuttlePhysics,
-  onPlay: () => { finishFirstMinute(); state.storyStageIdx = null; state.storyRivalName = ''; state.storySpeedMul = null; state.aiDiff = 'easy'; state.winPoints = 11; startMatch('ai'); },
-  onHome: () => { finishFirstMinute(); document.getElementById('btnBackLobby').click(); },
+  onPlay: () => { finishFirstMinute(); if (joinPendingInvite()) return; state.storyStageIdx = null; state.storyRivalName = ''; state.storySpeedMul = null; state.aiDiff = 'easy'; state.winPoints = 11; startMatch('ai'); },
+  onHome: () => { finishFirstMinute(); if (joinPendingInvite()) return; document.getElementById('btnBackLobby').click(); },
 });
 function finishFirstMinute() {
   userProfile.onboardingDone = true; userProfile.firstMinuteDone = true;
@@ -13864,8 +13864,17 @@ function startFirstMinute() {
   startTutorial();
   document.getElementById('tutorialOverlay')?.classList.add('hidden');
   homePosPad.visible = false; shotTargetZone.visible = false;
-  firstMinute.start();
+  firstMinute.start(pendingInviteRoom ? '친구 방으로 가기' : undefined);
 }
+function joinPendingInvite() {
+  if (!pendingInviteRoom) return false;
+  const room = pendingInviteRoom;
+  pendingInviteRoom = null;
+  document.getElementById('menuModal')?.classList.remove('hidden');
+  joinInviteRoomNow(room);
+  return true;
+}
+const mustLearn = () => SCHOOL && !userProfile.firstMinuteDone; // school: everyone does it once, also through an invite link
 
 function handlePracticePoint(winnerId, reasonText) {
   if (firstMinute.active) return firstMinute.landed();
@@ -16204,12 +16213,9 @@ const confirmNick = () => {
   updateLockedCharBadge();
   nickModal?.classList.add('hidden');
   audio.ensure();
-  if (pendingInviteRoom) {
-    document.getElementById('menuModal')?.classList.remove('hidden');
-    const roomToJoin = pendingInviteRoom;
-    pendingInviteRoom = null;
-    joinInviteRoomNow(roomToJoin);
-  } else if (!userProfile.onboardingDone) {
+  if (mustLearn()) startFirstMinute();
+  else if (joinPendingInvite()) return;
+  else if (!userProfile.onboardingDone) {
     startFirstMinute();
   } else {
     document.getElementById('menuModal')?.classList.remove('hidden');
@@ -16294,11 +16300,9 @@ _safeBoot('initialView', () => {
     if (typeof shuttleMesh !== 'undefined' && shuttleMesh) shuttleMesh.visible = false;
     selectCharacterPreset(normalizeCharId(userProfile.charId, userProfile.isFemale), true);
     nickModal?.classList.remove('hidden');
-  } else if (pendingInviteRoom) {
-    const roomToJoin = pendingInviteRoom;
-    pendingInviteRoom = null;
-    joinInviteRoomNow(roomToJoin);
-  } else {
+  } else if (mustLearn()) {
+    startFirstMinute();
+  } else if (!joinPendingInvite()) {
     showLobbyScreen('home');
   }
 });

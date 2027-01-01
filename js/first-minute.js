@@ -12,19 +12,22 @@ const STEPS = [
   { shot: 'smash', stop: true }, { shot: 'smash' },
   { side: -1.7, stop: true }, { side: 1.7 }, { side: -1.7 },
 ];
+// Progress badges: icon and how many steps belong to it.
+const PARTS = [['🏃', 2], ['☁️', 2], ['🍃', 2], ['🔥', 2], ['🏸', 3]];
+const HAND = '<svg viewBox="0 0 58 74" fill="#fff" stroke="#0b1730" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M19 9a6.5 6.5 0 0 1 13 0v22c1-3 10-3 11 2 2-3 10-1 10 5v15c0 12-7 19-19 19-10 0-15-4-20-13L4 43c-3-6 4-10 8-6l7 8z"/><path d="M32 31v9M43 34v8" fill="none"/></svg>';
 const PRAISE = ['좋아요!', '나이스!', '완벽해요!', '최고예요!'];
 
 export function createFirstMinute({ state, player, shuttle, ring, machine, aim, reach, timeToContact, sound, confetti, physics, onPlay, onHome }) {
   const root = document.createElement('div');
   root.id = 'firstMinute';
   root.hidden = true;
-  root.innerHTML = `<div class="fm-dots" role="progressbar" aria-label="배우기 진행"></div><button type="button" class="fm-skip">건너뛰기</button>
-    <div class="fm-word" role="status"></div><div class="fm-light"></div><div class="fm-hand" aria-hidden="true"><b>👆</b><kbd></kbd></div>
-    <div class="fm-end" hidden><div>🎉</div><strong>준비 끝!</strong><button type="button" class="fm-play">첫 경기 하기</button><button type="button" class="fm-home">홈으로</button></div>`;
+  root.innerHTML = `<ol class="fm-steps" aria-label="배우기 진행"></ol><button type="button" class="fm-skip">건너뛰기</button>
+    <div class="fm-word" role="status"></div><div class="fm-light"></div><div class="fm-hand" aria-hidden="true">${HAND}<kbd></kbd></div>
+    <div class="fm-end" hidden><span>🏆</span><strong>준비 끝!</strong><button type="button" class="fm-play">첫 경기 하기</button><button type="button" class="fm-home">홈으로</button></div>`;
   document.body.append(root);
   const el = (name) => root.querySelector('.fm-' + name);
   const hasKeys = matchMedia('(hover:hover) and (pointer:fine)').matches;
-  el('dots').innerHTML = STEPS.map(() => '<i></i>').join('');
+  el('steps').innerHTML = PARTS.map(([icon]) => `<li>${icon}</li>`).join('');
 
   const me = { active: false };
   let at = 0, timer = 0, misses = 0, won = false, shown = '';
@@ -51,13 +54,20 @@ export function createFirstMinute({ state, player, shuttle, ring, machine, aim, 
     Object.assign(el('light').style, { width: size + 'px', height: size + 'px', left: x - size / 2 + 'px', top: y - size / 2 + 'px' });
     Object.assign(el('hand').style, { left: x + 'px', top: y + 'px' });
     el('hand').dataset.drag = drag;
+    el('hand').classList.toggle('above', !drag && !hasKeys && y + 88 > innerHeight); // no room below the lowest buttons
     root.querySelector('kbd').textContent = !hasKeys ? '' : target === 'joy' ? { left: '←', right: '→', up: '↑ →' }[drag] || '← →' : SHOTS[target].key;
   }
   function enter() {
     misses = 0; won = false; timer = 0.5;
     shuttle.inPlay = false; shuttle.y = -5; shuttle.vx = shuttle.vy = shuttle.vz = 0; state.shuttleTrail = [];
     for (const name of ['joy', 'clear', 'drop', 'smash', 'jump']) document.body.classList.toggle('fm-no-' + name, !controls().includes(name));
-    [...el('dots').children].forEach((dot, i) => { dot.className = i < at ? 'done' : i === at ? 'now' : ''; });
+    let first = 0;
+    PARTS.forEach(([, count], i) => {
+      const badge = el('steps').children[i], inside = at - first;
+      badge.className = inside >= count ? 'done' : inside >= 0 ? 'now' : '';
+      badge.style.setProperty('--part', `${Math.max(0, inside) / count * 100}%`);
+      first += count;
+    });
     ring.visible = Boolean(step().move);
     if (step().move) {
       ring.position.set(step().move.x, 0.025, step().move.z);
@@ -78,7 +88,8 @@ export function createFirstMinute({ state, player, shuttle, ring, machine, aim, 
     state.rallyCount = 1; state.shuttleTrail = [];
     sound.playMachineFeed();
   }
-  me.start = () => {
+  me.start = (playLabel = '첫 경기 하기') => {
+    el('play').textContent = playLabel;
     me.active = true; at = 0; root.hidden = false; el('end').hidden = true; shown = '';
     document.body.classList.add('fm');
     player.x = 0; player.z = 3.2; player.y = 0; player.vx = player.vz = 0;
