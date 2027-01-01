@@ -6361,7 +6361,7 @@ function evaluateShuttleReach(p) {
     if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
       reachMul = STORY_STAGES[state.storyStageIdx].reachMul ?? 1.0;
     } else {
-      reachMul = ({ easy: 0.78, normal: 0.93, hard: 1.04 }[state.aiDiff]) || 0.88;
+      reachMul = aiVal('reach');
     }
     if (state.rallyCount === 1) reachMul = Math.max(reachMul, 0.94);
   }
@@ -7212,7 +7212,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
     if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
       aiPaceAdj = STORY_STAGES[state.storyStageIdx].paceSlow ?? 1.0;
     } else {
-      aiPaceAdj = ({ easy: 1.22, normal: 1.06, hard: 0.98 }[state.aiDiff]) || 1.0;
+      aiPaceAdj = aiVal('pace');
     }
   }
   const rallyFlightT = ((state.rallyCount === 1 && p.id === 2) ? flightT * 1.16 : flightT) * rkFlightAdj * aiPaceAdj;
@@ -7398,12 +7398,37 @@ function predictShuttleAtHeight(targetY) {
   return { x: sx, y: sy, z: sz, t: 1.5 };
 }
 
+// Opponent strength runs smoothly from 0 (first day) over 1 easy, 2 normal to 3 hard. Columns are those four points.
+const AI_TABLE = {
+  react: [0.72, 0.52, 0.28, 0.15], err: [1.05, 0.74, 0.34, 0.12], jumpProb: [0, 0.05, 0.35, 0.75], cornerAim: [0.08, 0.35, 0.68, 0.92],
+  smashProb: [0, 0.14, 0.42, 0.78], hitWindow: [1.25, 1.18, 0.98, 0.82], recovSpd: [0.38, 0.45, 0.66, 0.85], missSmash: [0.6, 0.38, 0.14, 0.04],
+  missAny: [0.45, 0, 0, 0], speed: [0.34, 0.46, 0.68, 0.88], reach: [0.66, 0.78, 0.93, 1.04], pace: [1.34, 1.22, 1.06, 0.98], dive: [0, 0.05, 0.22, 0.42], counter: [0, 0, 0.16, 0.55],
+};
+const AI_STEP = { easy: 1, normal: 2, hard: 3 };
+// Within the chosen difficulty the opponent follows the player: won points make it stronger, lost ones weaker, so matches stay close.
+// up/down set where that settles: about 60% of points for the player on easy, 50% on normal, 40% on hard (beyond from/to it stops following).
+const AI_RANGE = { easy: { from: 0, to: 1.7, start: 0.2, up: 0.08, down: 0.12 }, normal: { from: 1.2, to: 2.6, start: 1.9, up: 0.08, down: 0.08 }, hard: { from: 2.3, to: 3.4, start: 2.8, up: 0.09, down: 0.06 } };
+const aiFollows = () => state.mode === 'ai' && state.storyStageIdx === null;
+function aiVal(key) {
+  const row = AI_TABLE[key], range = AI_RANGE[state.aiDiff];
+  const level = aiFollows() ? userProfile.aiLevel?.[state.aiDiff] ?? range.start : AI_STEP[state.aiDiff];
+  const i = Math.min(2, Math.floor(level));
+  return row[i] + (row[i + 1] - row[i]) * (level - i);
+}
+function followPlayer(playerWon) {
+  if (!aiFollows()) return;
+  const { from, to, start, up, down } = AI_RANGE[state.aiDiff];
+  const now = userProfile.aiLevel?.[state.aiDiff] ?? start;
+  const next = Math.max(from, Math.min(to, now + (playerWon ? up : -down)));
+  userProfile.aiLevel = { ...userProfile.aiLevel, [state.aiDiff]: next };
+  const harder = { easy: '보통', normal: '어려움' }[state.aiDiff];
+  if (harder && now < to && next === to) showCallout(`💪 너무 잘해요! 다음엔 난이도 '${harder}'에 도전해 보세요`, 'bg-amber-950/95 border-amber-400 text-amber-200');
+}
 function updateAI(dt) {
   let cfg = {
-    easy:   { react: 0.52, err: 0.74, jumpProb: 0.05, cornerAim: 0.35, smashProb: 0.14, hitWindow: 1.18, recovSpd: 0.45 },
-    normal: { react: 0.28, err: 0.34, jumpProb: 0.35, cornerAim: 0.68, smashProb: 0.42, hitWindow: 0.98, recovSpd: 0.66 },
-    hard:   { react: 0.15, err: 0.12, jumpProb: 0.75, cornerAim: 0.92, smashProb: 0.78, hitWindow: 0.82, recovSpd: 0.85 },
-  }[state.aiDiff];
+    react: aiVal('react'), err: aiVal('err'), jumpProb: aiVal('jumpProb'), cornerAim: aiVal('cornerAim'),
+    smashProb: aiVal('smashProb'), hitWindow: aiVal('hitWindow'), recovSpd: aiVal('recovSpd'),
+  };
   if (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) {
     const stg = STORY_STAGES[state.storyStageIdx];
     cfg = {
@@ -7419,7 +7444,7 @@ function updateAI(dt) {
       recovSpd: Math.min(0.88, stg.spd * 0.85),
     };
   } else {
-    cfg = { ...cfg, missSmash: state.aiDiff === 'easy' ? 0.38 : (state.aiDiff === 'normal' ? 0.14 : 0.04), allowEmerg: state.aiDiff !== 'easy' };
+    cfg = { ...cfg, missSmash: aiVal('missSmash'), missAny: aiVal('missAny'), allowEmerg: state.aiDiff !== 'easy' };
   }
   const tactic=state.storyStageIdx==null?(userProfile.aiStyle||'auto'):'auto';
   if(tactic!=='auto')cfg=hcAI(cfg,tactic);
@@ -7517,7 +7542,7 @@ function updateAI(dt) {
   if (canPlayerHitShuttle(p2)) {
     if (p2.aiDiveRally !== state.rallyCount && shuttle.vy < 0 && shuttle.y < 1.6) {
       p2.aiDiveRally = state.rallyCount;
-      p2.aiWillDive = Math.random() < ({ easy: 0.05, normal: 0.22, hard: 0.42 }[state.aiDiff] ?? 0.2);
+      p2.aiWillDive = Math.random() < aiVal('dive');
     }
     if (p2.aiWillDive) tryDive(p2);
     const reach = evaluateShuttleReach(p2);
@@ -7529,10 +7554,11 @@ function updateAI(dt) {
     const emergencySave = (cfg.allowEmerg || state.rallyCount === 1) && reach.hittable && shuttle.y < 1.18 && shuttle.vy < -0.6;
     if (reach.hittable && (p2.aiFirstDist || dist <= cfg.hitWindow || emergencySave)) {
       // Beginner/early-stage AI can genuinely whiff fast player smashes (rolled once per rally shot!)
-      if (shuttle.isSmash && shuttle.lastHitter !== 2 && cfg.missSmash > 0) {
+      const missChance = shuttle.lastHitter === 2 ? 0 : shuttle.isSmash ? cfg.missSmash : state.rallyCount > 1 ? cfg.missAny || 0 : 0;
+      if (missChance > 0) {
         if (p2.aiLastWhiffRally !== state.rallyCount) {
           p2.aiLastWhiffRally = state.rallyCount;
-          p2.aiWhiffThisShot = Math.random() < cfg.missSmash;
+          p2.aiWhiffThisShot = Math.random() < missChance;
         }
         if (p2.aiWhiffThisShot) {
           if (p2.swingTimer <= 0) {
@@ -7554,7 +7580,7 @@ function updateAI(dt) {
         const defAimX = openSide * (0.12 + Math.random() * 0.30) * Math.max(0.35, cfg.cornerAim);
         const defChoice = Math.random() < (tactic==='defense'?.91:tactic==='net'?.38:.72) ? 'clear' : 'drop';
         // A third smash in a row is expected: normal and stronger opponents step in and counter-drive it into the open side.
-        const counterProb = { easy: 0, normal: 0.16, hard: 0.55 }[state.aiDiff] ?? 0;
+        const counterProb = aiVal('counter');
         if (p2.aiSmashStreak >= 3 && Math.random() < counterProb) attemptHit(p2, 'smash', openSide * 0.9);
         else attemptHit(p2, defChoice, defAimX);
       } else if (state.rallyCount === 1 && shuttle.hitGrade !== 'bad') {
@@ -7831,6 +7857,7 @@ function awardPoint(winnerId, reasonText, allowChallenge = false) {
     handlePracticePoint(winnerId, reasonText);
     return;
   }
+  followPlayer(winnerId === 1);
   state.phase = 'pointPause';
   const localId = (state.mode === 'p2p' && state.p2pRole === 'guest') ? 2 : 1;
   const myCh = localId === 1 ? state.p1Challenges : state.p2Challenges;
@@ -13853,10 +13880,11 @@ function launchMachineShuttle() {
 const firstMinute = createFirstMinute({
   state, player: p1, shuttle, ring: footworkPad, machine: shuttleMachine, aim: aimVelocityToTarget, reach: evaluateShuttleReach, timeToContact,
   sound: audio, confetti: spawnConfetti, physics: updateShuttlePhysics,
-  onPlay: () => { finishFirstMinute(); if (joinPendingInvite()) return; state.storyStageIdx = null; state.storyRivalName = ''; state.storySpeedMul = null; state.aiDiff = 'easy'; state.winPoints = 11; startMatch('ai'); },
+  onPlay: () => { finishFirstMinute(); if (joinPendingInvite()) return; state.storyStageIdx = null; state.storyRivalName = ''; state.storySpeedMul = null; state.aiDiff = 'easy'; startMatch('ai'); state.winPoints = 5; updateHud(); }, // a short first match
   onHome: () => { finishFirstMinute(); if (joinPendingInvite()) return; document.getElementById('btnBackLobby').click(); },
 });
 function finishFirstMinute() {
+  if (!userProfile.wins && !userProfile.losses) applyDiffSelection('easy'); // normal is too strong for a first day
   userProfile.onboardingDone = true; userProfile.firstMinuteDone = true;
   saveProfile();
 }
@@ -15494,7 +15522,7 @@ function animate(now) {
       // Smooth Exact-Frame Sub-Stepping (zero 60/90/120Hz freeze-or-double-step judder, zero net-tunneling!)
       const subSteps = dt > 0.018 ? Math.min(3, Math.ceil(dt / 0.012)) : 1;
       const FIXED_DT = dt / subSteps;
-      const baseAiSpd = state.storySpeedMul || ({ easy: 0.46, normal: 0.68, hard: 0.88 }[state.aiDiff]); const aiSpd = state.mode === 'ai' ? (state.rallyCount === 1 ? Math.max(baseAiSpd, 0.58) : baseAiSpd * (p2.aiReadPattern ? 1.2 : 1)) : 1.0;
+      const baseAiSpd = state.storySpeedMul || aiVal('speed'); const aiSpd = state.mode === 'ai' ? (state.rallyCount === 1 ? Math.max(baseAiSpd, 0.58) : baseAiSpd * (p2.aiReadPattern ? 1.2 : 1)) : 1.0;
       for (let steps = 0; steps < subSteps; steps++) {
         if (state.mode === 'ai') updateAI(FIXED_DT);
         updatePlayerPhysics(p1, FIXED_DT, 1.0);
