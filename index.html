@@ -2,6 +2,14 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
+  <script>if(new URLSearchParams(location.search).has('school'))document.documentElement.classList.add('school')</script>
+  <style>
+    /* School mode (?school): no strangers, no accounts, no typed names. */
+    .school :is(#btnQuick474,#official474,#btnAutoMatchLobby,#btnOpenSchoolClub,#btnSaveNick,#nickModalInput,#age473 label,#age473 #continue473,#age473 .account,#hcSign){display:none!important}
+    .school #settingsNickInput{pointer-events:none}
+    html:not(.school) .schoolOnly{display:none!important}
+    .school .publicOnly{display:none!important}
+  </style>
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
@@ -322,7 +330,7 @@
 </style>
 <dialog id="hcEntry" aria-labelledby="hcEntryTitle">
 <h1 id="hcEntryTitle"><span class="hc43" role="img" aria-label="HIGH CLEAR"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 494 104" width="494" height="104" aria-hidden="true" aria-label="High Clear"><path fill="#FFCE44" d="M58 22A15.556 15.556 0 0 1 80 44L76 48 54 26Z"/><path fill="#48EAD2" d="M49 29L54 34 20 64 2 59ZM58 38L64 44 38 84 24 69ZM68 48L73 53 43 100 41 87Z"/><g fill-rule="evenodd" transform="translate(108 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/><path transform="translate(42 0)" fill="#F4F9FF" d="M0 0H11V42H0Z"/><path transform="translate(57 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/><path transform="translate(100 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/></g><g fill-rule="evenodd" transform="translate(279 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#48EAD2" d="M9 0H36V10H13L11 12V30L13 32H36V42H9L0 33V9Z"/><path transform="translate(40 0)" fill="#48EAD2" d="M0 0H11V32H34V42H0Z"/><path transform="translate(78 0)" fill="#48EAD2" d="M0 0H35V10H11V16H32V25H11V32H35V42H0Z"/><path transform="translate(117 0)" fill="#48EAD2" d="M0 42L11 0H32L43 42H31L29 34H14L12 42ZM16 25H27L23 10H20Z"/><path transform="translate(164 0)" fill="#48EAD2" d="M0 0H32L39 7V22L32 29L41 42H28L20 30H11V42H0ZM11 10V20H26L28 18V12L26 10Z"/></g><path fill="#FFCE44" d="M263 28H269L256 72H250Z"/></svg></span>하이클리어</h1>
-<p style="color:#cbd5e1;font-size:14px;line-height:1.65">전적과 랭크를 계속 관리하려면<br><strong style="color:#60ebcf">Google 로그인을 추천해요.</strong></p>
+<p class="publicOnly" style="color:#cbd5e1;font-size:14px;line-height:1.65">전적과 랭크를 계속 관리하려면<br><strong style="color:#60ebcf">Google 로그인을 추천해요.</strong></p>
 <p id="hcEntryMsg" role="status" style="margin:20px 0;font-size:13px;color:#fbd46d;line-height:1.6">계정을 확인하고 있어요…</p>
 <style>
 #hcEntry{overflow:auto!important;max-height:92dvh;touch-action:pan-y}
@@ -338,11 +346,12 @@
 #private473 #erase473{background:#412233;color:#ffc0c9}
 </style>
 <div id="age473" hidden>
-<p>게스트는 AI·스토리를 바로 즐길 수 있어요. 친구 대전과 실시간 친선 매칭은 만 14세 이상 확인 후 이용할 수 있어요.</p>
+<p class="schoolOnly"><b>🏫 학교 모드</b><br>이름은 자동으로 정해지고, 방 코드를 아는 친구하고만 경기해요. 로그인과 모르는 사람과의 매칭은 없어요. 친구 대전은 만 14세 이상만 이용해 주세요.</p>
+<p class="publicOnly">게스트는 AI·스토리를 바로 즐길 수 있어요. 친구 대전과 실시간 친선 매칭은 만 14세 이상 확인 후 이용할 수 있어요.</p>
 <button id="guest473" type="button">게스트로 바로 플레이</button>
 <label><input type="checkbox" id="adult473"> 만 14세 이상입니다.</label>
 <label><input type="checkbox" id="terms473"> <a href="./terms.html" target="_blank" rel="noopener">이용약관</a>에 동의합니다.</label>
-<p>계정과 전적 관리에 Google 로그인 정보(UID·이메일·표시 이름·프로필 사진 등), 닉네임, 친구 코드, 전적을 사용합니다. 탈퇴 시 삭제하며 연관 기록 정리에는 최대 7일을 목표로 합니다. 동의를 거부해도 게스트로 이용할 수 있어요.</p>
+<p class="account">계정과 전적 관리에 Google 로그인 정보(UID·이메일·표시 이름·프로필 사진 등), 닉네임, 친구 코드, 전적을 사용합니다. 탈퇴 시 삭제하며 연관 기록 정리에는 최대 7일을 목표로 합니다. 동의를 거부해도 게스트로 이용할 수 있어요.</p>
 <label><input type="checkbox" id="privacy473"> 계정 이용을 위한 개인정보 수집·이용에 동의합니다. <a href="./privacy.html" target="_blank" rel="noopener">처리방침</a></label>
 <button type="button" id="continue473">계정으로 계속하기</button>
 </div>
@@ -668,7 +677,7 @@
           <!-- Compact Glossy Title Lockup (Clean, No Debug Text, Maximum 3D Character Visibility!) -->
           <div class="text-center pt-0.5 pointer-events-none select-none">
             <div id="modelBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/75 border border-amber-400/65 backdrop-blur-md text-amber-300 text-[10px] font-extrabold tracking-wide shadow mb-0.5">
-              <span>🏆 1:1 단식 배드민턴 · v6.2.0</span>
+              <span>🏆 1:1 단식 배드민턴 · v6.3.0</span>
             </div>
             <h1><span class="hc43" role="img" aria-label="하이클리어 HIGH CLEAR"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 494 104" width="494" height="104" aria-hidden="true" aria-label="High Clear"><path fill="#FFCE44" d="M58 22A15.556 15.556 0 0 1 80 44L76 48 54 26Z"/><path fill="#48EAD2" d="M49 29L54 34 20 64 2 59ZM58 38L64 44 38 84 24 69ZM68 48L73 53 43 100 41 87Z"/><g fill-rule="evenodd" transform="translate(108 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/><path transform="translate(42 0)" fill="#F4F9FF" d="M0 0H11V42H0Z"/><path transform="translate(57 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/><path transform="translate(100 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/></g><g fill-rule="evenodd" transform="translate(279 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#48EAD2" d="M9 0H36V10H13L11 12V30L13 32H36V42H9L0 33V9Z"/><path transform="translate(40 0)" fill="#48EAD2" d="M0 0H11V32H34V42H0Z"/><path transform="translate(78 0)" fill="#48EAD2" d="M0 0H35V10H11V16H32V25H11V32H35V42H0Z"/><path transform="translate(117 0)" fill="#48EAD2" d="M0 42L11 0H32L43 42H31L29 34H14L12 42ZM16 25H27L23 10H20Z"/><path transform="translate(164 0)" fill="#48EAD2" d="M0 0H32L39 7V22L32 29L41 42H28L20 30H11V42H0ZM11 10V20H26L28 18V12L26 10Z"/></g><path fill="#FFCE44" d="M263 28H269L256 72H250Z"/></svg></span></h1>
             <p class="stroke-sm text-[11px] sm:text-xs font-bold text-slate-100/95 mt-0.5 tracking-tight">
@@ -801,12 +810,12 @@
         </div>
 
         <div class="bg-slate-900/80 border border-sky-500/30 rounded-2xl p-4 space-y-3">
-          <div class="text-xs font-black text-sky-300">1. 방 만들기 (4자리 코드 생성)</div>
+          <div class="text-xs font-black text-sky-300">1. 방 만들기 (코드 생성)</div>
           <button id="btnCreateRoom" type="button" class="arcade-btn w-full py-3 rounded-xl bg-gradient-to-r from-sky-400 to-blue-500 text-slate-950 font-black text-sm">
-            🏠 방 만들기 (4자리 코드 생성)
+            🏠 방 만들기 (코드 생성)
           </button>
           <div id="roomCodeBox" class="hidden bg-slate-950 border border-amber-400/60 rounded-xl p-3 text-center space-y-2">
-            <div class="text-[11px] text-slate-400">친구에게 초대 링크를 보내거나 4자리 코드를 알려주세요</div>
+            <div class="text-[11px] text-slate-400">친구에게 초대 링크를 보내거나 방 코드를 알려주세요</div>
             <div id="roomCodeDisplay" class="text-4xl font-black tracking-[0.28em] text-amber-300">----</div>
             <button id="btnCopyRoomLink" type="button" class="arcade-btn w-full py-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5">
               <span>🔗</span><span id="copyRoomLinkLabel">메신저 초대 링크 복사</span>
@@ -817,13 +826,13 @@
         <div class="bg-slate-900/80 border border-emerald-500/30 rounded-2xl p-4 space-y-2.5">
           <div class="text-xs font-black text-emerald-300">2. 친구 방 참가하기 (코드 입력)</div>
           <div class="flex items-center gap-2 w-full min-w-0">
-            <input id="joinCodeInput" type="text" inputmode="numeric" maxlength="4" placeholder="4자리 코드" class="flex-1 min-w-0 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-center text-base sm:text-lg font-black tracking-widest text-white focus:outline-none focus:border-emerald-400" />
+            <input id="joinCodeInput" type="text" inputmode="numeric" maxlength="6" placeholder="방 코드" class="flex-1 min-w-0 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-center text-base sm:text-lg font-black tracking-widest text-white focus:outline-none focus:border-emerald-400" />
             <button id="btnJoinRoom" type="button" class="arcade-btn shrink-0 whitespace-nowrap px-4 sm:px-5 py-2.5 rounded-xl bg-gradient-to-b from-emerald-400 to-teal-500 text-slate-950 font-black text-sm">참가</button>
           </div>
           <div class="text-[10px] font-bold text-slate-400">방에 들어간 뒤 대기실에서 <span class="text-sky-300">◀ 경기자</span> · <span class="text-fuchsia-300">관전자 ▶</span> 화살표로 자리를 나눕니다!</div>
         </div>
 
-        <div id="p2pStatus" class="text-center text-xs font-bold text-amber-200/90">방 만들기 또는 4자리 코드 입력 후 바로 시작됩니다.</div>
+        <div id="p2pStatus" class="text-center text-xs font-bold text-amber-200/90">방 만들기 또는 방 코드 입력 후 바로 시작됩니다.</div>
       </div>
 
       <!-- STORY MODE SHEET (BWF 5 Iconic Tournaments Progression!) -->
@@ -1733,6 +1742,8 @@
       measurementId: "G-6Y8M2G5EVL"
     };
 
+    const school=document.documentElement.classList.contains('school');
+    const guestKey=school?'highclear_school_v1':'highclear_guest_v1';
     const by473=id=>document.getElementById(id);
     clearTimeout(window.hcEntryTimer);
     by473('hcEntryMsg').textContent='이용 방법을 선택해 주세요.';
@@ -1756,7 +1767,7 @@
     let guestOnlineOK=false;
     window.hcOnline474=()=>{
       if(!offline473)return Boolean(window.currentUserData);
-      if(!guestOnlineOK)guestOnlineOK=confirm('만 14세 이상만 온라인 친선전에 참여할 수 있어요.\n상대와 닉네임·캐릭터·경기 정보를 공유하고 P2P 연결 중 IP 주소가 상대에게 보일 수 있습니다. 매칭용 임시 연결은 검색이 끝나면 닫힙니다.\n만 14세 이상이며 이번 접속에서 온라인 친선전을 이용할까요? 취소해도 AI·스토리는 이용할 수 있어요.');
+      if(!guestOnlineOK)guestOnlineOK=confirm('만 14세 이상만 온라인 친선전에 참여할 수 있어요.\n상대와 닉네임·캐릭터·경기 정보를 공유하고 P2P 연결 중 IP 주소가 상대에게 보일 수 있습니다. 직접 연결이 안 되면 경기 정보가 중계 서버(Metered)를 거칩니다. 매칭용 임시 연결은 검색이 끝나면 닫힙니다.\n만 14세 이상이며 이번 접속에서 온라인 친선전을 이용할까요? 취소해도 AI·스토리는 이용할 수 있어요.');
       return guestOnlineOK
     };
     if(offline473){
@@ -1769,7 +1780,7 @@
     try{localStorage.removeItem('hc.ga.choice.1')}catch{}
     const local473=(uid)=>{
       try{
-        if(!uid)localStorage.removeItem('highclear_guest_v1');
+        if(!uid)localStorage.removeItem(guestKey);
         else{
           for(const k of ['highclear_profile_v1_'+uid,'hc_custom_nickname_'+uid,'hc.presence.1.'+uid,...Object.keys(localStorage).filter(x=>x.startsWith('hc:r2:'+uid+':'))])localStorage.removeItem(k);
           if(localStorage.getItem('hc_first_uid_v42')===uid){localStorage.removeItem('highclear_profile_v1');localStorage.removeItem('hc_first_uid_v42')}
@@ -1827,10 +1838,10 @@
       if(!offline473){location.reload();return}
       if(guest.hidden || auth.currentUser || guestStarted)return;
       guestStarted=true;
-      window.hcProfileKey='highclear_guest_v1';
+      window.hcProfileKey=guestKey;
       entry('경기장을 준비하고 있어요…');
       try{
-        await import('./main.js?v=20270101-r620');
+        await import('./main.js?v=20270101-r630');
         if(auth.currentUser)return;
         clearTimeout(window.hcEntryTimer);
         gate.close();
@@ -1963,7 +1974,7 @@
     function readLocalGameNickname(excludeRealName = "") {
       const realName = String(excludeRealName || "").trim();
       if(guestStarted && !auth.currentUser){
-        try{return String(JSON.parse(localStorage.getItem('highclear_guest_v1')||'{}').nickname || cachedGameNick || '').trim()}catch{return ''}
+        try{return String(JSON.parse(localStorage.getItem(guestKey)||'{}').nickname || cachedGameNick || '').trim()}catch{return ''}
       }
       if(!activeUid || auth.currentUser?.uid!==activeUid || !window.hcProfileKey)return '';
       const explicitNick = String(localStorage.getItem('hc_custom_nickname_'+activeUid) || "").trim();
@@ -2081,7 +2092,7 @@
         const homeEmb = document.getElementById("homeTierEmblem");
         const homeBar = document.getElementById("homeTierBar");
         const targetBadge = `${st.loggedIn?info.tier.name:'게스트'} · ${st.nickname}`;
-        const targetRec = !st.loggedIn?'로그인 후 공식 RP 확인':info.nextTier
+        const targetRec = !st.loggedIn?(school?'🏫 학교 모드':'로그인 후 공식 RP 확인'):info.nextTier
           ? `${info.inTierRp}/${info.tierSpan} RP · ${st.wins}승 ${st.losses}패`
           : `${info.rp} RP (최고) · ${st.wins}승 ${st.losses}패`;
 
@@ -2478,7 +2489,7 @@ let search=null;
       if(message)showToast(message,3500)
     }
     function quickPlay474(){
-      if(quick474||search||!window.hcMatch||!window.hcOnline474())return;
+      if(school||quick474||search||!window.hcMatch||!window.hcOnline474())return;
       if(!window.Peer)return showToast('연결 모듈을 불러오지 못했어요. 새로고침해 주세요.');
       currentMatchType='friend';rankedSession=null;
       const q=quick474={box:by473('quickBox474'),end:Date.now()+60000};
@@ -2577,6 +2588,7 @@ function cleanupMatchmaking(leaveRoom=false){
   deleteDoc(q.ref).catch(()=>{});
 }
 window.startAutoMatchmaking=async function(){
+  if(school)return;
   if(offline473)return quickPlay474();
   if(quick474)return;
   const user=auth.currentUser;
@@ -3115,7 +3127,7 @@ window.startAutoMatchmaking=async function(){
       try{localStorage.removeItem('hc.presence.1.'+user.uid)}catch{}
       bootUid=user.uid;
       entry('경기장을 준비하고 있어요…');
-      await import('./main.js?v=20270101-r620');
+      await import('./main.js?v=20270101-r630');
       if(seq!==generation || auth.currentUser?.uid!==user.uid)return;
       resumeResults();
           renderStatusBar(userData);
@@ -3463,8 +3475,9 @@ body:not(.in-menu) main > div:not([id$="Modal"]), body:not(.in-menu) main > div:
 }
 </style>
 <dialog id="hcNews" aria-labelledby="hcNewsTitle">
-<div style="color:#ffda70;font-size:12px;letter-spacing:2px;font-weight:900">HIGHCLEAR　/　6.2.0</div>
+<div style="color:#ffda70;font-size:12px;letter-spacing:2px;font-weight:900">HIGHCLEAR　/　6.3.0</div>
 <h2 id="hcNewsTitle">이번 업데이트 소식</h2>
+<p><strong>학교 모드</strong>주소 끝에 ?school을 붙이면 이름이 자동으로 정해지고, 방 코드를 아는 친구하고만 경기해요.</p>
 <p><strong>실시간 매칭</strong>로그인과 게스트가 서로 만나고, 랭크 상대가 없으면 친선전으로 이어서 찾아요. 코드를 보내러 나갔다 와도 방이 유지돼요.</p>
 <p><strong>친구 대전</strong>서브나 샷을 친 뒤 멈추거나 공이 되돌아가던 문제를 고쳤어요. 둘 다 새로고침해 주세요.</p>
 <p><strong>스매시와 클리어</strong>라켓이 셔틀콕에 제대로 맞아요.</p>
@@ -3481,7 +3494,7 @@ body:not(.in-menu) main > div:not([id$="Modal"]), body:not(.in-menu) main > div:
 <button type="button" id="hcNewsOK">확인하고 닫기</button></dialog>
 <script id="hcRelease">
 (()=>{
- const el=id=>document.getElementById(id),box=el('hcNews'),v='6.2.0';
+ const el=id=>document.getElementById(id),box=el('hcNews'),v='6.3.0';
  const show=()=>{if(!box.open)box.showModal()};
  el('hcNewsOpen').onclick=show;el('hcNewsOK').onclick=()=>box.close();
  box.addEventListener('close',()=>{try{localStorage.setItem('hc.news.seen',v)}catch{}});

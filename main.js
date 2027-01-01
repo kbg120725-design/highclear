@@ -1,4 +1,4 @@
-import { RELAY_URL } from './js/relay.js?v=620';
+import { RELAY_URL } from './js/relay.js?v=630';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
@@ -8645,6 +8645,16 @@ function renderOverlayFX(dt) {
 // ============================================================
 // 9. P2P MULTIPLAYER, CONTROLS & HUD
 // ============================================================
+// School mode (?school): made-up names, and rooms with longer codes that the public game cannot reach.
+const SCHOOL = document.documentElement.classList.contains('school');
+const ROOM_PREFIX = SCHOOL ? 'highclear-school-v1-' : 'highclear-bwf-v2-', CODE_LEN = SCHOOL ? 6 : 4;
+const isRoomCode = (code) => new RegExp(`^\\d{${CODE_LEN}}$`).test(code || '');
+const roomLink = () => `${window.location.origin}${window.location.pathname}?${SCHOOL ? 'school&' : ''}room=${state.p2pRoomCode}`;
+const SCHOOL_NAME = /^(빨간|파란|초록|노란|하얀|보라) (셔틀|라켓|네트|스매시|드롭|클리어) \d\d$/;
+function schoolName() {
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  return `${pick(['빨간', '파란', '초록', '노란', '하얀', '보라'])} ${pick(['셔틀', '라켓', '네트', '스매시', '드롭', '클리어'])} ${10 + Math.floor(Math.random() * 90)}`;
+}
 const P2P_PEER_OPTS = {
   config: {
     iceServers: [
@@ -9539,10 +9549,10 @@ function initP2P(role, code, retryCount=0, rank=null){
   }
   state.mode = 'p2p';
   state.p2pRole = role;
-  const prefix = 'highclear-bwf-v2-';
+  const prefix = ROOM_PREFIX;
   if (role === 'host' || role === 'spec_host') {
     const isSpecHost = (role === 'spec_host');
-    const roomCode = String(Math.floor(1000 + Math.random() * 9000));
+    const roomCode = String(crypto.getRandomValues(new Uint32Array(1))[0] % (9 * 10 ** (CODE_LEN - 1)) + 10 ** (CODE_LEN - 1));
     state.p2pRoomCode = roomCode;
     document.getElementById('roomCodeBox').classList.add('hidden');
     document.getElementById('roomCodeDisplay').textContent = roomCode;
@@ -9736,7 +9746,7 @@ function initP2P(role, code, retryCount=0, rank=null){
       }
     });
   } else {
-    if (!/^\d{4}$/.test(code)) { statusEl.textContent = '4자리 숫자 코드를 입력해주세요.'; return; }
+    if (!isRoomCode(code)) { statusEl.textContent = CODE_LEN + '자리 숫자 코드를 입력해주세요.'; return; }
     state.p2pRoomCode = code;
     statusEl.textContent = `${code}번 방에 연결 중... (모바일/와이파이 자동 최적화)`;
     state.peer = new window.Peer(P2P_PEER_OPTS);
@@ -10333,6 +10343,7 @@ function setupConn(conn) {
         if (msg.sq < _p2pRxStSeq) return; // Drop stale out-of-order UDP snapshot
         _p2pRxStSeq = msg.sq;
       }
+      if (msg.cm) for (const [list, count] of [[msg.p1, 5], [msg.p2, 5], [msg.sh, 6]]) for (let i = 0; i < count; i++) list[i] /= 100;
       state._guestSnap = msg;
       state._guestSnapAt = performance.now();
       // Snapshots sent before the host heard of our own hit or serve would undo it: keep ours, take only the rest.
@@ -13511,12 +13522,14 @@ window.addEventListener('beforeunload', () => flushProfileSave(true));
 
 function getDisplayNickname() {
   const n = (userProfile.nickname || '').trim();
+  if (SCHOOL && !SCHOOL_NAME.test(n)) applyNickname(''); // a restored save may carry a real name
+  if (SCHOOL) return userProfile.nickname;
   return n ? n.slice(0, 10) : '1P (나)';
 }
 
 function applyNickname(raw) {
   const clean = String(raw || '').trim().slice(0, 10);
-  userProfile.nickname = clean || '플레이어';
+  userProfile.nickname = SCHOOL ? (SCHOOL_NAME.test(userProfile.nickname) ? userProfile.nickname : schoolName()) : clean || '플레이어';
   saveProfile();
   updateHud();
   if (state.mode === 'p2p' && state.conn && state.conn.open) sendP2PProfile(state.conn);
@@ -14702,8 +14715,7 @@ document.getElementById('btnSkipTutorial').onclick = () => {
 document.querySelectorAll('[data-hcgfx]').forEach(b=>b.onclick=()=>applyGraphicsQuality(b.dataset.hcgfx));
 document.getElementById('btnCopyRoomLink').onclick = () => {
   if (!state.p2pRoomCode) return;
-  const base = `${window.location.origin}${window.location.pathname}`;
-  const inviteUrl = `${base}?room=${state.p2pRoomCode}`;
+  const inviteUrl = roomLink();
   const lbl = document.getElementById('copyRoomLinkLabel');
   const done = () => {
     if (lbl) lbl.textContent = '✅ 링크 복사 완료! 메신저에 붙여넣으세요';
@@ -14741,8 +14753,7 @@ document.getElementById('btnSpectateRoom')?.addEventListener('click', () => {
 });
 document.getElementById('btnCopySpecLink')?.addEventListener('click', () => {
   if (!state.p2pRoomCode) return;
-  const base = `${window.location.origin}${window.location.pathname}`;
-  const specUrl = `${base}?room=${state.p2pRoomCode}&spectate=1`;
+  const specUrl = `${roomLink()}&spectate=1`;
   const lbl = document.getElementById('copySpecLinkLabel');
   const done = () => {
     if (lbl) lbl.textContent = '✅ 중계 링크 복사 완료! 모니터에서 열어주세요';
@@ -14759,8 +14770,7 @@ document.getElementById('btnSpecFull')?.addEventListener('click', () => {
 });
 document.getElementById('btnLobbyCopyLink')?.addEventListener('click', () => {
   if (!state.p2pRoomCode) return;
-  const base = `${window.location.origin}${window.location.pathname}`;
-  const url = `${base}?room=${state.p2pRoomCode}`;
+  const url = roomLink();
   const btn = document.getElementById('btnLobbyCopyLink');
   const done = () => {
     if (btn) btn.textContent = '✅ 복사됨!';
@@ -15515,10 +15525,10 @@ function animate(now) {
         state.p2pSendTimer += rawDt;
         if (state.p2pSendTimer >= 0.030) {
           state.p2pSendTimer = 0;
-          const r2 = (n) => Math.round((n || 0) * 100) / 100;
+          const r2 = (n) => Math.round((n || 0) * 100); // whole centimetres: half the bytes of decimals
           const stCh = (state.fastConn && state.fastConn.open) ? state.fastConn : state.conn;
           const _stPkt = {
-            t: 'st', sq: ++_p2pTxSeq,
+            t: 'st', cm: 1, sq: ++_p2pTxSeq,
             p1: [r2(p1.x), r2(p1.y), r2(p1.z), r2(p1.vx), r2(p1.vz), Math.round(p1.stamina)],
             p2: [r2(p2.x), r2(p2.y), r2(p2.z), r2(p2.vx), r2(p2.vz), Math.round(p2.stamina)],
             sh: [r2(shuttle.x), r2(shuttle.y), r2(shuttle.z), r2(shuttle.vx), r2(shuttle.vy), r2(shuttle.vz), shuttle.lastHitter, shuttle.shotStyle],
@@ -16215,10 +16225,10 @@ renderTrophyCabinet();
 
 const _urlParams = new URLSearchParams(window.location.search);
 const urlRoom = _urlParams.get('room');
-if (urlRoom && /^\d{4}$/.test(urlRoom)) {
+if (isRoomCode(urlRoom)) {
   pendingInviteRoom = urlRoom;
   pendingInviteSpectate = _urlParams.get('spectate') === '1';
-  try { window.history.replaceState({}, '', window.location.pathname); } catch (_) {}
+  try { window.history.replaceState({}, '', window.location.pathname + (SCHOOL ? '?school' : '')); } catch (_) {}
 }
 if (userProfile.nickname) userProfile.charLocked = true;
 updateLockedCharBadge();
