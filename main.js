@@ -9538,6 +9538,7 @@ setInterval(()=>{
 const NET_BLOCKED='방은 찾았지만 두 기기의 통신망이 서로 연결을 막고 있어요. 두 기기를 같은 와이파이에 연결해 보세요.';
 function initP2P(role, code, retryCount=0, rank=null){
   if(!window.hcOnline474?.())return;
+  firstMinute.stop();
   if(rank&&!String(rank.id).startsWith('casual-')&&!window.currentUserData)return;
   const statusEl = document.getElementById('p2pStatus');
   if (typeof window.Peer !== 'function') {
@@ -14077,6 +14078,7 @@ function resetArmedShotButtons() {
 }
 
 function startMatch(mode = state.mode) {
+  firstMinute.stop();
   beginResultCycle();
   if (mode !== 'p2p') {
     document.getElementById('spectatorHudBar')?.classList.add('hidden');
@@ -14489,6 +14491,7 @@ function clearShopPreview() {
 }
 
 function showLobbyScreen(view = 'home') {
+  firstMinute.stop();
   resetArmedShotButtons();
   if (state.fxPreviewActive) closeFxPreviewModal(false);
   state.lobbyView = view;

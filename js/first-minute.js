@@ -88,6 +88,7 @@ export function createFirstMinute({ state, player, shuttle, ring, machine, aim, 
   me.stop = () => {
     if (!me.active) return;
     me.active = false; root.hidden = true; ring.visible = false; shuttle.inPlay = false;
+    state.phase = 'menu'; // a room only lets in someone who is not playing
     document.body.classList.remove('fm', ...['joy', 'clear', 'drop', 'smash', 'jump'].map((n) => 'fm-no-' + n));
   };
   me.allows = (act) => !me.active || (!won && el('end').hidden && controls().includes(act));
