@@ -10,6 +10,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './js/audio.js?v=500';
 import { applyCharacterLook, updateBlink } from './js/character-look.js?v=480';
 import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, strokePose, poseArms, meetShuttle, solveGrip, wristTakesTurn, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=600';
+import { createFirstMinute } from './js/first-minute.js?v=650';
 import { createArenaCrowd } from './js/arena-crowd.js?v=480';
 import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=20261217-r45';
 const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');
@@ -10871,13 +10872,14 @@ window.addEventListener('keydown', (e) => {
   if (moved && isP2pGuest) sendP2PAction();
 
   const _bufShot = (pl, act) => {
+    if (!firstMinute.allows(act)) return;
     nextShotIntent(pl);
     if (!attemptHit(pl, act) && state.phase === 'rally' && (act !== 'smash' || shuttle.lastHitter !== pl.id)) {
       pl.swingBufferAct = act;
       pl.swingBufferTimer = hcBuffer(pl);
     }
   };
-  if (code === 'Space') { triggerJump(p); if (isP2pGuest) sendP2PAction({ j: 1 }); }
+  if (code === 'Space' && !firstMinute.active) { triggerJump(p); if (isP2pGuest) sendP2PAction({ j: 1 }); }
   if (code === 'KeyF')  _bufShot(p, 'smash');
   if (code === 'KeyG')  _bufShot(p, 'clear');
   if (code === 'KeyH')  _bufShot(p, 'drop');
@@ -13847,7 +13849,25 @@ function launchMachineShuttle() {
   audio.playMachineFeed();
 }
 
+const firstMinute = createFirstMinute({
+  state, player: p1, shuttle, ring: footworkPad, machine: shuttleMachine, aim: aimVelocityToTarget, reach: evaluateShuttleReach, timeToContact,
+  sound: audio, confetti: spawnConfetti, physics: updateShuttlePhysics,
+  onPlay: () => { finishFirstMinute(); state.storyStageIdx = null; state.storyRivalName = ''; state.storySpeedMul = null; state.aiDiff = 'easy'; state.winPoints = 11; startMatch('ai'); },
+  onHome: () => { finishFirstMinute(); document.getElementById('btnBackLobby').click(); },
+});
+function finishFirstMinute() {
+  userProfile.onboardingDone = true; userProfile.firstMinuteDone = true;
+  saveProfile();
+}
+function startFirstMinute() {
+  startTutorial();
+  document.getElementById('tutorialOverlay')?.classList.add('hidden');
+  homePosPad.visible = false; shotTargetZone.visible = false;
+  firstMinute.start();
+}
+
 function handlePracticePoint(winnerId, reasonText) {
+  if (firstMinute.active) return firstMinute.landed();
   const L = ACADEMY_LESSONS[state.lessonIdx] || ACADEMY_LESSONS[0];
   shuttle.inPlay = false;
   state.machineTimer = 1.25;
@@ -14729,7 +14749,7 @@ function applyPtsSelection(pts) {
 document.querySelectorAll('.diff-btn').forEach((b) => { b.onclick = () => { applyDiffSelection(b.dataset.diff); saveProfile(); }; });
 document.querySelectorAll('.pts-btn').forEach((b) => { b.onclick = () => { applyPtsSelection(b.dataset.pts); saveProfile(); }; });
 document.getElementById('btnOpenRecord').onclick = () => showLobbyScreen('settings');
-document.getElementById('btnStartTutorial').onclick = () => { audio.ensure(); startTutorial(); };
+document.getElementById('btnStartTutorial').onclick = () => { audio.ensure(); if (userProfile.firstMinuteDone) startTutorial(); else startFirstMinute(); };
 document.getElementById('btnLessonPrev').onclick = () => { if (state.mode === 'practice') selectLesson(state.lessonIdx - 1); };
 document.getElementById('btnLessonNext').onclick = () => { if (state.mode === 'practice') selectLesson(state.lessonIdx + 1); };
 document.querySelectorAll('.mdir-btn').forEach((b) => {
@@ -15407,6 +15427,7 @@ function animate(now) {
       state.slowMoTimer = Math.max(0, state.slowMoTimer - rawDt);
       dt = rawDt * 0.35;
     }
+    if (firstMinute.active) dt *= firstMinute.scale();
     if (state.mode === 'p2p' && state.conn && state.conn.open) {
       if (state.phase === 'rally' || state.phase === 'serve') refreshMovement(now);
       state.p2pPingTimer += rawDt;
@@ -15485,7 +15506,8 @@ function animate(now) {
             }
           }
         }
-        if (state.mode === 'practice') {
+        if (firstMinute.active) firstMinute.step(FIXED_DT, now);
+        else if (state.mode === 'practice') {
           const curL = ACADEMY_LESSONS[state.lessonIdx] || ACADEMY_LESSONS[0];
           if (curL.id === 'footwork') {
             const ft = FOOTWORK_TARGETS[state.footworkIdx % FOOTWORK_TARGETS.length];
@@ -16153,7 +16175,7 @@ const finishOnboarding = (wantTutorial) => {
   audio.ensure();
   if (wantTutorial) {
     document.getElementById('menuModal')?.classList.add('hidden');
-    startTutorial();
+    startFirstMinute();
   } else {
     document.getElementById('menuModal')?.classList.remove('hidden');
     showLobbyScreen(fromSettings ? 'settings' : 'home');
@@ -16185,8 +16207,7 @@ const confirmNick = () => {
     pendingInviteRoom = null;
     joinInviteRoomNow(roomToJoin);
   } else if (!userProfile.onboardingDone) {
-    // First-time players see the controls guide & choose Beginner (Tutorial) vs Experienced (Direct Play)!
-    onboardingModal?.classList.remove('hidden');
+    startFirstMinute();
   } else {
     document.getElementById('menuModal')?.classList.remove('hidden');
     showLobbyScreen('home');
