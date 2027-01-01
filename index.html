@@ -668,7 +668,7 @@
           <!-- Compact Glossy Title Lockup (Clean, No Debug Text, Maximum 3D Character Visibility!) -->
           <div class="text-center pt-0.5 pointer-events-none select-none">
             <div id="modelBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/75 border border-amber-400/65 backdrop-blur-md text-amber-300 text-[10px] font-extrabold tracking-wide shadow mb-0.5">
-              <span>🏆 1:1 단식 배드민턴 · v6.1.0</span>
+              <span>🏆 1:1 단식 배드민턴 · v6.2.0</span>
             </div>
             <h1><span class="hc43" role="img" aria-label="하이클리어 HIGH CLEAR"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 494 104" width="494" height="104" aria-hidden="true" aria-label="High Clear"><path fill="#FFCE44" d="M58 22A15.556 15.556 0 0 1 80 44L76 48 54 26Z"/><path fill="#48EAD2" d="M49 29L54 34 20 64 2 59ZM58 38L64 44 38 84 24 69ZM68 48L73 53 43 100 41 87Z"/><g fill-rule="evenodd" transform="translate(108 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/><path transform="translate(42 0)" fill="#F4F9FF" d="M0 0H11V42H0Z"/><path transform="translate(57 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/><path transform="translate(100 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/></g><g fill-rule="evenodd" transform="translate(279 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#48EAD2" d="M9 0H36V10H13L11 12V30L13 32H36V42H9L0 33V9Z"/><path transform="translate(40 0)" fill="#48EAD2" d="M0 0H11V32H34V42H0Z"/><path transform="translate(78 0)" fill="#48EAD2" d="M0 0H35V10H11V16H32V25H11V32H35V42H0Z"/><path transform="translate(117 0)" fill="#48EAD2" d="M0 42L11 0H32L43 42H31L29 34H14L12 42ZM16 25H27L23 10H20Z"/><path transform="translate(164 0)" fill="#48EAD2" d="M0 0H32L39 7V22L32 29L41 42H28L20 30H11V42H0ZM11 10V20H26L28 18V12L26 10Z"/></g><path fill="#FFCE44" d="M263 28H269L256 72H250Z"/></svg></span></h1>
             <p class="stroke-sm text-[11px] sm:text-xs font-bold text-slate-100/95 mt-0.5 tracking-tight">
@@ -1830,7 +1830,7 @@
       window.hcProfileKey='highclear_guest_v1';
       entry('경기장을 준비하고 있어요…');
       try{
-        await import('./main.js?v=20270101-r610');
+        await import('./main.js?v=20270101-r620');
         if(auth.currentUser)return;
         clearTimeout(window.hcEntryTimer);
         gate.close();
@@ -2481,7 +2481,7 @@ let search=null;
       if(quick474||search||!window.hcMatch||!window.hcOnline474())return;
       if(!window.Peer)return showToast('연결 모듈을 불러오지 못했어요. 새로고침해 주세요.');
       currentMatchType='friend';rankedSession=null;
-      const q=quick474={box:by473('quickBox474'),end:Date.now()+45000};
+      const q=quick474={box:by473('quickBox474'),end:Date.now()+60000};
       const active=()=>quick474===q, say=s=>{if(active())by473('quickStatus474').textContent=s};
       const channel='hc-casual-korea-lane-474';
       const linked=()=>{if(active())stopQuick474(false,'친선전 연결 완료 · 준비를 눌러 주세요.')};
@@ -2489,48 +2489,63 @@ let search=null;
       const tick=()=>{
         if(!active())return;
         const left=Math.ceil((q.end-Date.now())/1000);
-        if(!q.matchStarted&&left<=0)return stopQuick474(true,'연결할 상대를 찾지 못했어요. 다시 시도해 주세요.');
+        if(!q.matchStarted&&left<=0)return stopQuick474(true,q.blocked?'상대는 찾았지만 통신망이 연결을 막고 있어요. 두 기기를 같은 와이파이에 연결해 보세요.':'연결할 상대를 찾지 못했어요. 다시 시도해 주세요.');
         by473('quickTime474').textContent=Math.max(0,q.matchStarted?Math.ceil((q.matchStarted+18000-Date.now())/1000):left)+'초';
         if(q.matchStarted&&Date.now()-q.matchStarted>=18000)stopQuick474(true,'상대 연결이 지연됐어요. 다시 시도해 주세요.');
       };
       q.timer=setInterval(tick,500);tick();
-      function run(host){
-        if(!active())return;
-        say('실시간 친선 상대를 찾고 있어요.');
-        let p;
-        try{p=q.broker=host?new window.Peer(channel):new window.Peer()}catch{return stopQuick474(true,'연결을 시작하지 못했어요.')}
-        const live=()=>active()&&q.broker===p;
-        const retry=(next=true)=>{
-          if(!live()||q.matchStarted)return;
-          q.broker=null;clearTimeout(q.retry);try{p.destroy()}catch{}
-          if(next)say('연결을 다시 시도하고 있어요.');
-          q.retry=setTimeout(()=>run(next),next?500+Math.random()*1000:100);
-        };
-        q.retry=setTimeout(()=>retry(),8500);
-        p.on('error',e=>{if(!live()||q.matchStarted)return;
-          if(host&&e.type==='unavailable-id')retry(false);
-          else if(e.type==='peer-unavailable'||e.type==='network'||e.type==='socket-error'||e.type==='webrtc')retry();
-          else stopQuick474(true,'매칭 연결 오류입니다. 방 코드로 다시 시도해 주세요.');
-        });
-        p.on('disconnected',()=>{if(!q.matchStarted)retry()});
-        p.on('open',()=>{
+      // Meeting places on the connection server. Claiming one answers in half a second: free means wait there, taken means someone is waiting, so join them.
+      const lanes=[channel,channel+'-b',channel+'-c'];
+      const later=(fn,ms)=>{clearTimeout(q.retry);q.retry=setTimeout(()=>{if(active()&&!q.matchStarted)fn()},ms)};
+      function begin(id){
+        try{q.broker?.destroy()}catch{}
+        const o=window.hcPeerOpts;
+        try{return q.broker=id?new window.Peer(id,o):new window.Peer(o)}catch{stopQuick474(true,'연결을 시작하지 못했어요.')}
+      }
+      function ask(p,i,next){ // call whoever holds place i; next() once it is clear that nobody usable is there
+        const c=p.connect(lanes[i],{reliable:true,label:'casual474'});
+        if(!c)return later(next,800);
+        let done=false;
+        const live=()=>active()&&q.broker===p&&!q.matchStarted&&!done;
+        const give=()=>{if(!live())return;done=true;if(c.peerConnection?.remoteDescription&&!c.open)q.blocked=true;try{c.close()}catch{}next()};
+        setTimeout(give,6000);
+        c.on('close',give);c.on('error',give);
+        c.on('open',()=>{if(live())say('상대와 연결 중…')});
+        c.on('data',d=>{
           if(!live())return;
-          if(host){clearTimeout(q.retry);say('매칭 대기 중 · 상대의 접속을 기다려요.');return}
-          say('상대와 연결 중…');
-          let c;
-          try{c=p.connect(channel,{reliable:true,label:'casual474'})}catch{return retry()}
-          if(!c)return retry();
-          c.on('close',()=>retry());c.on('error',()=>retry());
-          c.on('data',d=>{
-            if(!live()||q.matchStarted)return;
-            if(d?.busy)return retry();
-            if(typeof d?.key!=='string'||!/^casual-[a-f0-9-]{36}$/.test(d.key)||typeof d.room!=='string'||!/^\d{4}$/.test(d.room))return;
-            q.matchStarted=Date.now();clearTimeout(q.retry);say('상대를 찾았어요. 경기장에 입장 중…');
-            window.hcMatch.join(d.key,d.room,linked);
-          })
+          if(d?.busy)return give();
+          if(typeof d?.key!=='string'||!/^casual-[a-f0-9-]{36}$/.test(d.key)||typeof d.room!=='string'||!/^\d{4}$/.test(d.room))return;
+          done=true;q.matchStarted=Date.now();clearTimeout(q.retry);say('상대를 찾았어요. 경기장에 입장 중…');
+          window.hcMatch.join(d.key,d.room,linked);
         });
+      }
+      function join(i){
+        say('기다리는 상대를 확인하고 있어요.');
+        const p=begin();if(!p)return;
+        later(()=>claim(i),9000);
+        p.on('open',()=>{clearTimeout(q.retry);ask(p,i,()=>claim((i+1)%lanes.length))});
+        p.on('error',e=>{if(active()&&q.broker===p&&!q.matchStarted&&e.type!=='peer-unavailable')later(()=>claim(i),1000)});
+      }
+      function claim(i){
+        say('실시간 친선 상대를 찾고 있어요.');
+        const p=begin(lanes[i]);if(!p)return;
+        const live=()=>active()&&q.broker===p;
+        later(()=>claim(i),7000);
+        p.on('open',()=>{
+          if(!live()||q.matchStarted)return;
+          say('매칭 대기 중 · 상대의 접속을 기다려요.');clearTimeout(q.retry);
+          // Waiting further back: keep calling the places in front, or two people could wait side by side.
+          const front=j=>later(()=>ask(p,j,()=>front((j+1)%i)),2000);
+          if(i)front(0);
+        });
+        p.on('error',e=>{
+          if(!live()||q.matchStarted)return;
+          if(e.type==='unavailable-id')join(i);
+          else if(e.type!=='peer-unavailable')later(()=>claim(i),1000);
+        });
+        p.on('disconnected',()=>{if(live()&&!q.matchStarted&&!p.destroyed)setTimeout(()=>{if(live()&&p.disconnected&&!p.destroyed)p.reconnect()},500)});
         p.on('connection',c=>{
-          if(!live()||!host||c.label!=='casual474'){c.close();return}
+          if(!live()||c.label!=='casual474'){c.close();return}
           c.on('open',()=>{
             if(!live())return;
             if(q.matchStarted){c.send({busy:true});return}
@@ -2544,7 +2559,7 @@ let search=null;
           })
         })
       }
-      run(true)
+      claim(0)
     }
     by473('quickCancel474').onclick=()=>stopQuick474();
     by473('quickBox474').addEventListener('cancel',e=>{e.preventDefault();stopQuick474()});
@@ -2577,7 +2592,8 @@ window.startAutoMatchmaking=async function(){
   const status=document.getElementById('autoMatchStatus'),timer=document.getElementById('autoMatchTimer');
   document.getElementById('autoMatchModal').classList.remove('hidden');
   function stop(message){if(search!==q)return;cleanupMatchmaking(true);showToast(message,4200);}
-  function fail(e){console.warn(e?.code);stop('매칭을 완료하지 못했습니다. 연결 및 대기열 권한을 확인해 주세요.');}
+  function friendly(message){cleanupMatchmaking(true);showToast(message+' · 점수 변동 없음',4200);quickPlay474();}
+  function fail(e){console.warn(e?.code);if(live()&&!q.paired)return friendly('랭크 대기열에 연결하지 못해 친선전 상대를 찾아요');stop('매칭을 완료하지 못했습니다. 연결 및 대기열 권한을 확인해 주세요.');}
   function connected(){
     if(!live())return;
     const id=q.id;
@@ -2659,6 +2675,10 @@ window.startAutoMatchmaking=async function(){
     if(left<=0)return stop(q.paired?'경기방 연결 시간이 초과됐습니다. 다시 검색해 주세요.':'상대를 찾지 못했습니다. 다시 검색해 주세요.');
     timer.textContent=Math.ceil(left/1000)+'초 남음';
     if(q.paired||q.busy)return;
+    // Nobody ranked around, or it is the same account on another device (which can never play for points): look for a friendly instead.
+    if(q.pool.some(t=>t.hostUid===user.uid&&t.id!==ref.id&&t.expires>now))q.twin||=now;
+    const twin=now-q.twin>5000; // keep the ticket up for 5 s so the other device sees it too
+    if(twin||now-start>24000)return friendly(twin?'같은 계정끼리는 친선전으로 연결해요':'랭크 상대가 없어 친선전 상대를 찾아요');
     const range=rankWindow(now-start);
     status.textContent=rp+' RP · '+(range===Infinity?'전체 등급':'±'+range+' RP')+' 상대 검색 중';
     if(!q.registered)return;
@@ -3095,7 +3115,7 @@ window.startAutoMatchmaking=async function(){
       try{localStorage.removeItem('hc.presence.1.'+user.uid)}catch{}
       bootUid=user.uid;
       entry('경기장을 준비하고 있어요…');
-      await import('./main.js?v=20270101-r610');
+      await import('./main.js?v=20270101-r620');
       if(seq!==generation || auth.currentUser?.uid!==user.uid)return;
       resumeResults();
           renderStatusBar(userData);
@@ -3443,8 +3463,9 @@ body:not(.in-menu) main > div:not([id$="Modal"]), body:not(.in-menu) main > div:
 }
 </style>
 <dialog id="hcNews" aria-labelledby="hcNewsTitle">
-<div style="color:#ffda70;font-size:12px;letter-spacing:2px;font-weight:900">HIGHCLEAR　/　6.1.0</div>
+<div style="color:#ffda70;font-size:12px;letter-spacing:2px;font-weight:900">HIGHCLEAR　/　6.2.0</div>
 <h2 id="hcNewsTitle">이번 업데이트 소식</h2>
+<p><strong>실시간 매칭</strong>로그인과 게스트가 서로 만나고, 랭크 상대가 없으면 친선전으로 이어서 찾아요. 코드를 보내러 나갔다 와도 방이 유지돼요.</p>
 <p><strong>친구 대전</strong>서브나 샷을 친 뒤 멈추거나 공이 되돌아가던 문제를 고쳤어요. 둘 다 새로고침해 주세요.</p>
 <p><strong>스매시와 클리어</strong>라켓이 셔틀콕에 제대로 맞아요.</p>
 <p><strong>라운드 더 헤드</strong>백핸드 쪽 높은 공을 돌아서 포핸드로 쳐요. 아주 멀면 백핸드로 쳐요.</p>
@@ -3460,7 +3481,7 @@ body:not(.in-menu) main > div:not([id$="Modal"]), body:not(.in-menu) main > div:
 <button type="button" id="hcNewsOK">확인하고 닫기</button></dialog>
 <script id="hcRelease">
 (()=>{
- const el=id=>document.getElementById(id),box=el('hcNews'),v='6.1.0';
+ const el=id=>document.getElementById(id),box=el('hcNews'),v='6.2.0';
  const show=()=>{if(!box.open)box.showModal()};
  el('hcNewsOpen').onclick=show;el('hcNewsOK').onclick=()=>box.close();
  box.addEventListener('close',()=>{try{localStorage.setItem('hc.news.seen',v)}catch{}});

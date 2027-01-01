@@ -1,3 +1,4 @@
+import { RELAY_URL } from './js/relay.js?v=620';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
@@ -8655,6 +8656,25 @@ const P2P_PEER_OPTS = {
   }
 };
 
+window.hcPeerOpts = P2P_PEER_OPTS; // the matchmaking page script connects the same way
+if (RELAY_URL) fetch(RELAY_URL).then((res) => res.json()).then((list) => {
+  if (Array.isArray(list)) P2P_PEER_OPTS.config.iceServers.push(...list.filter((x) => x?.urls));
+}).catch(() => {}); // without the relay, direct connections still work
+// Sending the room code means leaving for a messenger, and phones cut the page off there: put the room back on the server on return.
+let _hiddenAt = 0;
+function keepRoomOpen(refresh) {
+  const peer = state.peer;
+  if (!peer || peer.destroyed || document.hidden) return;
+  if (refresh && !peer.disconnected) { try { peer.disconnect(); } catch (_) {} }
+  if (peer.disconnected) { try { peer.reconnect(); } catch (_) {} }
+}
+setInterval(() => keepRoomOpen(false), 3000);
+window.addEventListener('online', () => keepRoomOpen(true));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) _hiddenAt = performance.now();
+  else keepRoomOpen(state.isRoomHost && state.phase === 'readyWait' && performance.now() - _hiddenAt > 5000);
+});
+
 function updatePingUI(ms) {
   const pill = document.getElementById('p2pPingPill');
   const dot = document.getElementById('p2pPingDot');
@@ -9472,6 +9492,7 @@ setInterval(()=>{
   safeP2PSend(state.conn,{t:'hc-pulse'});
 },1500);
 
+const NET_BLOCKED='방은 찾았지만 두 기기의 통신망이 서로 연결을 막고 있어요. 두 기기를 같은 와이파이에 연결해 보세요.';
 function initP2P(role, code, retryCount=0, rank=null){
   if(!window.hcOnline474?.())return;
   if(rank&&!String(rank.id).startsWith('casual-')&&!window.currentUserData)return;
@@ -9507,7 +9528,7 @@ function initP2P(role, code, retryCount=0, rank=null){
     try{c=state.peer.connect(prefix+code,options)}catch{}
     if(!c){if(manual475)fail475('연결을 시작하지 못했어요.');return null}
     if(manual475){
-      c.on('error',()=>fail475('기기 연결 오류입니다.'));
+      c.on('error',()=>fail475(NET_BLOCKED));
       c.on('close',()=>fail475('입장 중 연결이 끊겼어요.'));
       c.on('open',()=>{
         if(epoch!==liveRoom)return;
@@ -9531,6 +9552,7 @@ function initP2P(role, code, retryCount=0, rank=null){
       cleanupP2P();statusEl.textContent='방 생성 시간이 초과됐어요. 네트워크를 확인하고 다시 만들어 주세요.';
     },14000);
     state.peer.on('open', () => {
+    if(epoch===liveRoom&&opened475)statusEl.textContent=`방 ${roomCode} 열려 있음 · 친구를 기다리는 중`;
     if(epoch!==liveRoom||opened475)return;
       opened475=true;
       clearTimeout(_p2pConnectTimeout);_p2pConnectTimeout=null;
@@ -9718,7 +9740,7 @@ function initP2P(role, code, retryCount=0, rank=null){
     state.p2pRoomCode = code;
     statusEl.textContent = `${code}번 방에 연결 중... (모바일/와이파이 자동 최적화)`;
     state.peer = new window.Peer(P2P_PEER_OPTS);
-    if(manual475)arm475(()=>fail475(opened475?'상대 기기가 응답하지 않아요.':'연결 서버 응답이 늦어요.'),12000);
+    if(manual475)arm475(()=>fail475(opened475?NET_BLOCKED:'연결 서버 응답이 늦어요.'),12000);
     state.peer.on('open', () => {
       if(epoch!==liveRoom||opened475)return;
       opened475=true;
