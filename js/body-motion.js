@@ -21,6 +21,7 @@ export function measureLegs(p, bones) {
     legs[s] = { hip, knee, foot, thigh: h.distanceTo(k), shin: k.distanceTo(f), hipY: h.y, ankleY: f.y };
   }
   p.legs = legs;
+  if (bones.rArm && bones.lArm) p.shoulderHalf = bones.rArm.getWorldPosition(v1).distanceTo(bones.lArm.getWorldPosition(v2)) / 2;
 }
 
 // Second-order joint: keeps momentum, so fast parts swing past and settle. Returns the smoothed angle.
@@ -307,19 +308,19 @@ export function reactionLeap(kind, variant, t) {
 // for a right-hander (-x = racket side, +z = net, +y = up). face is the way the strings look at contact.
 const BALANCE = [0.36, -0.03, -0.14, 0.50, 0.05, -0.24], GUARD_ARM = [0.36, -0.17, 0.02, 0.36, -0.18, 0.22];
 //     t    torso x,y     elbow                hand                 racket head
-const READY_END = [1.00, [0.28, -0.16, -0.30, -0.20, 0.08, -0.24, -0.16, 0.28, -0.10, 0.36, 0.72, ...GUARD_ARM]];
-const GUARD_END = [1.00, [0.42, -0.04, -0.30, -0.20, 0.10, -0.16, -0.24, 0.28, -0.02, -0.42, 0.94, ...GUARD_ARM]];
+const READY_END = [1.00, [0.28, -0.16, -0.31, -0.19, 0.03, -0.25, -0.10, 0.19, -0.12, 0.42, 0.64, ...GUARD_ARM]];
+const GUARD_END = [1.00, [0.42, -0.04, -0.31, -0.19, 0.05, -0.20, -0.16, 0.20, -0.07, -0.34, 0.87, ...GUARD_ARM]];
 const STROKES = {
   ready: { face: [1, 0, 0.2], keys: [READY_END, READY_END] },
   guard: { face: [0.5, 0.6, 0.6], keys: [GUARD_END, GUARD_END] },
   // Lift from a lunge: racket laid back behind the hand, swung through low, finishing over the free shoulder.
   fhUnder: { face: [0, 0.6, 0.8], keys: [
-    [0.08, [0.40, -0.35, -0.36, -0.12, 0.02, -0.50, -0.16, 0.12, -0.80, -0.25, -0.42, ...BALANCE]],
+    [0.08, [0.40, -0.35, -0.36, -0.14, -0.06, -0.43, -0.16, 0.10, -0.73, -0.25, -0.44, ...BALANCE]],
     [0.34, [0.46, 0.05, -0.30, -0.14, 0.14, -0.34, -0.24, 0.32, -0.36, -0.55, 0.93, ...BALANCE]],
     [0.60, [0.26, 0.34, -0.26, -0.02, 0.18, -0.10, 0.10, 0.34, 0.16, 0.66, 0.62, ...BALANCE]], READY_END] },
   // Racket shoulder turns to the net, elbow leads across the body, forearm turns out.
   bhUnder: { face: [0, 0.6, 0.8], keys: [
-    [0.08, [0.40, 0.45, -0.16, -0.10, 0.22, 0.02, -0.16, 0.24, 0.50, -0.28, -0.10, ...BALANCE]],
+    [0.08, [0.40, 0.45, -0.20, -0.08, 0.20, -0.02, -0.15, 0.17, 0.46, -0.30, -0.17, ...BALANCE]],
     [0.34, [0.46, 0.12, -0.22, -0.12, 0.20, -0.14, -0.22, 0.36, -0.12, -0.55, 0.98, ...BALANCE]],
     [0.60, [0.26, -0.22, -0.30, 0.00, 0.16, -0.36, 0.12, 0.28, -0.62, 0.66, 0.55, ...BALANCE]], READY_END] },
   // Net shot: arm out early, almost no swing.
@@ -333,11 +334,11 @@ const STROKES = {
     [0.66, [0.34, 0.02, -0.24, -0.05, 0.18, -0.16, 0.05, 0.34, -0.24, 0.24, 0.98, ...BALANCE]], READY_END] },
   // Smash defence: feet stay wide, elbow in front of the ribs, short push from the forearm.
   fhGuard: { face: [0, 0.4, 0.9], keys: [
-    [0.08, [0.42, -0.26, -0.34, -0.18, 0.06, -0.42, -0.24, 0.20, -0.86, -0.40, 0.50, ...GUARD_ARM]],
+    [0.08, [0.42, -0.26, -0.35, -0.17, 0.00, -0.37, -0.20, 0.16, -0.81, -0.36, 0.46, ...GUARD_ARM]],
     [0.34, [0.42, 0.00, -0.32, -0.17, 0.10, -0.34, -0.20, 0.28, -0.44, -0.46, 0.90, ...GUARD_ARM]],
     [0.58, [0.30, 0.16, -0.30, -0.12, 0.14, -0.16, 0.02, 0.30, 0.08, 0.55, 0.68, ...GUARD_ARM]], GUARD_END] },
   bhGuard: { face: [0, 0.4, 0.9], keys: [
-    [0.08, [0.42, 0.22, -0.24, -0.16, 0.18, -0.06, -0.20, 0.24, 0.40, -0.46, 0.48, ...GUARD_ARM]],
+    [0.08, [0.42, 0.22, -0.26, -0.15, 0.15, -0.08, -0.17, 0.18, 0.38, -0.43, 0.42, ...GUARD_ARM]],
     [0.34, [0.42, 0.06, -0.26, -0.15, 0.16, -0.14, -0.17, 0.32, -0.08, -0.42, 0.96, ...GUARD_ARM]],
     [0.58, [0.30, -0.10, -0.30, -0.06, 0.16, -0.28, 0.08, 0.30, -0.48, 0.60, 0.62, ...GUARD_ARM]], GUARD_END] },
   // Round the head: the hand stays beside the head, the racket goes over it to the other shoulder. Contact at 0.21.
@@ -346,26 +347,52 @@ const STROKES = {
     [0.21, [0, 0, -0.38, 0.16, 0.02, -0.28, 0.38, 0.06, 0.20, 0.84, 0.18, ...BALANCE]],
     [0.40, [0, 0, -0.24, 0.02, 0.24, -0.10, 0.02, 0.38, 0.34, -0.34, 0.74, ...BALANCE]],
     [0.62, [0, 0, -0.26, -0.14, 0.16, -0.14, -0.20, 0.30, 0.12, -0.30, 0.84, ...GUARD_ARM]], READY_END] },
-  // After any forehand overhead: down and across to the other hip, clear of the face.
-  fhFinish: { face: [0, 0, 1], keys: [
-    [0.26, [0, 0, -0.34, 0.08, 0.14, -0.34, 0.22, 0.34, -0.20, 0.62, 0.90, ...BALANCE]],
-    [0.40, [0, 0, -0.28, -0.06, 0.22, -0.16, -0.06, 0.40, 0.22, -0.28, 0.94, ...BALANCE]],
-    [0.56, [0, 0, -0.24, -0.16, 0.18, -0.02, -0.24, 0.30, 0.46, -0.66, 0.44, ...GUARD_ARM]],
-    [0.72, [0, 0, -0.26, -0.18, 0.14, -0.10, -0.22, 0.30, 0.30, -0.40, 0.76, ...GUARD_ARM]], READY_END] },
+  // Forehand overhead, seen from hips that are side-on: elbow out at shoulder height and bent square, racket up, free arm
+  // on the shuttle; the racket drops behind the back as the elbow comes up, then the arm unfolds. Contact at 0.21.
+  fhOver: { face: [0, 0, 1], handShift: 0.25, keys: [
+    [0.07, [0, 0, -0.37, 0.03, -0.03, -0.35, 0.20, 0.02, -0.27, 0.87, -0.14, 0.34, 0.10, 0.08, 0.44, 0.24, 0.16]],
+    [0.13, [0, 0, -0.35, 0.12, 0.02, -0.38, 0.24, -0.08, -0.54, -0.26, -0.44, 0.35, 0.00, 0.06, 0.42, 0.06, 0.18]],
+    [0.20, [0, 0, -0.30, 0.17, 0.05, -0.28, 0.34, 0.10, -0.12, 0.98, 0.32, 0.36, -0.10, -0.02, 0.28, -0.06, 0.14]],
+    [0.27, [0, 0, -0.34, 0.10, 0.14, -0.36, 0.20, 0.28, -0.20, 0.58, 0.84, 0.36, -0.12, -0.06, 0.28, -0.12, 0.10]],
+    [0.40, [0, 0, -0.30, -0.06, 0.18, -0.24, -0.08, 0.33, 0.12, -0.32, 0.88, 0.36, -0.10, -0.08, 0.34, -0.10, 0.10]],
+    [0.56, [0, 0, -0.27, -0.14, 0.16, -0.08, -0.20, 0.26, 0.34, -0.66, 0.50, ...GUARD_ARM]],
+    [0.78, [0, 0, -0.29, -0.18, 0.10, -0.18, -0.16, 0.22, 0.12, 0.00, 0.86, ...GUARD_ARM]], READY_END] },
   fhDrive: { face: [0, 0, 1], keys: [
-    [0.08, [0.22, -0.50, -0.36, -0.04, -0.02, -0.46, 0.02, 0.10, -0.78, 0.25, -0.44, ...BALANCE]],
+    [0.08, [0.22, -0.50, -0.36, -0.05, -0.06, -0.39, 0.06, 0.06, -0.71, 0.29, -0.48, ...BALANCE]],
     [0.34, [0.28, 0.04, -0.32, -0.06, 0.14, -0.36, -0.02, 0.32, -0.42, 0.06, 0.98, ...BALANCE]],
     [0.60, [0.24, 0.36, -0.24, -0.05, 0.20, -0.06, -0.02, 0.32, 0.46, 0.10, 0.72, ...GUARD_ARM]], READY_END] },
   bhDrive: { face: [0, 0, 1], keys: [
-    [0.08, [0.22, 0.50, -0.18, -0.05, 0.20, 0.00, -0.04, 0.24, 0.46, 0.14, -0.18, ...BALANCE]],
+    [0.08, [0.22, 0.50, -0.22, -0.04, 0.18, -0.04, -0.03, 0.17, 0.42, 0.15, -0.25, ...BALANCE]],
     [0.34, [0.28, 0.12, -0.24, -0.05, 0.20, -0.18, -0.02, 0.36, -0.18, 0.06, 1.04, ...BALANCE]],
     [0.60, [0.24, -0.24, -0.32, -0.03, 0.16, -0.44, 0.00, 0.26, -0.95, 0.12, 0.60, ...BALANCE]], READY_END] },
 };
 export const strokePose = (name, at) => (STROKES[name] ? sampleKeys(STROKES[name].keys, at) : null);
 
-const RACKET_REACH = 0.70; // grip to the middle of the strings
 const chest = new THREE.Vector3(), elbow = new THREE.Vector3(), hand = new THREE.Vector3(), tip = new THREE.Vector3(), shoulder = new THREE.Vector3();
 const w1 = new THREE.Vector3(), w2 = new THREE.Vector3(), w3 = new THREE.Vector3(), w4 = new THREE.Vector3(), axis = new THREE.Vector3(), qTurn = new THREE.Quaternion();
+
+// Eyes on the shuttle: the gaze moves through the world at a human pace and the neck takes out whatever the chest does.
+// Returns head pitch and yaw relative to the chest. Call after the spine has been posed.
+export function gazeHead(p, target, dt) {
+  const chestBone = p.customBones.spine2, rest = p.customRestQuat.spine2;
+  p.root.updateWorldMatrix(true, true);
+  const head = p.customBones.head.getWorldPosition(w1), net = p.attackDir;
+  const dx = target.x - head.x, dz = target.z - head.z, dist = Math.hypot(dx, dz);
+  // Straight overhead there is no left or right, so the closer it gets the more the face simply stays to the net.
+  const k = Math.max(0, Math.min(1, (dist - 0.35) / 0.9));
+  const wantYaw = THREE.MathUtils.clamp(Math.atan2(dx * net, Math.max(0.25, dz * net)), -1.1, 1.1) * k; // 0 = facing the net, + = toward +x * net
+  const wantPitch = THREE.MathUtils.clamp(Math.atan2(target.y - head.y, Math.max(0.5, dist)), -0.6, 0.72);
+  const g = p.gaze || (p.gaze = { yaw: wantYaw, pitch: wantPitch });
+  const ease = 1 - Math.exp(-10 * dt), limit = 4.5 * dt;
+  g.yaw += THREE.MathUtils.clamp((wantYaw - g.yaw) * ease, -limit, limit);
+  g.pitch += THREE.MathUtils.clamp((wantPitch - g.pitch) * ease, -limit, limit);
+  w2.set(Math.sin(g.yaw) * Math.cos(g.pitch) * net, Math.sin(g.pitch), Math.cos(g.yaw) * Math.cos(g.pitch) * net);
+  chestBone.getWorldQuaternion(q1).multiply(q2.copy(rest).invert()).multiply(q3.copy(p.customParentRestQ.spine2).invert());
+  w2.applyQuaternion(q1.invert());
+  return [THREE.MathUtils.clamp(-Math.asin(THREE.MathUtils.clamp(w2.y, -1, 1)), -0.85, 0.6), THREE.MathUtils.clamp(Math.atan2(w2.x, w2.z), -1.3, 1.3)];
+}
+
+const RACKET_REACH = 0.70; // grip to the middle of the strings
 
 function twist(bone, axisWorld, angle) { // turn a bone about a world axis through its own joint
   bone.getWorldQuaternion(q2); bone.parent.getWorldQuaternion(q3).invert();
@@ -420,7 +447,7 @@ export function poseArms(p, name, pose, h, weight, target, targetWeight, dt, loo
   if (p.armGrip < 0.02) { p.armPose = null; return; }
   const fresh = !p.armPose, now = p.armPose || (p.armPose = { x: [], v: [] });
   if (pose) for (let i = 2; i < 17; i++) { // critically damped, so the points glide instead of jumping between poses
-    const goal = pose[i], x = fresh ? goal : now.x[i], v = fresh ? 0 : now.v[i], w = i < 11 ? 46 : 20, step = Math.min(dt, 0.033);
+    const goal = pose[i], x = fresh ? goal : now.x[i], v = fresh ? 0 : now.v[i], w = loose ? 17 : i < 11 ? 46 : 20, step = Math.min(dt, 0.033);
     const det = 1 / (1 + 2 * step * w + step * step * w * w);
     now.v[i] = (v + step * w * w * (goal - x)) * det; now.x[i] = x + now.v[i] * step;
   }
@@ -430,7 +457,8 @@ export function poseArms(p, name, pose, h, weight, target, targetWeight, dt, loo
   chest.copy(bones.rArm.getWorldPosition(w1)).add(bones.lArm.getWorldPosition(w2)).multiplyScalar(0.5);
   const points = looseArms(p, now.x, h, dt), ease = p.armLoose = THREE.MathUtils.damp(p.armLoose || 0, loose ? 1 : 0, 14, dt);
   const mix = (i) => now.x[i] + (points[i] - now.x[i]) * ease;
-  const at = (i, out) => out.set(mix(i) * h, mix(i + 1), mix(i + 2)).applyQuaternion(rootQ).add(chest);
+  const narrow = p.shoulderHalf ? 0.188 - p.shoulderHalf : 0; // poses were drawn for 0.188 m from spine to shoulder
+  const at = (i, out) => out.set((mix(i) + (i < 11 ? narrow : -narrow)) * h, mix(i + 1), mix(i + 2)).applyQuaternion(rootQ).add(chest);
   const names = [rk + 'Arm', rk + 'Fore', rk + 'Hand', fr + 'Arm', fr + 'Fore'], before = names.map((n) => bones[n].quaternion.toArray());
 
   at(2, elbow); at(5, hand); at(8, tip);
