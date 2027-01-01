@@ -9022,6 +9022,35 @@ function applyHostLobbyLayoutAndSync() {
   updateHud();
 }
 
+// Both seats filled and both ready: start on every screen.
+function startIfReady() {
+  const members = state.lobbyMembers || [], room = liveRoom;
+  const ready = () => ['p1', 'p2'].every((slot) => members.find((m) => m.slot === slot)?.ready);
+  if (!ready()) return;
+  setTimeout(() => {
+    if (room !== liveRoom || state.phase !== 'readyWait' || recovery || !ready()) return;
+    getAllHostMemberConns().forEach((c) => safeP2PSend(c, { t: 'go' }));
+    launchP2PCountdown();
+    updateSpecRoomPill();
+  }, 60);
+}
+// "Play again": everyone goes back to the waiting room and only the one who pressed it counts as ready.
+function hostRematch(memberId) {
+  const members = state.lobbyMembers || [], m = members.find((x) => x.id === memberId);
+  const plays = m?.slot === 'p1' || m?.slot === 'p2';
+  if (!m || (!plays && memberId !== 'host')) return;
+  if (state.phase === 'matchOver') {
+    members.forEach((x) => { x.ready = false; });
+    startMatch('p2p');
+    getAllHostMemberConns().forEach((c) => safeP2PSend(c, { t: 'rematch' }));
+    if (memberId !== 'host') showCallout('🔁 한 판 더! 준비를 눌러 주세요', 'bg-sky-950/95 border-sky-400 text-sky-200');
+  }
+  if (state.phase !== 'readyWait') return;
+  m.ready = plays;
+  applyHostLobbyLayoutAndSync();
+  startIfReady();
+}
+
 function hostMoveMember(memberId, dir) {
   if(rankingRoom)return;
   if (!state.isRoomHost || isP2PMatchLocked()) return;
@@ -9602,7 +9631,7 @@ function initP2P(role, code, retryCount=0, rank=null){
         state.p2pHostReady = false; state.p2pGuestReady = false;
         state.p2pRemoteName = '';
         state.lobbyMembers = [{
-          id: 'host', name: getDisplayNickname(), slot: 'lobby', ready: false, isHost: true,
+          id: 'host', name: getDisplayNickname(), slot: isSpecHost ? 'spec' : 'p1', ready: false, isHost: true,
           profile: buildLocalP2PProfilePayload(), _conn: null,
         }];
         document.body.classList.remove('in-menu');
@@ -9614,7 +9643,7 @@ function initP2P(role, code, retryCount=0, rank=null){
         if (shuttleMesh) shuttleMesh.visible = true;
         applyHostLobbyLayoutAndSync();
         if(rank)rank.ready(roomCode);
-        showCallout(`🏠 방 [${roomCode}] 생성! 로비에서 ◀(경기자) / ▶(관전자) 선택하세요`, 'bg-sky-950/95 border-sky-400 text-sky-200');
+        showCallout(`🏠 방 [${roomCode}] 생성! 친구가 들어오면 준비를 눌러 주세요`, 'bg-sky-950/95 border-sky-400 text-sky-200');
       }
     });
     state.peer.on('connection', (conn) => {
@@ -9722,6 +9751,8 @@ function initP2P(role, code, retryCount=0, rank=null){
         });
         const onMemOpen = () => {
         if(epoch!==liveRoom||conn._obsolete)return;
+          const seat = ['p1', 'p2'].find((slot) => !state.lobbyMembers.some((m) => m.slot === slot));
+          if (seat && newMember.slot === 'lobby' && state.phase === 'readyWait') newMember.slot = seat;
           applyHostLobbyLayoutAndSync();
           setTimeout(() => { if (state.isRoomHost && state.phase === 'readyWait') applyHostLobbyLayoutAndSync(); }, 350);
         };
@@ -10120,19 +10151,8 @@ function setupConn(conn) {
         const mR = (state.lobbyMembers || []).find((m) => m.id === conn._memberId);
         if (mR && (mR.slot === 'p1' || mR.slot === 'p2')) {
           mR.ready = Boolean(msg.v);
-          const mp1 = state.lobbyMembers.find((m) => m.slot === 'p1');
-          const mp2 = state.lobbyMembers.find((m) => m.slot === 'p2');
-          if (state.phase === 'readyWait' && mp1 && mp2 && mp1.ready && mp2.ready) {
-            applyHostLobbyLayoutAndSync();
-            setTimeout(() => {
-            if(epoch!==liveRoom || state.phase!=='readyWait' || recovery)return;
-              getAllHostMemberConns().forEach((c) => safeP2PSend(c, { t: 'go' }));
-              launchP2PCountdown();
-              updateSpecRoomPill();
-            }, 60);
-          } else {
-            applyHostLobbyLayoutAndSync();
-          }
+          applyHostLobbyLayoutAndSync();
+          startIfReady();
         }
         return;
       }
@@ -10176,7 +10196,11 @@ function setupConn(conn) {
       return;
     }
     if (msg.t === 'rematch') {
-      startMatch('p2p');
+      if (state.isRoomHost) hostRematch(conn._memberId);
+      else if (state.phase === 'matchOver') {
+        startMatch('p2p');
+        showCallout('🔁 한 판 더! 준비를 눌러 주세요', 'bg-sky-950/95 border-sky-400 text-sky-200');
+      }
       return;
     }
     if (msg.t === 'pg') {
@@ -10950,6 +10974,7 @@ function updateHud() {
   document.getElementById('p1ServeDot').classList.toggle('hidden', !_s1);
   document.getElementById('p2ServeDot').classList.toggle('hidden', !_s2);
   const _b1 = document.getElementById('p1BoardSide');
+  _b1?.parentElement.classList.toggle('mineRight', getLocalControlledPlayer() === p2); // own score always on the left
   const _b2 = document.getElementById('p2BoardSide');
   if (_b1) {
     _b1.classList.toggle('ring-2', _s1);
@@ -10997,7 +11022,7 @@ function updateHud() {
   const isP2pGuest = state.mode === 'p2p' && (state.p2pRole === 'guest' || state.p2pRole === 'client_p1');
   const myName = getDisplayNickname();
   const oppLabel = state.p2pRemoteName
-    ? (state.p2pRemoteTier ? `[${state.p2pRemoteTier}] ${state.p2pRemoteName}` : state.p2pRemoteName)
+    ? (state.p2pRemoteTier && window.hcIsRanked?.() ? `[${state.p2pRemoteTier}] ${state.p2pRemoteName}` : state.p2pRemoteName)
     : (isP2pGuest ? '친구 (1P)' : '친구 (2P)');
   const isP2pSpec = state.mode === 'p2p' && (state.p2pRole === 'spectator' || state.p2pRole === 'spec_host');
   document.getElementById('p1NameHud').textContent = isP2pSpec ? (state.specP1Name || '1P (방장)') : (isP2pGuest ? oppLabel : myName);
@@ -14006,7 +14031,7 @@ function showResultModal(winnerId) {
     const _sStr = [1, 2, 3].map((k) => (k <= (Number((userProfile.storyStars || {})[state.storyStageIdx] || 1)) ? '★' : '☆')).join('');
     document.getElementById('resultSub').textContent = `${_sStr} · ${_stDone.rival}: ${_stDone.winQuote}`;
   } else {
-    document.getElementById('resultSub').textContent = `세트 ${state.p1Sets} : ${state.p2Sets} · 최장 랠리 ${state.bestRally}회`;
+    document.getElementById('resultSub').textContent = `세트 ${localId === 2 ? `${state.p2Sets} : ${state.p1Sets}` : `${state.p1Sets} : ${state.p2Sets}`} · 최장 랠리 ${state.bestRally}회`;
   }
   const sSpd = document.getElementById('statMaxSpeed'); if (sSpd) sSpd.textContent = `${state.maxSpeedKmh} km/h`;
   const sNr = document.getElementById('statNewRecordBadge'); if (sNr) sNr.classList.toggle('hidden', !isNewRecord);
@@ -15088,15 +15113,7 @@ document.getElementById('btnP2pReady')?.addEventListener('click', () => {
     if (!hM || (hM.slot !== 'p1' && hM.slot !== 'p2')) return;
     hM.ready = !hM.ready;
     applyHostLobbyLayoutAndSync();
-    const mp1 = state.lobbyMembers.find((m) => m.slot === 'p1');
-    const mp2 = state.lobbyMembers.find((m) => m.slot === 'p2');
-    if (mp1 && mp2 && mp1.ready && mp2.ready) {
-      setTimeout(() => {
-        getAllHostMemberConns().forEach((c) => safeP2PSend(c, { t: 'go' }));
-        launchP2PCountdown();
-        updateSpecRoomPill();
-      }, 60);
-    }
+    startIfReady();
   } else if (state.p2pRole === 'guest' || state.p2pRole === 'client_p1') {
     const myM = (state.lobbyMembers || []).find((m) => m.id === state.myLobbyId);
     const nextV = myM ? !myM.ready : !state.p2pGuestReady;
@@ -15112,7 +15129,8 @@ document.getElementById('btnP2pReadyLeave')?.addEventListener('click', () => {
 
 document.getElementById('btnRematch').onclick = () => {
   if (state.mode === 'p2p') {
-    if (state.conn && state.conn.open) {
+    if (state.isRoomHost && getAllHostMemberConns().some((c) => c.open)) hostRematch('host');
+    else if (!state.isRoomHost && state.conn && state.conn.open) {
       safeP2PSend(state.conn, { t: 'rematch' });
       startMatch('p2p');
     } else {
