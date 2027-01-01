@@ -14242,6 +14242,7 @@ function startMatch(mode = state.mode) {
     state.phase = 'readyWait';
     state.p2pHostReady = false;
     state.p2pGuestReady = false;
+    (state.lobbyMembers || []).forEach((m) => { m.ready = false; }); // last match's ticks: a quick tap would have taken one away
     document.getElementById('p2pReadyModal')?.classList.remove('hidden');
     updateP2PReadyUI();
     updateHud();
