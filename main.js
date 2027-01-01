@@ -7422,7 +7422,7 @@ function followPlayer(playerWon) {
   const next = Math.max(from, Math.min(to, now + (playerWon ? up : -down)));
   userProfile.aiLevel = { ...userProfile.aiLevel, [state.aiDiff]: next };
   const harder = { easy: '보통', normal: '어려움' }[state.aiDiff];
-  if (harder && now < to && next === to) showCallout(`💪 너무 잘해요! 다음엔 난이도 '${harder}'에 도전해 보세요`, 'bg-amber-950/95 border-amber-400 text-amber-200');
+  if (harder && now < to && next === to) setTimeout(() => { if (aiFollows()) showCallout(`💪 너무 잘해요! 다음엔 난이도 '${harder}'에 도전해 보세요`, 'bg-amber-950/95 border-amber-400 text-amber-200'); }, 1800); // after the point's own message
 }
 function updateAI(dt) {
   let cfg = {
