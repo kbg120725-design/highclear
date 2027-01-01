@@ -32,6 +32,7 @@
     .fm-end{position:absolute;inset:0;z-index:2;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#020617b8}
     .fm-end span{font-size:88px;line-height:1}.fm-end strong{font-size:clamp(50px,15vw,76px);line-height:1.1;color:var(--gold);-webkit-text-stroke:10px var(--ink);paint-order:stroke fill;rotate:-3deg;margin-bottom:14px}
     .fm-play{min-width:240px;padding:17px 34px 15px;border-radius:20px;background:linear-gradient(#ffdc6b,#ffb52e);color:var(--ink);font-size:29px;border:3px solid var(--ink);box-shadow:0 6px 0 #b36b00}.fm-play:active{transform:translateY(5px);box-shadow:0 1px 0 #b36b00}
+    .fm-gift{margin:-8px 0 8px;font-size:17px;font-weight:800;color:#8ff0c8}.fm-gift:empty{display:none}
     .fm-home{min-height:44px;padding:0 24px;color:#cbd5e1;font-size:16px;font-weight:700}
     .fm :is(#tutorialOverlay,#topRightHudBar,#calloutBanner,#speedRadarPill,#rallyComboPill,#mainScoreboard,#emoteDock){display:none!important}
     .fm-no-joy #joyPad,.fm-no-clear [data-act=clear],.fm-no-drop [data-act=drop],.fm-no-smash [data-act=smash],.fm-no-jump [data-act=jump]{visibility:hidden!important;pointer-events:none!important}
@@ -53,6 +54,9 @@
     #lessonGrid .wide{grid-column:1/-1;justify-content:center;background:#ffcf3f;color:#0b1730}
     @media(min-width:700px){.lm-box{max-width:760px}#lessonGrid{grid-template-columns:repeat(4,1fr)}#lessonGrid .wide{grid-column:span 2}}
     @media(max-height:480px){#lessonGrid button{min-height:52px}.lm-box{padding:10px}}
+    /* More categories to the right: cut one in half and fade it */
+    #shopSheet div:has(>.shop-tab-btn){-webkit-mask-image:linear-gradient(90deg,#000 88%,#0003);mask-image:linear-gradient(90deg,#000 88%,#0003);padding-right:34px}
+    #shopSheet .shop-tab-btn{padding-left:15px;padding-right:15px}
     /* The guest plays as 2P: put that side on the left, mirrored. */
     .mineRight #p2BoardSide{order:-1;flex-direction:row;text-align:left}
     .mineRight #p2BoardSide>div:first-child{align-items:flex-start}
@@ -727,7 +731,7 @@
           <!-- Compact Glossy Title Lockup (Clean, No Debug Text, Maximum 3D Character Visibility!) -->
           <div class="text-center pt-0.5 pointer-events-none select-none">
             <div id="modelBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/75 border border-amber-400/65 backdrop-blur-md text-amber-300 text-[10px] font-extrabold tracking-wide shadow mb-0.5">
-              <span>🏆 1:1 단식 배드민턴 · v6.8.0</span>
+              <span>🏆 1:1 단식 배드민턴 · v6.9.0</span>
             </div>
             <h1><span class="hc43" role="img" aria-label="하이클리어 HIGH CLEAR"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 494 104" width="494" height="104" aria-hidden="true" aria-label="High Clear"><path fill="#FFCE44" d="M58 22A15.556 15.556 0 0 1 80 44L76 48 54 26Z"/><path fill="#48EAD2" d="M49 29L54 34 20 64 2 59ZM58 38L64 44 38 84 24 69ZM68 48L73 53 43 100 41 87Z"/><g fill-rule="evenodd" transform="translate(108 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/><path transform="translate(42 0)" fill="#F4F9FF" d="M0 0H11V42H0Z"/><path transform="translate(57 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/><path transform="translate(100 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/></g><g fill-rule="evenodd" transform="translate(279 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#48EAD2" d="M9 0H36V10H13L11 12V30L13 32H36V42H9L0 33V9Z"/><path transform="translate(40 0)" fill="#48EAD2" d="M0 0H11V32H34V42H0Z"/><path transform="translate(78 0)" fill="#48EAD2" d="M0 0H35V10H11V16H32V25H11V32H35V42H0Z"/><path transform="translate(117 0)" fill="#48EAD2" d="M0 42L11 0H32L43 42H31L29 34H14L12 42ZM16 25H27L23 10H20Z"/><path transform="translate(164 0)" fill="#48EAD2" d="M0 0H32L39 7V22L32 29L41 42H28L20 30H11V42H0ZM11 10V20H26L28 18V12L26 10Z"/></g><path fill="#FFCE44" d="M263 28H269L256 72H250Z"/></svg></span></h1>
             <p class="stroke-sm text-[11px] sm:text-xs font-bold text-slate-100/95 mt-0.5 tracking-tight">
@@ -1891,7 +1895,7 @@
       window.hcProfileKey=guestKey;
       entry('경기장을 준비하고 있어요…');
       try{
-        await import('./main.js?v=20270101-r680');
+        await import('./main.js?v=20270101-r690');
         if(auth.currentUser)return;
         clearTimeout(window.hcEntryTimer);
         gate.close();
@@ -3177,7 +3181,7 @@ window.startAutoMatchmaking=async function(){
       try{localStorage.removeItem('hc.presence.1.'+user.uid)}catch{}
       bootUid=user.uid;
       entry('경기장을 준비하고 있어요…');
-      await import('./main.js?v=20270101-r680');
+      await import('./main.js?v=20270101-r690');
       if(seq!==generation || auth.currentUser?.uid!==user.uid)return;
       resumeResults();
           renderStatusBar(userData);
@@ -3525,8 +3529,9 @@ body:not(.in-menu) main > div:not([id$="Modal"]), body:not(.in-menu) main > div:
 }
 </style>
 <dialog id="hcNews" aria-labelledby="hcNewsTitle">
-<div style="color:#ffda70;font-size:12px;letter-spacing:2px;font-weight:900">HIGHCLEAR　/　6.8.0</div>
+<div style="color:#ffda70;font-size:12px;letter-spacing:2px;font-weight:900">HIGHCLEAR　/　6.9.0</div>
 <h2 id="hcNewsTitle">이번 업데이트 소식</h2>
+<p><strong>선물</strong>처음 배우기를 끝내면 300 P, 레슨을 하나 끝낼 때마다 40 P를 드려요. 상점에서 써보세요.</p>
 <p><strong>스토리 투어</strong>첫 대회들이 쉬워졌고, 지면 다음 도전에서 상대가 조금 약해져요. 이기면 바로 다음 대회로 가고, 별을 더 받는 방법도 알려줘요.</p>
 <p><strong>광클 금지</strong>한 공에 버튼을 여러 번 누르면 빗맞아요. 네트 앞 주고받기도 길어지면 실수가 나와서 끝없이 이어지지 않아요.</p>
 <p><strong>레슨 · 연습</strong>원하는 기술을 골라서 배워요. 긴 설명 대신 손 그림과 과녁으로 알려주고, 서브와 스매시 받기가 새로 생겼어요.</p>
@@ -3551,7 +3556,7 @@ body:not(.in-menu) main > div:not([id$="Modal"]), body:not(.in-menu) main > div:
 <button type="button" id="hcNewsOK">확인하고 닫기</button></dialog>
 <script id="hcRelease">
 (()=>{
- const el=id=>document.getElementById(id),box=el('hcNews'),v='6.8.0';
+ const el=id=>document.getElementById(id),box=el('hcNews'),v='6.9.0';
  const show=()=>{if(!box.open)box.showModal()};
  el('hcNewsOpen').onclick=show;el('hcNewsOK').onclick=()=>box.close();
  box.addEventListener('close',()=>{try{localStorage.setItem('hc.news.seen',v)}catch{}});

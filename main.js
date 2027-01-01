@@ -10,7 +10,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BadmintonAudio } from './js/audio.js?v=500';
 import { applyCharacterLook, updateBlink } from './js/character-look.js?v=480';
 import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, strokePose, poseArms, meetShuttle, solveGrip, wristTakesTurn, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=600';
-import { createFirstMinute } from './js/first-minute.js?v=670';
+import { createFirstMinute } from './js/first-minute.js?v=690';
 import { createArenaCrowd } from './js/arena-crowd.js?v=480';
 import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=680';
 const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');
@@ -13156,7 +13156,7 @@ document.getElementById('btnFxPrevAction')?.addEventListener('click', () => {
       return;
     }
     if ((userProfile.coins || 0) < item.price) {
-      showCallout('🪙 포인트가 부족해요! 일일·주간 미션이나 스토리를 클리어해보세요!', 'bg-rose-950/95 border-rose-400 text-rose-200');
+      showCallout(`🪙 ${(item.price - (userProfile.coins || 0)).toLocaleString()} P만 더 모으면 살 수 있어요!`, 'bg-rose-950/95 border-rose-400 text-rose-200');
       return;
     }
     userProfile.coins -= item.price;
@@ -13283,7 +13283,7 @@ function renderShopSheet() {
           return;
         }
         if ((userProfile.coins || 0) < item.price) {
-          showCallout('🪙 포인트가 부족해요! 스토리 대회를 클리어해보세요!', 'bg-rose-950/95 border-rose-400 text-rose-200');
+          showCallout(`🪙 ${(item.price - (userProfile.coins || 0)).toLocaleString()} P만 더 모으면 살 수 있어요!`, 'bg-rose-950/95 border-rose-400 text-rose-200');
           return;
         }
         userProfile.coins -= item.price;
@@ -13854,7 +13854,7 @@ function openLessonMenu() {
   grid.innerHTML = ACADEMY_LESSONS.map((L, i) => `<button type="button" data-lesson="${i}" class="${done[L.id] ? 'done' : ''}${L.id === 'free' ? ' wide' : ''}"><span>${L.icon}</span><b>${L.title}</b>${done[L.id] ? '<em aria-label="완료">✓</em>' : ''}</button>`).join('');
   grid.querySelectorAll('button').forEach((b) => { b.onclick = () => { audio.ensure(); selectLesson(Number(b.dataset.lesson)); }; });
   const left = ACADEMY_LESSONS.filter((L) => L.goal < 9 && !done[L.id]).length;
-  document.getElementById('lessonLeft').textContent = left ? `${left}개 남았어요` : '모두 완료! 👏';
+  document.getElementById('lessonLeft').textContent = left ? `${left}개 남음 · 하나에 🪙${LESSON_GIFT}` : '모두 완료! 👏';
   document.getElementById('lessonMenu').hidden = false;
   renderLessonHUD();
 }
@@ -13893,11 +13893,13 @@ function practiceServe() {
   resetServePosition();
 }
 function finishLesson(L) {
+  const gift = userProfile.lessonsDone?.[L.id] ? 0 : LESSON_GIFT;
+  userProfile.coins = (userProfile.coins || 0) + gift;
   userProfile.lessonsDone = { ...userProfile.lessonsDone, [L.id]: true };
   if (!userProfile.tutorialDone && ACADEMY_LESSONS.every((x) => x.goal > 9 || userProfile.lessonsDone[x.id])) { userProfile.tutorialDone = true; hcGrant(30); }
   saveProfile();
   audio.playWin(); spawnConfetti(40);
-  firstMinute.cue(null, '성공!', '', true);
+  firstMinute.cue(null, gift ? `성공! +${gift} P` : '성공!', '', true);
   state.machineTimer = 99;
   setTimeout(() => { if (state.mode === 'practice' && ACADEMY_LESSONS[state.lessonIdx] === L && !state.lessonMenu) openLessonMenu(); }, 1500);
 }
@@ -13931,13 +13933,21 @@ function launchMachineShuttle() {
 const firstMinute = createFirstMinute({
   state, player: p1, shuttle, ring: footworkPad, machine: shuttleMachine, aim: aimVelocityToTarget, reach: evaluateShuttleReach, timeToContact,
   sound: audio, confetti: spawnConfetti, physics: updateShuttlePhysics,
+  onDone: () => { // the whole thing, not a skip
+    if (userProfile.firstGift) return '';
+    userProfile.firstGift = true; userProfile.coins = (userProfile.coins || 0) + FIRST_GIFT; saveProfile();
+    return `🎁 선물 ${FIRST_GIFT} P · 상점에서 써보세요`;
+  },
   onPlay: () => { finishFirstMinute(); if (joinPendingInvite()) return; state.storyStageIdx = null; state.storyRivalName = ''; state.storySpeedMul = null; state.aiDiff = 'easy'; startMatch('ai'); state.winPoints = 5; updateHud(); }, // a short first match
   onHome: () => { finishFirstMinute(); if (joinPendingInvite()) return; document.getElementById('btnBackLobby').click(); },
 });
+// Coins for learning: a first present to spend in the shop, and a little for every lesson done once.
+const FIRST_GIFT = 300, LESSON_GIFT = 40;
 function finishFirstMinute() {
   if (!userProfile.wins && !userProfile.losses) applyDiffSelection('easy'); // normal is too strong for a first day
   userProfile.onboardingDone = true; userProfile.firstMinuteDone = true;
   saveProfile();
+  refreshProfileUI();
 }
 function startFirstMinute() {
   enterPractice();

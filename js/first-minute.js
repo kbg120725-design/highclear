@@ -18,13 +18,13 @@ const PARTS = [['🏃', 2], ['☁️', 2], ['🍃', 2], ['🔥', 2], ['🏸', 3]
 const HAND = '<svg viewBox="0 0 58 74" fill="#fff" stroke="#0b1730" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M19 9a6.5 6.5 0 0 1 13 0v22c1-3 10-3 11 2 2-3 10-1 10 5v15c0 12-7 19-19 19-10 0-15-4-20-13L4 43c-3-6 4-10 8-6l7 8z"/><path d="M32 31v9M43 34v8" fill="none"/></svg>';
 const PRAISE = ['좋아요!', '나이스!', '완벽해요!', '최고예요!'];
 
-export function createFirstMinute({ state, player, shuttle, ring, machine, aim, reach, timeToContact, sound, confetti, physics, onPlay, onHome }) {
+export function createFirstMinute({ state, player, shuttle, ring, machine, aim, reach, timeToContact, sound, confetti, physics, onDone, onPlay, onHome }) {
   const root = document.createElement('div');
   root.id = 'firstMinute';
   root.hidden = true;
   root.innerHTML = `<ol class="fm-steps" aria-label="배우기 진행"></ol><button type="button" class="fm-skip">건너뛰기</button>
     <div class="fm-word" role="status"></div><div class="fm-light"></div><div class="fm-hand" aria-hidden="true">${HAND}<kbd></kbd></div>
-    <div class="fm-end" hidden><span>🏆</span><strong>준비 끝!</strong><button type="button" class="fm-play">첫 경기 하기</button><button type="button" class="fm-home">홈으로</button></div>`;
+    <div class="fm-end" hidden><span>🏆</span><strong>준비 끝!</strong><p class="fm-gift"></p><button type="button" class="fm-play">첫 경기 하기</button><button type="button" class="fm-home">홈으로</button></div>`;
   document.body.append(root);
   const el = (name) => root.querySelector('.fm-' + name);
   const hasKeys = matchMedia('(hover:hover) and (pointer:fine)').matches;
@@ -130,7 +130,7 @@ export function createFirstMinute({ state, player, shuttle, ring, machine, aim, 
       timer -= dt;
       if (timer > 0) return;
       if (++at < STEPS.length) return enter();
-      shuttle.inPlay = false; say(''); el('end').hidden = false; confetti(60); sound.playWin();
+      shuttle.inPlay = false; say(''); el('gift').textContent = onDone(); el('end').hidden = false; confetti(60); sound.playWin();
       return;
     }
     if (step().move) {
