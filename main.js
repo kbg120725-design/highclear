@@ -7,7 +7,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BadmintonAudio } from './js/audio.js?v=500';
+import { BadmintonAudio } from './js/audio.js?v=700';
 import { applyCharacterLook, updateBlink } from './js/character-look.js?v=480';
 import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, strokePose, poseArms, meetShuttle, solveGrip, wristTakesTurn, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=600';
 import { createFirstMinute } from './js/first-minute.js?v=690';
@@ -4554,7 +4554,7 @@ function speakRefereeCall(phrase) {
     u.lang = 'en-US';
     u.rate = 1.06;
     u.pitch = 0.94;
-    u.volume = 0.85;
+    u.volume = 0.85 * audio.level;
     window.speechSynthesis.speak(u);
   } catch (_) {}
 }
@@ -14003,6 +14003,7 @@ function enterPractice() {
   if (typeof farBoard !== 'undefined') farBoard.visible = true;
   p2.root.visible = false; p2.groundRing.visible = false; if (p2.groundRingOuter) p2.groundRingOuter.visible = false;
   shuttleMachine.group.visible = true;
+  document.getElementById('topRightHudBar')?.classList.remove('hidden');
   document.getElementById('menuModal').classList.add('hidden');
   document.getElementById('resultModal').classList.add('hidden');
   document.getElementById('p2pPingPill')?.classList.add('hidden');
@@ -14669,16 +14670,14 @@ document.getElementById('btnQuickSummary').onclick = () => showLobbyScreen('equi
 const _syncMenuHudVisibility = () => {
   const mm = document.getElementById('menuModal');
   const nm = document.getElementById('nicknameModal');
-  const og = document.getElementById('onboardingGuideModal');
   const anyOverlayOpen = (mm && !mm.classList.contains('hidden'))
-    || (nm && !nm.classList.contains('hidden'))
-    || (og && !og.classList.contains('hidden'));
+    || (nm && !nm.classList.contains('hidden'));
   document.body.classList.toggle('in-menu', Boolean(anyOverlayOpen));
 };
 _syncMenuHudVisibility();
 if (typeof MutationObserver !== 'undefined') {
   const _hudObs = new MutationObserver(_syncMenuHudVisibility);
-  ['menuModal', 'nicknameModal', 'onboardingGuideModal'].forEach((id) => {
+  ['menuModal', 'nicknameModal'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) _hudObs.observe(el, { attributes: true, attributeFilter: ['class'] });
   });
@@ -15278,8 +15277,7 @@ document.querySelectorAll('.bgm-toggle-btn').forEach((btn) => {
     if (shouldTurnOn && audio.muted) {
       audio.muted = false;
       userProfile.muted = false;
-      const icoMute = document.getElementById('icoMute');
-      if (icoMute) icoMute.textContent = '🔊';
+      showSound();
     }
     audio.ensure();
     audio.bgmEnabled = shouldTurnOn;
@@ -15305,7 +15303,25 @@ document.querySelectorAll('.bgm-toggle-btn').forEach((btn) => {
     );
   });
 });
-document.getElementById('btnMute').onclick = () => { audio.muted = !audio.muted; userProfile.muted = audio.muted; if (audio.muted) { try { window.speechSynthesis?.cancel(); } catch (_) {} } document.getElementById('icoMute').textContent = audio.muted ? '🔇' : '🔊'; audio.syncBgm(state.phase === 'menu'); saveProfile(); };
+// Loudness: off, low (a classroom) or high. The speaker button in a match switches between off and the last one used.
+const SOUND = { off: 0, low: 0.3, high: 1 };
+function applySound(level) {
+  const off = level === 'off';
+  if (!off) userProfile.soundLevel = level;
+  audio.muted = userProfile.muted = off;
+  if (!off) { audio.setLevel(SOUND[level]); audio.ensure(); }
+  else { try { window.speechSynthesis?.cancel(); } catch (_) {} }
+  if (typeof audio.syncBgm === 'function') audio.syncBgm(state.phase === 'menu');
+  saveProfile();
+  showSound();
+}
+function showSound() {
+  document.getElementById('icoMute').textContent = audio.muted ? '🔇' : '🔊';
+  const now = audio.muted ? 'off' : userProfile.soundLevel || 'high';
+  document.querySelectorAll('[data-sound]').forEach((b) => { b.setAttribute('aria-pressed', b.dataset.sound === now); });
+}
+document.querySelectorAll('[data-sound]').forEach((b) => { b.onclick = () => { applySound(b.dataset.sound); if (!audio.muted) audio.playScore(true); }; });
+document.getElementById('btnMute').onclick = () => applySound(audio.muted ? userProfile.soundLevel || 'high' : 'off');
 document.getElementById('btnPause').onclick = () => {
   if (state.mode === 'p2p') {
     showCallout('🌐 온라인 친구 대전에서는 일시정지를 사용할 수 없습니다!', 'bg-slate-900/95 border-amber-400 text-amber-200');
@@ -16195,8 +16211,8 @@ _safeBoot('diff', () => applyDiffSelection(userProfile.aiDiff || 'normal'));
 _safeBoot('pts', () => applyPtsSelection(userProfile.winPoints || 11));
 _safeBoot('audio', () => {
   audio.muted = Boolean(userProfile.muted);
-  const icoEl = document.getElementById('icoMute');
-  if (icoEl) icoEl.textContent = audio.muted ? '🔇' : '🔊';
+  audio.setLevel(SOUND[userProfile.soundLevel] || 1);
+  showSound();
   if (typeof audio.setBgmEnabled === 'function') audio.setBgmEnabled(Boolean(userProfile.bgmEnabled));
 });
 _safeBoot('bgmUI', () => updateBgmToggleUI());
@@ -16233,29 +16249,7 @@ const joinInviteRoomNow = (roomCode) => {
     if(news?.open)news.addEventListener('close',enter,{once:true});else enter()
   },400);
 };
-const onboardingModal = document.getElementById('onboardingGuideModal');
-let _guideOpenedFromSettings = false;
-const finishOnboarding = (wantTutorial) => {
-  const fromSettings = _guideOpenedFromSettings;
-  _guideOpenedFromSettings = false;
-  userProfile.onboardingDone = true;
-  saveProfile();
-  onboardingModal?.classList.add('hidden');
-  audio.ensure();
-  if (wantTutorial) {
-    document.getElementById('menuModal')?.classList.add('hidden');
-    startFirstMinute();
-  } else {
-    document.getElementById('menuModal')?.classList.remove('hidden');
-    showLobbyScreen(fromSettings ? 'settings' : 'home');
-  }
-};
-document.getElementById('btnOnboardTutorial')?.addEventListener('click', () => finishOnboarding(true));
-document.getElementById('btnOnboardSkip')?.addEventListener('click', () => finishOnboarding(false));
-document.getElementById('btnOpenGuideFromSettings')?.addEventListener('click', () => {
-  _guideOpenedFromSettings = true;
-  onboardingModal?.classList.remove('hidden');
-});
+document.getElementById('btnOpenGuideFromSettings').onclick = () => { audio.ensure(); startFirstMinute(); };
 
 const confirmNick = () => {
   state.isCreatingChar = false;

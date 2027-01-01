@@ -36,7 +36,7 @@
     .fm-home{min-height:44px;padding:0 24px;color:#cbd5e1;font-size:16px;font-weight:700}
     .fm :is(#tutorialOverlay,#topRightHudBar,#calloutBanner,#speedRadarPill,#rallyComboPill,#mainScoreboard,#emoteDock){display:none!important}
     .fm-no-joy #joyPad,.fm-no-clear [data-act=clear],.fm-no-drop [data-act=drop],.fm-no-smash [data-act=smash],.fm-no-jump [data-act=jump]{visibility:hidden!important;pointer-events:none!important}
-    @media(max-height:480px){.fm-word{top:64px;font-size:46px}.fm-end span{font-size:48px}.fm-end strong{font-size:44px;margin-bottom:4px}}
+    @media(max-height:480px){.fm-word,.fm-cue .fm-word{top:64px;font-size:46px}.fm-end span{font-size:48px}.fm-end strong{font-size:44px;margin-bottom:4px}}
     @media(prefers-reduced-motion:reduce){.fm-hand svg,.fm-word.pop{animation:none}}
     /* Lessons: the same hand and words, without the dimming */
     .fm-cue :is(.fm-steps,.fm-skip,.fm-end){display:none}.fm-cue .fm-word{top:13%;opacity:0;transition:opacity .25s;font-size:clamp(38px,12vw,68px)}.fm-cue .fm-word.show{opacity:1}
@@ -54,6 +54,10 @@
     #lessonGrid .wide{grid-column:1/-1;justify-content:center;background:#ffcf3f;color:#0b1730}
     @media(min-width:700px){.lm-box{max-width:760px}#lessonGrid{grid-template-columns:repeat(4,1fr)}#lessonGrid .wide{grid-column:span 2}}
     @media(max-height:480px){#lessonGrid button{min-height:52px}.lm-box{padding:10px}}
+    @media(max-height:480px){.fm-cue .fm-word{top:58px;font-size:42px}}
+    .soundRow{grid-column:1/-1;display:flex;align-items:center;gap:7px;padding:9px 10px;border-radius:16px;background:#0f172acc;border:1px solid #1e293b}.soundRow b{flex:1;font-size:14px;color:#fff}
+    .soundRow button{min-height:42px;padding:0 13px;border-radius:12px;font-size:14px;font-weight:800;color:#cbd5e1;background:#1e293b;border:2px solid transparent}.soundRow [aria-pressed=true]{background:#14532d;border-color:#4ade80;color:#fff}
+    .school .glbRow{display:none}
     /* More categories to the right: cut one in half and fade it */
     #shopSheet div:has(>.shop-tab-btn){-webkit-mask-image:linear-gradient(90deg,#000 88%,#0003);mask-image:linear-gradient(90deg,#000 88%,#0003);padding-right:34px}
     #shopSheet .shop-tab-btn{padding-left:15px;padding-right:15px}
@@ -731,7 +735,7 @@
           <!-- Compact Glossy Title Lockup (Clean, No Debug Text, Maximum 3D Character Visibility!) -->
           <div class="text-center pt-0.5 pointer-events-none select-none">
             <div id="modelBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/75 border border-amber-400/65 backdrop-blur-md text-amber-300 text-[10px] font-extrabold tracking-wide shadow mb-0.5">
-              <span>🏆 1:1 단식 배드민턴 · v6.9.1</span>
+              <span>🏆 1:1 단식 배드민턴 · v7.0.0</span>
             </div>
             <h1><span class="hc43" role="img" aria-label="하이클리어 HIGH CLEAR"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 494 104" width="494" height="104" aria-hidden="true" aria-label="High Clear"><path fill="#FFCE44" d="M58 22A15.556 15.556 0 0 1 80 44L76 48 54 26Z"/><path fill="#48EAD2" d="M49 29L54 34 20 64 2 59ZM58 38L64 44 38 84 24 69ZM68 48L73 53 43 100 41 87Z"/><g fill-rule="evenodd" transform="translate(108 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/><path transform="translate(42 0)" fill="#F4F9FF" d="M0 0H11V42H0Z"/><path transform="translate(57 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/><path transform="translate(100 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/></g><g fill-rule="evenodd" transform="translate(279 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#48EAD2" d="M9 0H36V10H13L11 12V30L13 32H36V42H9L0 33V9Z"/><path transform="translate(40 0)" fill="#48EAD2" d="M0 0H11V32H34V42H0Z"/><path transform="translate(78 0)" fill="#48EAD2" d="M0 0H35V10H11V16H32V25H11V32H35V42H0Z"/><path transform="translate(117 0)" fill="#48EAD2" d="M0 42L11 0H32L43 42H31L29 34H14L12 42ZM16 25H27L23 10H20Z"/><path transform="translate(164 0)" fill="#48EAD2" d="M0 0H32L39 7V22L32 29L41 42H28L20 30H11V42H0ZM11 10V20H26L28 18V12L26 10Z"/></g><path fill="#FFCE44" d="M263 28H269L256 72H250Z"/></svg></span></h1>
             <p class="stroke-sm text-[11px] sm:text-xs font-bold text-slate-100/95 mt-0.5 tracking-tight">
@@ -806,7 +810,7 @@
             </button>
             <button id="btnStartTutorial" type="button" class="hc-uniform-btn hc-btn-3d hc-btn-practice">
               <span class="hc-uniform-title"><span>🎯</span><span>레슨 · 연습</span></span>
-              <span class="hc-uniform-sub">피딩 머신 8단계 훈련</span>
+              <span class="hc-uniform-sub">기술 10가지 배우기</span>
             </button>
           </div>
 
@@ -1094,15 +1098,20 @@
       <!-- EQUIPMENT & MATCH SETTINGS SHEET -->
       <div id="settingsSheet" style="max-height:91dvh;overflow-y:auto;overscroll-behavior:contain" class="hidden glass w-full max-w-md rounded-3xl p-5 shadow-2xl border border-amber-400/35 my-auto space-y-3">
         <div class="flex items-center justify-between">
-          <h2 class="brawl-title text-xl text-amber-300 leading-none">⚙ 경기 · 프로필 설정</h2>
+          <h2 class="brawl-title text-xl text-amber-300 leading-none">⚙ 설정</h2>
           <div class="flex items-center gap-1.5">
-            <button id="btnOpenGuideFromSettings" type="button" class="px-2.5 py-1 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 text-[11px] font-black text-amber-300 border border-amber-400/50">📖 조작법</button>
-            <button id="btnCloseSettings" type="button" class="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black">적용 완료</button>
+            <button id="btnOpenGuideFromSettings" type="button" class="px-2.5 py-1 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 text-[11px] font-black text-amber-300 border border-amber-400/50">🎓 처음 배우기</button>
+            <button id="btnCloseSettings" type="button" class="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black">완료</button>
           </div>
         </div>
 
         <!-- AI Difficulty & Match Points -->
         <div class="grid grid-cols-2 gap-2.5">
+          <div class="soundRow">
+            <b>🔊 소리</b>
+            <button type="button" data-sound="off">끄기</button><button type="button" data-sound="low">작게</button><button type="button" data-sound="high">크게</button>
+            <button type="button" class="bgm-toggle-btn" id="btnBgmSettings"><span class="bgm-ico">🔇</span> 음악</button>
+          </div>
           <div class="bg-slate-900/75 border border-slate-800 rounded-2xl p-2.5">
             <div class="text-[11px] font-bold text-slate-400 mb-1.5">AI 난이도</div>
             <div class="grid grid-cols-3 gap-1">
@@ -1147,7 +1156,7 @@
         </div>
 
         <!-- Custom GLB Avatar & PC Key Hint -->
-        <div class="bg-slate-900/60 border border-slate-800 rounded-2xl p-2.5 flex items-center justify-between gap-2">
+        <div class="glbRow bg-slate-900/60 border border-slate-800 rounded-2xl p-2.5 flex items-center justify-between gap-2">
           <div class="text-[11px] text-slate-300 font-bold leading-tight">
             커스텀 3D 아바타(.glb)
             <div class="text-[9px] text-slate-400 font-normal">VRoid · Mixamo 라켓/스윙 자동 결합</div>
@@ -1170,8 +1179,8 @@
         <!-- Mobile Haptic Feedback Toggle (ON / OFF) -->
         <div class="bg-slate-900/75 border border-slate-800 rounded-2xl p-2.5 flex items-center justify-between gap-2">
           <div class="text-[11px] font-black text-amber-300">
-            📳 햅틱 진동
-            <div class="text-[9px] text-slate-400 font-normal">타격·스매시 모바일 진동 반응</div>
+            📳 진동
+            <div class="text-[9px] text-slate-400 font-normal">칠 때 폰이 울려요</div>
           </div>
           <div class="grid grid-cols-2 gap-1.5 w-44">
             <button id="btnHapticOn" type="button" class="py-1.5 rounded-lg text-[11px] font-black border bg-amber-500/25 border-amber-400 text-amber-200">켜기</button>
@@ -1195,10 +1204,10 @@
         <div class="bg-slate-900/75 border border-slate-800 rounded-2xl p-2.5 flex items-center justify-between gap-2">
           <div class="text-[11px] font-black text-sky-300">
             🕹️ 모바일 조이스틱
-            <div class="text-[9px] text-slate-400 font-normal">플로팅(터치 지점 기준) · 고정(좌하단 고정)</div>
+            <div class="text-[9px] text-slate-400 font-normal">손 닿는 곳에 생기거나, 왼쪽 아래에 고정</div>
           </div>
           <div class="grid grid-cols-2 gap-1.5 w-44">
-            <button id="btnJoyFloat" type="button" class="py-1.5 rounded-lg text-[11px] font-black border bg-sky-500/25 border-sky-400 text-sky-200">플로팅</button>
+            <button id="btnJoyFloat" type="button" class="py-1.5 rounded-lg text-[11px] font-black border bg-sky-500/25 border-sky-400 text-sky-200">손 따라</button>
             <button id="btnJoyFixed" type="button" class="py-1.5 rounded-lg text-[11px] font-black border bg-slate-800 border-slate-700 text-slate-300">고정</button>
           </div>
         </div>
@@ -1300,7 +1309,7 @@
 <button type="button" id="hcNewsOpen">업데이트 소식</button>
 <div id="private473"><div><a href="./privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a> · <a href="./terms.html" target="_blank" rel="noopener">이용약관</a></div>
 <button id="logout473" hidden>계정 로그아웃</button><button id="erase473">계정 및 기기 기록 관리</button></div>
-        <div style="text-align:center;background:#07172d;border:1px solid #324962;border-radius:16px;padding:14px 8px;font-size:12px;overflow-wrap:anywhere"><span class="kbg43" role="img" aria-label="KBG STUDIO"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 304 58" width="304" height="58" aria-hidden="true" aria-label="KBG Studio"><path fill="#48EAD2" d="M2 6H14V52H2ZM19 26L36 6H51L32 28 51 52H36L19 32Z"/><path fill="#FFCE44" d="M39 28L50 16V40Z"/><g fill-rule="evenodd" transform="translate(65 11) scale(0.86) skewX(0)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V17L26 0H40L22 20L41 42H26L11 24V42H0Z"/><path transform="translate(45 0)" fill="#F4F9FF" d="M0 0H31L38 7V16L33 21L39 26V35L32 42H0ZM11 9V17H25L27 15V11L25 9ZM11 25V33H26L28 31V27L26 25Z"/><path transform="translate(88 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/></g><g fill-rule="evenodd" transform="translate(185 20) scale(0.43) skewX(0)"><path transform="translate(0 0)" fill="#48EAD2" d="M8 0H35V9H13L11 11V15L13 17H29L36 24V35L29 42H0V33H24L26 31V27L24 25H8L0 17V8Z"/><path transform="translate(46 0)" fill="#48EAD2" d="M0 0H37V10H24V42H13V10H0Z"/><path transform="translate(93 0)" fill="#48EAD2" d="M0 0H11V30L13 32H25L27 30V0H38V34L30 42H8L0 34Z"/><path transform="translate(141 0)" fill="#48EAD2" d="M0 0H29L39 10V32L29 42H0ZM11 10V32H24L28 28V14L24 10Z"/><path transform="translate(190 0)" fill="#48EAD2" d="M0 0H11V42H0Z"/><path transform="translate(211 0)" fill="#48EAD2" d="M9 0H30L39 9V33L30 42H9L0 33V9ZM13 10L11 12V30L13 32H26L28 30V12L26 10Z"/></g></svg></span><p style="color:#f0f7ff;margin-bottom:5px">하이클리어 4.7.5 · 제작 김체육</p>
+        <div style="text-align:center;background:#07172d;border:1px solid #324962;border-radius:16px;padding:14px 8px;font-size:12px;overflow-wrap:anywhere"><span class="kbg43" role="img" aria-label="KBG STUDIO"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 304 58" width="304" height="58" aria-hidden="true" aria-label="KBG Studio"><path fill="#48EAD2" d="M2 6H14V52H2ZM19 26L36 6H51L32 28 51 52H36L19 32Z"/><path fill="#FFCE44" d="M39 28L50 16V40Z"/><g fill-rule="evenodd" transform="translate(65 11) scale(0.86) skewX(0)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V17L26 0H40L22 20L41 42H26L11 24V42H0Z"/><path transform="translate(45 0)" fill="#F4F9FF" d="M0 0H31L38 7V16L33 21L39 26V35L32 42H0ZM11 9V17H25L27 15V11L25 9ZM11 25V33H26L28 31V27L26 25Z"/><path transform="translate(88 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/></g><g fill-rule="evenodd" transform="translate(185 20) scale(0.43) skewX(0)"><path transform="translate(0 0)" fill="#48EAD2" d="M8 0H35V9H13L11 11V15L13 17H29L36 24V35L29 42H0V33H24L26 31V27L24 25H8L0 17V8Z"/><path transform="translate(46 0)" fill="#48EAD2" d="M0 0H37V10H24V42H13V10H0Z"/><path transform="translate(93 0)" fill="#48EAD2" d="M0 0H11V30L13 32H25L27 30V0H38V34L30 42H8L0 34Z"/><path transform="translate(141 0)" fill="#48EAD2" d="M0 0H29L39 10V32L29 42H0ZM11 10V32H24L28 28V14L24 10Z"/><path transform="translate(190 0)" fill="#48EAD2" d="M0 0H11V42H0Z"/><path transform="translate(211 0)" fill="#48EAD2" d="M9 0H30L39 9V33L30 42H9L0 33V9ZM13 10L11 12V30L13 32H26L28 30V12L26 10Z"/></g></svg></span><p style="color:#f0f7ff;margin-bottom:5px">하이클리어 7.0.0 · 제작 김체육</p>
           <a href="mailto:kbg120725@gmail.com" class="text-sky-300 hover:text-amber-200 underline underline-offset-2">kbg120725@gmail.com</a>
         </div>
       </div>
@@ -1389,74 +1398,6 @@
         <button id="btnConfirmNick" type="button" class="arcade-btn w-full py-2.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-sm">
           이 선수로 시작하기!
         </button>
-      </div>
-    </div>
-
-    <!-- Step 2 First-Time Onboarding: Controls Guide + Beginner vs Experienced Choice -->
-    <div id="onboardingGuideModal" class="hidden fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-      <div class="glass w-full max-w-md rounded-3xl p-5 shadow-2xl border-2 border-amber-400/50 space-y-3.5 my-auto">
-        <div class="text-center space-y-1">
-          <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-[10px] font-black text-amber-300">
-            🎮 시작 전 기본 조작 안내
-          </div>
-          <h2 class="brawl-title text-xl text-white">버튼 기능 한눈에 보기</h2>
-          <p class="text-[11px] font-bold text-slate-300">모바일 터치 &amp; PC 키보드 모두 지원합니다</p>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2 text-left">
-          <div class="rounded-2xl bg-slate-900/90 border border-slate-700/90 p-2.5">
-            <div class="flex items-center justify-between gap-1">
-              <span class="text-xs font-black text-sky-300">🕹️ 이동 · 조준</span>
-              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-black text-slate-300">WASD / 방향키</span>
-            </div>
-            <p class="text-[10px] font-bold text-slate-300 mt-1 leading-snug">코트 이동 및 샷·서브의 좌우 코스를 조준합니다.</p>
-          </div>
-          <div class="rounded-2xl bg-slate-900/90 border border-rose-500/40 p-2.5">
-            <div class="flex items-center justify-between gap-1">
-              <span class="text-xs font-black text-rose-300">🔥 스매시</span>
-              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-black text-slate-300">F</span>
-            </div>
-            <p class="text-[10px] font-bold text-slate-300 mt-1 leading-snug">뜬 공은 강스매시, 네트 앞 뜬 공은 빠른 푸시·네트 킬!</p>
-          </div>
-          <div class="rounded-2xl bg-slate-900/90 border border-cyan-500/40 p-2.5">
-            <div class="flex items-center justify-between gap-1">
-              <span class="text-xs font-black text-cyan-300">🌈 클리어</span>
-              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-black text-slate-300">G</span>
-            </div>
-            <p class="text-[10px] font-bold text-slate-300 mt-1 leading-snug">상대 코트 깊숙이 높고 멀리 넘기는 기본 샷입니다.</p>
-          </div>
-          <div class="rounded-2xl bg-slate-900/90 border border-emerald-500/40 p-2.5">
-            <div class="flex items-center justify-between gap-1">
-              <span class="text-xs font-black text-emerald-300">🪶 드롭 · 페인트</span>
-              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-black text-slate-300">H / E</span>
-            </div>
-            <p class="text-[10px] font-bold text-slate-300 mt-1 leading-snug">짧게 누르면 네트 앞 드롭, 길게 누르면 속임수 페인트!</p>
-          </div>
-          <div class="rounded-2xl bg-slate-900/90 border border-amber-500/40 p-2.5">
-            <div class="flex items-center justify-between gap-1">
-              <span class="text-xs font-black text-amber-300">⚡ 점프</span>
-              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-black text-slate-300">Space</span>
-            </div>
-            <p class="text-[10px] font-bold text-slate-300 mt-1 leading-snug">공중에서 스매시를 누르면 강력한 점프 스매시!</p>
-          </div>
-          <div class="rounded-2xl bg-slate-900/90 border border-purple-500/40 p-2.5">
-            <div class="flex items-center justify-between gap-1">
-              <span class="text-xs font-black text-purple-300">🎯 서브</span>
-              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-black text-slate-300">조준 + 서브</span>
-            </div>
-            <p class="text-[10px] font-bold text-slate-300 mt-1 leading-snug">방향을 조준하고 황금 게이지 정중앙에서 터치하세요.</p>
-          </div>
-        </div>
-
-        <div class="pt-1 border-t border-slate-700/70 space-y-2 text-center">
-          <div class="text-xs font-black text-white">하이클리어가 처음이신가요?</div>
-          <button id="btnOnboardTutorial" type="button" class="arcade-btn w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 font-black text-sm">
-            🎓 처음이에요! 튜토리얼부터 시작하기
-          </button>
-          <button id="btnOnboardSkip" type="button" class="arcade-btn w-full py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-black text-xs">
-            ⚡ 경험자예요! 바로 게임 시작하기
-          </button>
-        </div>
       </div>
     </div>
 
@@ -1844,14 +1785,14 @@
     function controls473(){
       const u=auth.currentUser;
       by473('logout473').hidden=!u;
-      by473('erase473').textContent=u?'회원 탈퇴 및 계정 삭제':'이 브라우저의 게스트 기록 삭제';
+      by473('erase473').textContent=u?'회원 탈퇴 및 계정 삭제':school?'🏫 새 학생으로 시작 (이 기기 기록 지우기)':'이 브라우저의 게스트 기록 삭제';
     }
     by473('hcEntry').addEventListener('close',controls473);
     by473('logout473').onclick=()=>signOut(auth);
     by473('erase473').onclick=async()=>{
       const u=auth.currentUser;
       if(!u){
-        if(confirm('이 브라우저의 게스트 캐릭터와 진행 기록을 삭제할까요? 복구할 수 없습니다.')){
+        if(confirm(school?'앞 학생의 선수와 기록을 지우고 처음부터 시작할까요? 되돌릴 수 없어요.':'이 브라우저의 게스트 캐릭터와 진행 기록을 삭제할까요? 복구할 수 없습니다.')){
           window.hcStopSave473=true;local473(null);location.reload()
         }
         return
@@ -1895,7 +1836,7 @@
       window.hcProfileKey=guestKey;
       entry('경기장을 준비하고 있어요…');
       try{
-        await import('./main.js?v=20270101-r691');
+        await import('./main.js?v=20270101-r700');
         if(auth.currentUser)return;
         clearTimeout(window.hcEntryTimer);
         gate.close();
@@ -3181,7 +3122,7 @@ window.startAutoMatchmaking=async function(){
       try{localStorage.removeItem('hc.presence.1.'+user.uid)}catch{}
       bootUid=user.uid;
       entry('경기장을 준비하고 있어요…');
-      await import('./main.js?v=20270101-r691');
+      await import('./main.js?v=20270101-r700');
       if(seq!==generation || auth.currentUser?.uid!==user.uid)return;
       resumeResults();
           renderStatusBar(userData);
@@ -3521,16 +3462,12 @@ body:not(.in-menu) main > div:not([id$="Modal"]), body:not(.in-menu) main > div:
   #homeView .hc-uniform-title { font-size: 14px !important; }
   #homeView > :last-child > * + * { margin-top: 6px; }
   #menuModal { padding: 8px 14px; }
-  #onboardingGuideModal > div { max-width: 760px; padding: 12px 16px; }
-  #onboardingGuideModal .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  #onboardingGuideModal > div > :last-child { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  #onboardingGuideModal > div > :last-child > * { margin: 0; }
-  #onboardingGuideModal > div > :last-child > :first-child { grid-column: 1 / -1; }
 }
 </style>
 <dialog id="hcNews" aria-labelledby="hcNewsTitle">
-<div style="color:#ffda70;font-size:12px;letter-spacing:2px;font-weight:900">HIGHCLEAR　/　6.9.1</div>
+<div style="color:#ffda70;font-size:12px;letter-spacing:2px;font-weight:900">HIGHCLEAR　/　7.0.0</div>
 <h2 id="hcNewsTitle">이번 업데이트 소식</h2>
+<p><strong>소리 설정</strong>설정에서 소리를 끄기, 작게, 크게로 고를 수 있어요. 교실에서는 '작게'를 써보세요.</p>
 <p><strong>새 이름</strong>라켓이 돌고래, 호랑이, 치타 같은 동물 이름으로 바뀌었어요. 가지고 있던 장비는 그대로예요.</p>
 <p><strong>선물</strong>처음 배우기를 끝내면 300 P, 레슨을 하나 끝낼 때마다 40 P를 드려요. 상점에서 써보세요.</p>
 <p><strong>스토리 투어</strong>첫 대회들이 쉬워졌고, 지면 다음 도전에서 상대가 조금 약해져요. 이기면 바로 다음 대회로 가고, 별을 더 받는 방법도 알려줘요.</p>
@@ -3557,7 +3494,7 @@ body:not(.in-menu) main > div:not([id$="Modal"]), body:not(.in-menu) main > div:
 <button type="button" id="hcNewsOK">확인하고 닫기</button></dialog>
 <script id="hcRelease">
 (()=>{
- const el=id=>document.getElementById(id),box=el('hcNews'),v='6.9.1';
+ const el=id=>document.getElementById(id),box=el('hcNews'),v='7.0.0';
  const show=()=>{if(!box.open)box.showModal()};
  el('hcNewsOpen').onclick=show;el('hcNewsOK').onclick=()=>box.close();
  box.addEventListener('close',()=>{try{localStorage.setItem('hc.news.seen',v)}catch{}});

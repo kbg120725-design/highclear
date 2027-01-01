@@ -6,6 +6,7 @@ export class BadmintonAudio {
     this.reverbIn = null; this.hitBuffers = {};
     // 5-Track Lobby/Shop Random BGM Controller (auto-muted during matches)
     this.bgmEnabled = false;
+    this.level = 1; // overall loudness, 0 to 1
     this.bgmVolume = 0.34;
     this.bgmAudio = null;
     this.bgmLastIdx = -1;
@@ -15,12 +16,17 @@ export class BadmintonAudio {
       ? window.__INLINE_BGM_URLS__.slice()
       : ['./audio/bgm_1.mp3', './audio/bgm_2.mp3', './audio/bgm_3.mp3', './audio/bgm_4.mp3', './audio/bgm_5.mp3'];
   }
+  setLevel(level) {
+    this.level = level;
+    if (this.out) this.out.gain.value = level;
+    if (this.bgmAudio) this.bgmAudio.volume = this.bgmVolume * level;
+  }
   ensureBgmElement() {
     if (this.bgmAudio || typeof Audio === 'undefined') return this.bgmAudio;
     const el = new Audio();
     el.preload = 'none';
     el.loop = false;
-    el.volume = this.bgmVolume;
+    el.volume = this.bgmVolume * this.level;
     el.addEventListener('ended', () => {
       const hidden = (typeof document !== 'undefined' && document.hidden);
       if (this.bgmShouldPlay && this.bgmEnabled && !this.muted && !hidden) {
@@ -48,7 +54,7 @@ export class BadmintonAudio {
     this.bgmLastIdx = idx;
     el.src = this.bgmTracks[idx];
     try { el.currentTime = 0; } catch (_) {}
-    el.volume = this.bgmVolume;
+    el.volume = this.bgmVolume * this.level;
     const p = el.play();
     if (p && typeof p.then === 'function') {
       p.then(() => { this.bgmPendingUnlock = false; }).catch(() => { this.bgmPendingUnlock = true; });
@@ -79,7 +85,7 @@ export class BadmintonAudio {
       return;
     }
     if (this.bgmAudio.paused && !this.bgmPendingUnlock) {
-      this.bgmAudio.volume = this.bgmVolume;
+      this.bgmAudio.volume = this.bgmVolume * this.level;
       const p = this.bgmAudio.play();
       if (p && typeof p.then === 'function') {
         p.then(() => { this.bgmPendingUnlock = false; }).catch(() => { this.bgmPendingUnlock = true; });
@@ -144,7 +150,8 @@ export class BadmintonAudio {
       const comp = this.ctx.createDynamicsCompressor();
       comp.threshold.value = -9; comp.knee.value = 10; comp.ratio.value = 5.5;
       comp.attack.value = 0.0015; comp.release.value = 0.11;
-      comp.connect(this.ctx.destination); this.master = comp;
+      this.out = this.ctx.createGain(); this.out.gain.value = this.level;
+      comp.connect(this.out); this.out.connect(this.ctx.destination); this.master = comp;
 
       this.dryBus = this.ctx.createGain(); this.dryBus.gain.value = 0.94; this.dryBus.connect(this.master);
       const sr = this.ctx.sampleRate;
