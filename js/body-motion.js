@@ -54,7 +54,7 @@ function placeFeet(p, plan, dt) {
   const rest = (s, out) => out.set(plan[s].x, 0, plan[s].z).applyQuaternion(rootQ);
   if (!p.feet) p.feet = Object.fromEntries(SIDES.map((s) => [s, { at: rest(s, new THREE.Vector3()).setY(0).add(v5.set(pos.x, 0, pos.z)), from: new THREE.Vector3(), t: 1, dur: 0.2, y: 0, rise: 0, yaw: 0, pitch: 0 }]));
   const size = Math.min(1, speed / 2.6), fast = Math.min(1, speed / 6);
-  const cycle = gait ? (gait.cross ? 0.50 - 0.12 * fast : 0.42 - 0.09 * fast) : 0;
+  const cycle = gait ? (gait.cross ? 0.56 - 0.12 * fast : 0.50 - 0.10 * fast) : 0;
   const stepTime = Math.max(0.13, 0.25 - speed * 0.022) * (plan.quick ? 0.75 : 1);
   // Where foot s should come down if it lands in `left` seconds.
   const landing = (s, left, out) => {
@@ -64,7 +64,8 @@ function placeFeet(p, plan, dt) {
     if (!gait) return out.add(v5.set(pos.x + vx * (left + stepTime * 0.35), 0, pos.z + vz * (left + stepTime * 0.35)));
     const ahead = gait.cross ? 0.12 + 0.32 * size : s === gait.lead ? 0.19 + 0.23 * size : -0.17 + 0.23 * size;
     const along = out.x * gait.x + out.z * gait.z; // keep only the sideways part of the resting spot
-    out.x = (out.x - gait.x * along) * 0.75 + gait.x * ahead; out.z = (out.z - gait.z * along) * 0.75 + gait.z * ahead;
+    const apart = gait.cross ? 0.45 : 0.75; // running feet land nearly in line
+    out.x = (out.x - gait.x * along) * apart + gait.x * ahead; out.z = (out.z - gait.z * along) * apart + gait.z * ahead;
     return out.add(v5.set(pos.x + vx * left, 0, pos.z + vz * left));
   };
   for (const s of SIDES) {
@@ -122,10 +123,10 @@ function placeFeet(p, plan, dt) {
     const foot = p.feet[s], front = lunge && s === lunge.foot, back = lunge && !front;
     foot.yaw = THREE.MathUtils.damp(foot.yaw, plan.toe[s], foot.t < 1 ? 26 : 9, dt);
     const roll = front ? (foot.t < 1 ? -0.45 * foot.t : 0) // heel first
-      : back ? 0.75 : foot.t < 1 ? Math.sin(Math.PI * Math.min(1, foot.t * 1.5)) * 0.55 - (gait?.cross ? 0.30 * foot.t * foot.t : 0) : 0;
+      : back ? 0.75 : foot.t < 1 ? Math.sin(Math.PI * Math.min(1, foot.t * 1.5)) * 0.55 - (gait?.cross ? 0.30 * foot.t * foot.t : 0) : plan.bounce ? plan.bounce * 0.30 : 0;
     foot.pitch = THREE.MathUtils.damp(foot.pitch, roll, 32, dt);
   }
-  p.flight = THREE.MathUtils.damp(p.flight || 0, p.feet.r.t < 1 && p.feet.l.t < 1 ? (plan.split ? 0.10 : 0.055) : 0, 20, dt);
+  p.flight = THREE.MathUtils.damp(p.flight || 0, p.feet.r.t < 1 && p.feet.l.t < 1 ? (plan.split ? 0.10 : 0.075) : 0, 20, dt);
 }
 
 function aim(bone, from, to) { // rotate a bone in world space so that direction `from` points along `to`
@@ -151,6 +152,7 @@ export function solveLegs(p, stance, drop, grounded, dt) {
     v1.set((r.at.x * wr + l.at.x * wl) / sum - p.root.position.x, 0, (r.at.z * wr + l.at.z * wl) / sum - p.root.position.z)
       .applyQuaternion(q1.copy(rootQ).invert()).clampLength(0, 0.16);
     shiftX = v1.x * 0.55; shiftZ = v1.z * 0.35;
+    if (stance.bounce !== undefined) { p.sway = (p.sway || 0) + dt * 3.1; shiftX += Math.sin(p.sway) * 0.035; } // weight rolls from foot to foot
     for (const s of SIDES) {
       const leg = legs[s], foot = p.feet[s], len = (leg.thigh + leg.shin) * 0.985;
             const flat = Math.min(len * 0.9, Math.hypot(foot.at.x - p.root.position.x, foot.at.z - p.root.position.z) * (stance.lunge ? 0.95 : 0.85));
@@ -332,6 +334,12 @@ const STROKES = {
     [0.08, [0.42, 0.22, -0.24, -0.16, 0.18, -0.06, -0.20, 0.24, 0.40, -0.46, 0.48, ...GUARD_ARM]],
     [0.34, [0.42, 0.06, -0.26, -0.15, 0.16, -0.14, -0.17, 0.32, -0.08, -0.42, 0.96, ...GUARD_ARM]],
     [0.58, [0.30, -0.10, -0.30, -0.06, 0.16, -0.28, 0.08, 0.30, -0.48, 0.60, 0.62, ...GUARD_ARM]], GUARD_END] },
+  // Round the head: the hand stays beside the head, the racket goes over it to the other shoulder. Contact at 0.21.
+  fhRound: { face: [0, 0, 1], handShift: 0.2, keys: [
+    [0.06, [0, 0, -0.36, 0.06, -0.10, -0.38, 0.30, -0.10, -0.52, 0.72, -0.62, ...BALANCE]],
+    [0.21, [0, 0, -0.38, 0.16, 0.02, -0.28, 0.38, 0.06, 0.20, 0.84, 0.18, ...BALANCE]],
+    [0.40, [0, 0, -0.24, 0.02, 0.24, -0.10, 0.02, 0.38, 0.34, -0.34, 0.74, ...BALANCE]],
+    [0.62, [0, 0, -0.26, -0.14, 0.16, -0.14, -0.20, 0.30, 0.12, -0.30, 0.84, ...GUARD_ARM]], READY_END] },
   fhDrive: { face: [0, 0, 1], keys: [
     [0.08, [0.22, -0.50, -0.36, -0.04, -0.02, -0.46, 0.02, 0.10, -0.78, 0.25, -0.44, ...BALANCE]],
     [0.34, [0.28, 0.04, -0.32, -0.06, 0.14, -0.36, -0.02, 0.32, -0.42, 0.06, 0.98, ...BALANCE]],
@@ -375,7 +383,26 @@ function reachArm(bones, rest, s, elbowAt, handAt) {
   aim(fore, wrist.getWorldPosition(w2).sub(w1), w4);
 }
 // Puts both arms where the pose says and, near contact, the strings on the shuttle. weight blends from the joint-angle pose.
-export function poseArms(p, name, pose, h, weight, target, targetWeight, dt) {
+// Loose arms: they trail behind when the body sets off, swing on when it stops, and pump a little with the steps.
+const SWAY = [[2, 0.4], [5, 0.9], [8, 1.5], [11, 0.7], [14, 1.5]]; // first index of each point in a pose, and how freely it moves
+function looseArms(p, x, h, dt) {
+  const pos = p.root.position, was = p.armSwing || (p.armSwing = { x: pos.x, y: pos.y, z: pos.z, vx: 0, vy: 0, vz: 0, lx: 0, ly: 0, lz: 0 });
+  const out = x.slice();
+  if (!(dt > 0)) return out;
+  for (const k of ['x', 'y', 'z']) {
+    const v = (pos[k] - was[k]) / dt; was[k] = pos[k];
+    was['v' + k] = THREE.MathUtils.damp(was['v' + k], Math.abs(v) > 12 ? 0 : v, 30, dt);
+    was['l' + k] = THREE.MathUtils.damp(was['l' + k], was['v' + k], 6.5, dt);
+  }
+  w1.set(was.lx - was.vx, (was.ly - was.vy) * 1.6, was.lz - was.vz).multiplyScalar(0.045).clampLength(0, 0.16).applyQuaternion(qTurn.copy(rootQ).invert());
+  const beat = p.gait ? Math.sin(p.gait.phase * Math.PI * 2) * (p.gait.cross ? 0.13 : 0.06) : 0;
+  const lift = p.gait ? Math.cos(p.gait.phase * Math.PI * 4) * 0.03 : Math.sin((p.sway || 0) * 2) * 0.014;
+  for (const [i, k] of SWAY) {
+    out[i] += w1.x * h * k; out[i + 1] += (w1.y + lift) * k; out[i + 2] += (w1.z + (i > 10 ? beat : -beat * 0.5)) * k;
+  }
+  return out;
+}
+export function poseArms(p, name, pose, h, weight, target, targetWeight, dt, loose) {
   const bones = p.customBones, rest = p.customRestQuat, rk = h === 1 ? 'r' : 'l', fr = h === 1 ? 'l' : 'r';
   p.armGrip = THREE.MathUtils.damp(p.armGrip || 0, weight, 20, dt);
   if (p.armGrip < 0.02) { p.armPose = null; return; }
@@ -389,13 +416,16 @@ export function poseArms(p, name, pose, h, weight, target, targetWeight, dt) {
   p.root.updateWorldMatrix(true, true);
   p.root.getWorldQuaternion(rootQ);
   chest.copy(bones.rArm.getWorldPosition(w1)).add(bones.lArm.getWorldPosition(w2)).multiplyScalar(0.5);
-  const at = (i, out) => out.set(now.x[i] * h, now.x[i + 1], now.x[i + 2]).applyQuaternion(rootQ).add(chest);
+  const points = looseArms(p, now.x, h, dt), ease = p.armLoose = THREE.MathUtils.damp(p.armLoose || 0, loose ? 1 : 0, 14, dt);
+  const mix = (i) => now.x[i] + (points[i] - now.x[i]) * ease;
+  const at = (i, out) => out.set(mix(i) * h, mix(i + 1), mix(i + 2)).applyQuaternion(rootQ).add(chest);
   const names = [rk + 'Arm', rk + 'Fore', rk + 'Hand', fr + 'Arm', fr + 'Fore'], before = names.map((n) => bones[n].quaternion.toArray());
 
   at(2, elbow); at(5, hand); at(8, tip);
   if (target && targetWeight > 0) {
     w1.subVectors(target, tip).clampLength(0, 0.75).multiplyScalar(targetWeight);
-    tip.add(w1); hand.add(w1); elbow.addScaledVector(w1, 0.5);
+    const along = STROKES[p.armName].handShift ?? 1;
+    tip.add(w1); hand.addScaledVector(w1, along); elbow.addScaledVector(w1, along * 0.5);
   }
   const wrist = bones[rk + 'Hand'], fore = bones[rk + 'Fore'], racket = p.activeRacket;
   reachArm(bones, rest, rk, elbow, hand);
