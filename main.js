@@ -12,7 +12,7 @@ import { applyCharacterLook, updateBlink } from './js/character-look.js?v=480';
 import { measureLegs, jointSpring, solveLegs, divePose, tiltDive, reactionPose, reactionLeap, strokePose, poseArms, meetShuttle, solveGrip, wristTakesTurn, DIVE_SEC, DIVE_LAND, DIVE_UP } from './js/body-motion.js?v=600';
 import { createFirstMinute } from './js/first-minute.js?v=690';
 import { createArenaCrowd } from './js/arena-crowd.js?v=480';
-import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=680';
+import { RACKETS, STORY_STAGES, CHAR_PRESETS, SKIN_PALETTES, HAIR_PALETTES, SHOP_ITEMS, RANK_TIERS, ACADEMY_LESSONS, FOOTWORK_TARGETS, ACHIEVEMENT_TITLES } from './data.js?v=691';
 const hcInk43=SHOP_ITEMS.stencil?.find(item=>item.id==='pro_twin');
 if(hcInk43){hcInk43.name='HC 플라이트 마크';hcInk43.sym='HC';}
 
@@ -11587,7 +11587,7 @@ function getJerseyPatternTexture(out, cp, backName = '') {
     g.fillStyle = '#e2e8f0'; g.fillRect(0, 0, 512, 18);
     // Subtle small blue chest mark (front x ~ 160)
     g.fillStyle = '#2563eb'; g.font = '900 18px "Noto Sans KR", sans-serif'; g.textAlign = 'center';
-    g.fillText('AEROX', 166, 130);
+    g.fillText('CLEAR', 166, 130);
     // ICONIC BACK GREEN COURT GRAPHIC (back x ~ 384)
     g.fillStyle = '#10b981';
     g.beginPath(); g.moveTo(324, 130); g.lineTo(444, 130); g.lineTo(476, 360); g.lineTo(292, 360); g.closePath(); g.fill();
@@ -11616,7 +11616,7 @@ function getJerseyPatternTexture(out, cp, backName = '') {
     g.beginPath(); g.arc(416, 222, 8, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#f59e0b'; g.fillRect(354, 266, 60, 44);
     g.fillStyle = '#1e3a8a'; g.font = 'italic 800 20px "Noto Sans KR", sans-serif'; g.textAlign = 'center';
-    g.fillText('TechPro', 384, 344);
+    g.fillText('HC PRO', 384, 344);
   } else if (out.wear === 'grad_red') {
     // Photo 6: Ryder ST-10 Jet Black -> Crimson Red -> Crisp White Diagonal Light-Streak Gradient!
     const gr = g.createLinearGradient(0, 0, 0, 512);
@@ -11626,7 +11626,7 @@ function getJerseyPatternTexture(out, cp, backName = '') {
     g.strokeStyle = 'rgba(255,255,255,0.65)'; g.lineWidth = 22;
     g.beginPath(); g.moveTo(0, 420); g.lineTo(256, 260); g.lineTo(512, 420); g.stroke();
     g.fillStyle = '#ffffff'; g.font = '900 34px "Black Han Sans", sans-serif'; g.textAlign = 'center';
-    g.fillText('STRIDER', 128, 172); if (out.id !== 'story_kor_pro') g.fillText('STRIDER', 384, 172);
+    g.fillText('HICLEAR', 128, 172); if (out.id !== 'story_kor_pro') g.fillText('HICLEAR', 384, 172);
   } else if (out.wear === 'grad_pink') {
     // Photo 5: Victor White -> Hot-Pink Shoulder Speed Lines -> Black Lower Gradient!
     const gr = g.createLinearGradient(0, 0, 0, 512);
@@ -11636,7 +11636,7 @@ function getJerseyPatternTexture(out, cp, backName = '') {
     g.fillStyle = '#ec4899';
     for (let y = 18; y < 102; y += 14) g.fillRect(0, y, 512, 6);
     g.fillStyle = '#18181b'; g.font = '900 30px "Black Han Sans", sans-serif'; g.textAlign = 'center';
-    g.fillText('VECTRA', 128, 174); g.fillText('VECTRA', 384, 174);
+    g.fillText('HICLEAR', 128, 174); g.fillText('HICLEAR', 384, 174);
   } else if (out.wear === 'sidemesh') {
     // Photo 2: Yonex KR-26YX National Team Navy/Mint or Peach/Pink with Clean Side Contrast Panels!
     g.fillStyle = baseCol; g.fillRect(0, 0, 512, 512);
@@ -11662,7 +11662,7 @@ function getJerseyPatternTexture(out, cp, backName = '') {
       g.fillStyle = fl; g.fillRect(sx, 140, 36, 350);
     });
     g.fillStyle = '#eab308'; g.font = '900 22px "Black Han Sans", sans-serif'; g.textAlign = 'center';
-    g.fillText('AEROX', 166, 134); if (out.id !== 'story_olympic_gold') g.fillText('HIGH CLEAR', 384, 150);
+    g.fillText('CLEAR', 166, 134); if (out.id !== 'story_olympic_gold') g.fillText('HIGH CLEAR', 384, 150);
   } else if (out.wear === 'casual') {
     // Trendy Casual Cotton Tee: soft matte cotton knit + minimalist retro chest box graphic + clean back!
     g.fillStyle = 'rgba(0,0,0,0.03)';
@@ -11673,7 +11673,7 @@ function getJerseyPatternTexture(out, cp, backName = '') {
     g.fillStyle = accCol; g.beginPath(); g.roundRect(62, 140, 132, 82, 12); g.fill();
     g.strokeStyle = strCol; g.lineWidth = 6; g.stroke();
     g.fillStyle = strCol; g.font = '900 26px "Black Han Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(out.brand === 'VECTRA' ? 'VECTRA' : 'AEROX', 128, 172);
+    g.fillText('CLEAR', 128, 172);
     g.fillStyle = baseCol; g.font = '800 15px "Noto Sans KR", sans-serif';
     g.fillText('CLUB DAILY', 128, 202);
     // Back Minimalist Street Graphic Tag (x ~ 384)
@@ -12088,7 +12088,7 @@ function getJerseySleeveTexture(out, cp) {
     // Neon yellow cuff edge + subtle white sleeve print (like 8202!)
     g.fillStyle = '#eab308'; g.fillRect(0, 230, 256, 26);
     g.fillStyle = '#ffffff'; g.font = '900 22px "Black Han Sans", sans-serif'; g.textAlign = 'center';
-    g.fillText('AEROX', 128, 186);
+    g.fillText('CLEAR', 128, 186);
   } else if (out.wear !== 'cas_court' && out.wear !== 'cas_mascot' && out.wear !== 'casual') {
     // Sporty game-wear sleeve cuff accent stripe
     g.fillStyle = trim; g.fillRect(0, 224, 256, 20);
@@ -12580,7 +12580,7 @@ function syncStoryStarRewards() {
   }
   if (totalStars >= 90 && !userProfile.ownedOutfits.includes('ynx_kor_wht')) {
     userProfile.ownedOutfits.push('ynx_kor_wht');
-    newlyUnlocked.push('🇰🇷 에어록스 KR-26 코리아컬렉션 (90★)');
+    newlyUnlocked.push('🇰🇷 코리아 컬렉션 (90★)');
   }
   if (totalStars >= 108 && !userProfile.ownedFx.includes('gold')) {
     userProfile.ownedFx.push('gold');
@@ -13248,7 +13248,7 @@ function renderShopSheet() {
       applyShopPreview(shopKey, item);
       renderShopSheet();
     };
-    const bCol = item.brand === 'NEW' ? 'bg-fuchsia-500/25 text-fuchsia-200 border-fuchsia-400/60' : (item.brand === 'CLASSIC' ? 'bg-sky-500/25 text-sky-200 border-sky-400/50' : (item.brand === 'AEROX' ? 'bg-sky-500/25 text-sky-300 border-sky-400/50' : (item.brand === 'VECTRA' ? 'bg-emerald-500/25 text-emerald-300 border-emerald-400/50' : (item.brand === 'ENERCORE' ? 'bg-rose-500/25 text-rose-300 border-rose-400/50' : (item.brand === 'Z-GUARD' ? 'bg-violet-500/25 text-violet-300 border-violet-400/50' : (item.brand === 'STRIDER' ? 'bg-red-500/25 text-red-300 border-red-400/50' : (item.brand === 'TECHPRO' ? 'bg-cyan-500/25 text-cyan-300 border-cyan-400/50' : 'bg-amber-500/25 text-amber-300 border-amber-400/50')))))));
+    const bCol = item.brand === 'NEW' ? 'bg-fuchsia-500/25 text-fuchsia-200 border-fuchsia-400/60' : (item.brand === 'CLASSIC' ? 'bg-sky-500/25 text-sky-200 border-sky-400/50' : (item.brand === 'CLEAR' ? 'bg-sky-500/25 text-sky-300 border-sky-400/50' : (item.brand === 'HICLEAR' ? 'bg-emerald-500/25 text-emerald-300 border-emerald-400/50' : (item.brand === 'ENERCORE' ? 'bg-rose-500/25 text-rose-300 border-rose-400/50' : (item.brand === 'Z-GUARD' ? 'bg-violet-500/25 text-violet-300 border-violet-400/50' : (item.brand === 'HICLEAR' ? 'bg-red-500/25 text-red-300 border-red-400/50' : (item.brand === 'TECHPRO' ? 'bg-cyan-500/25 text-cyan-300 border-cyan-400/50' : 'bg-amber-500/25 text-amber-300 border-amber-400/50')))))));
     card.innerHTML = `
       <div class="w-full flex items-center justify-between">
         <span class="px-1.5 py-0.5 rounded text-[9px] font-black border ${bCol}">${item.brand || 'PRO'}</span>
