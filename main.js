@@ -7213,7 +7213,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   } else if (buttonType === 'smash') {
     const atFrontNet = distToNet < 2.70 && Math.abs(shuttle.z) < 2.55;
     const canNetKill = atFrontNet && Math.abs(shuttle.z) < 2.05 && shuttle.y >= 1.72;
-    const canNetPush = atFrontNet && shuttle.y >= 1.18 && shuttle.y <= 2.35;
+    const canNetPush = atFrontNet && shuttle.y >= 1.18 && shuttle.y < 1.72; // anything higher is a chance: kill or smash it
     const canSmash = shuttle.y >= 1.52 || !p.onGround;
     if (canNetKill) {
       shotType = 'smash'; swingMotion = isBackhand ? 'bhDrive' : 'fhSmash';
