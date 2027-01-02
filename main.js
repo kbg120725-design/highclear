@@ -6452,7 +6452,7 @@ function evaluateShuttleReach(p) {
   const racketSideWorld = (-p.attackDir) * h;
   const sweetX = p.x + racketSideWorld * 0.34;
   // The racket can meet the shuttle anywhere from chest height to a full overhead stretch, so high balls are taken high.
-  const lowY = p.y + (p.onGround ? 1.48 : 1.70), highY = p.y + (p.onGround ? 2.20 : 2.40);
+  const lowY = p.y + (!p.onGround ? 1.70 : shuttle.isSmash ? 0.75 : 1.48), highY = p.y + (p.onGround ? 2.20 : 2.40); // a smash is meant to be taken low
   const sweetY = Math.max(lowY, Math.min(highY, shuttle.y));
   const sweetZ = p.z + p.attackDir * 0.42;
 
@@ -6679,7 +6679,9 @@ function solveVyForNetHeight(startY, startZ, vz, desiredNetY, isSmashOrDrive = f
 
 // One step of shuttle flight, used by the game and by every prediction. Feathers brake hard: attacking shots and drops leave
 // the racket fast and die quickly, which is what lets a smash go down and a drop fall just behind the net.
+const SHUTTLE_PACE = 0.94; // the same flight paths, played a little slower
 function flyShuttle(s, h, isSmash, style) {
+  h *= SHUTTLE_PACE;
   const v = Math.hypot(s.vx, s.vy, s.vz), air = 0.18 + Math.min(0.72, v * 0.036);
   const brake = isSmash ? 0.10 + v * SMASH_DRAG : style === 'drive' ? 0.10 + v * DRIVE_DRAG : style === 'drop' || style === 'feint' ? 0.10 + v * DROP_DRAG : air;
   const side = Math.exp(-brake * h);
@@ -6707,7 +6709,7 @@ function simShuttleTrajectory(x0, y0, z0, vx0, vy0, vz0, isSmash, style) {
 
 // Flat and falling shots: the height over the net is given, the speed is whatever lands on the target, up to what the arm can
 // give. A high contact close to the net cannot reach deep without more speed than that, so it simply comes down steeper.
-function solveOverNet(x0, y0, z0, targetX, targetZ, netY, maxSpeed, isSmash, style) {
+function solveOverNet(x0, y0, z0, targetX, targetZ, netY, maxSpeed, isSmash, style, minDepth = 0) {
   const dir = targetZ < 0 ? -1 : 1;
   const shoot = (speed, slopeX) => {
     let low = -1.2, high = 1.45, v; // elevation in radians
@@ -6723,6 +6725,7 @@ function solveOverNet(x0, y0, z0, targetX, targetZ, netY, maxSpeed, isSmash, sty
   for (let round = 0; round < 2; round++) {
     const slopeX = Math.max(-1, Math.min(1, (targetX - x0) / (Math.abs(z0) + depth)));
     best = shoot(maxSpeed, slopeX);
+    for (let lift = 0; lift < 24 && best.sim.sz * dir < minDepth; lift++) { netY += 0.05; best = shoot(maxSpeed, slopeX); }
     if (!best.sim.crossed || best.sim.sz * dir > Math.abs(targetZ)) {
       let low = 2.5, high = maxSpeed;
       for (let k = 0; k < 13; k++) {
@@ -6737,8 +6740,8 @@ function solveOverNet(x0, y0, z0, targetX, targetZ, netY, maxSpeed, isSmash, sty
   return { vx: best.vx, vy: best.vy, vz: best.vz };
 }
 
-function solveExactShotVelocity(x0, y0, z0, targetX, targetZ, flightT, vyInit, desiredNetY, isSmash, style, safeInBounds = true, maxSpeed = style === 'drive' ? 20 : 18) {
-  if (desiredNetY !== null && desiredNetY !== undefined) return solveOverNet(x0, y0, z0, targetX, targetZ, desiredNetY, maxSpeed, isSmash, style);
+function solveExactShotVelocity(x0, y0, z0, targetX, targetZ, flightT, vyInit, desiredNetY, isSmash, style, safeInBounds = true, maxSpeed = style === 'drive' ? 20 : 18, minDepth = 0) {
+  if (desiredNetY !== null && desiredNetY !== undefined) return solveOverNet(x0, y0, z0, targetX, targetZ, desiredNetY, maxSpeed, isSmash, style, minDepth);
   const isDrive = style === 'drive';
   const dragMode = isSmash ? 'smash' : (isDrive ? 'drive' : 'normal');
   const vel0 = aimVelocityToTarget(x0, z0, targetX, targetZ, flightT, dragMode);
@@ -7047,10 +7050,10 @@ function attemptHit(p, buttonType, aiAimX = null) {
       shotType = 'under'; swingMotion = isBackhand ? 'bhUnder' : 'fhUnder';
       label = failedCounter ? `${handLabel}불안한 리시브` : (timingQ >= 0.78 ? `${handLabel}${aimDirWord}수비 클리어!` : `${handLabel}${aimDirWord}수비 리시브`);
       fxColor = failedCounter ? '#fdba74' : '#38bdf8';
-      const liftDepth = failedCounter ? (3.25 + defTimingQ * 1.10) : (3.35 + timingQ * 3.10);
+      const liftDepth = failedCounter ? (3.25 + defTimingQ * 1.10) : (3.35 + timingQ * 3.10) + (isBad || isWeak ? 0 : 0.25 * (1 - timingQ));
       targetZ = p.attackDir * liftDepth;
       flightT = 1.50 - defTimingQ * 0.14;
-      vy = 8.4 + defTimingQ * 3.4;
+      vy = 8.4 + defTimingQ * 3.4 + (isBad || isWeak ? 0 : 0.8); // a sound return goes up over a net rusher
       shuttle.isSmash = false;
     }
 
@@ -7342,7 +7345,9 @@ function attemptHit(p, buttonType, aiAimX = null) {
   const solvedVel = solveExactShotVelocity(
     shuttle.x, shuttle.y, shuttle.z,
     targetX, finalTargetZ, rallyFlightT, vy, desiredNetY,
-    shuttle.isSmash, shotType, !isBad && !isWeak, shuttle.isSmash ? (p.onGround ? 29 : 32) * (0.42 + 0.58 * timingQ) / slow : undefined
+    shuttle.isSmash, shotType, !isBad && !isWeak, shuttle.isSmash ? (p.onGround ? 27 : 30) * (0.42 + 0.58 * timingQ) / slow : undefined,
+    // only close to the net is there room to hit almost straight down; from the back a smash carries into the court
+    shuttle.isSmash ? (Math.abs(finalTargetZ) - 0.2) * Math.max(0, Math.min(1, (distToNet - 1.2) / 3)) : 0
   );
   shuttle.vx = solvedVel.vx;
   shuttle.vy = solvedVel.vy;
