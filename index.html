@@ -85,7 +85,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="하이클리어" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20112%20112%22%20width%3D%22112%22%20height%3D%22112%22%20role%3D%22img%22%20aria-label%3D%22High%20Clear%22%3E%3Crect%20width%3D%22112%22%20height%3D%22112%22%20rx%3D%2226%22%20fill%3D%22%2307172D%22%2F%3E%3Cg%20transform%3D%22translate(11%200)%22%3E%3Cpath%20fill%3D%22%23FFCE44%22%20d%3D%22M58%2022A15.556%2015.556%200%200%201%2080%2044L76%2048%2054%2026Z%22%2F%3E%3Cpath%20fill%3D%22%2348EAD2%22%20d%3D%22M49%2029L54%2034%2020%2064%202%2059ZM58%2038L64%2044%2038%2084%2024%2069ZM68%2048L73%2053%2043%20100%2041%2087Z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
-  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231e7f48'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='38'%3E%F0%9F%8F%B8%3C/text%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="manifest" id="appManifest" href="./app.webmanifest" />
+  <script>if(document.documentElement.classList.contains('school'))document.getElementById('appManifest').href='./app-school.webmanifest'</script>
   <title>하이클리어 · 1:1 3D 배드민턴</title>
   <meta name="description" content="친구와 1:1 온라인 대전, 36개 대회 스토리 투어, 13단계 공식 랭크전까지! 모바일·PC 무료 3D 배드민턴 게임 하이클리어!" />
   <meta property="og:type" content="website" />
@@ -735,7 +737,7 @@
           <!-- Compact Glossy Title Lockup (Clean, No Debug Text, Maximum 3D Character Visibility!) -->
           <div class="text-center pt-0.5 pointer-events-none select-none">
             <div id="modelBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/75 border border-amber-400/65 backdrop-blur-md text-amber-300 text-[10px] font-extrabold tracking-wide shadow mb-0.5">
-              <span>🏆 1:1 단식 배드민턴 · v7.4.0</span>
+              <span>🏆 1:1 단식 배드민턴 · v7.5.0</span>
             </div>
             <h1><span class="hc43" role="img" aria-label="하이클리어 HIGH CLEAR"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 494 104" width="494" height="104" aria-hidden="true" aria-label="High Clear"><path fill="#FFCE44" d="M58 22A15.556 15.556 0 0 1 80 44L76 48 54 26Z"/><path fill="#48EAD2" d="M49 29L54 34 20 64 2 59ZM58 38L64 44 38 84 24 69ZM68 48L73 53 43 100 41 87Z"/><g fill-rule="evenodd" transform="translate(108 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/><path transform="translate(42 0)" fill="#F4F9FF" d="M0 0H11V42H0Z"/><path transform="translate(57 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/><path transform="translate(100 0)" fill="#F4F9FF" d="M0 0H11V15H27V0H38V42H27V25H11V42H0Z"/></g><g fill-rule="evenodd" transform="translate(279 28) scale(1.05) skewX(-10)"><path transform="translate(0 0)" fill="#48EAD2" d="M9 0H36V10H13L11 12V30L13 32H36V42H9L0 33V9Z"/><path transform="translate(40 0)" fill="#48EAD2" d="M0 0H11V32H34V42H0Z"/><path transform="translate(78 0)" fill="#48EAD2" d="M0 0H35V10H11V16H32V25H11V32H35V42H0Z"/><path transform="translate(117 0)" fill="#48EAD2" d="M0 42L11 0H32L43 42H31L29 34H14L12 42ZM16 25H27L23 10H20Z"/><path transform="translate(164 0)" fill="#48EAD2" d="M0 0H32L39 7V22L32 29L41 42H28L20 30H11V42H0ZM11 10V20H26L28 18V12L26 10Z"/></g><path fill="#FFCE44" d="M263 28H269L256 72H250Z"/></svg></span></h1>
             <p class="stroke-sm text-[11px] sm:text-xs font-bold text-slate-100/95 mt-0.5 tracking-tight">
@@ -819,6 +821,7 @@
             <button id="btnPlayLocal" type="button" class="hidden md:inline-flex lobby-footer-pill px-2.5 bg-slate-900/90 hover:bg-slate-800 border border-slate-600/80 text-slate-200 font-bold shrink-0 transition active:translate-y-[1px]">
               👥 PC 2인 대전
             </button>
+            <button id="btnInstallApp" type="button" class="hidden lobby-footer-pill px-3 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black shrink-0 transition active:translate-y-[1px]">📲 앱 설치</button>
             <div class="lobby-footer-pill px-3 bg-slate-950/75 border border-white/10 backdrop-blur-sm leading-none truncate">
               <span class="font-bold text-amber-300">제작 -김체육-</span>
               <span class="text-slate-500 mx-1">·</span>
@@ -1309,7 +1312,7 @@
 <button type="button" id="hcNewsOpen">업데이트 소식</button>
 <div id="private473"><div><a href="./privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a> · <a href="./terms.html" target="_blank" rel="noopener">이용약관</a></div>
 <button id="logout473" hidden>계정 로그아웃</button><button id="erase473">계정 및 기기 기록 관리</button></div>
-        <div style="text-align:center;background:#07172d;border:1px solid #324962;border-radius:16px;padding:14px 8px;font-size:12px;overflow-wrap:anywhere"><span class="kbg43" role="img" aria-label="KBG STUDIO"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 304 58" width="304" height="58" aria-hidden="true" aria-label="KBG Studio"><path fill="#48EAD2" d="M2 6H14V52H2ZM19 26L36 6H51L32 28 51 52H36L19 32Z"/><path fill="#FFCE44" d="M39 28L50 16V40Z"/><g fill-rule="evenodd" transform="translate(65 11) scale(0.86) skewX(0)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V17L26 0H40L22 20L41 42H26L11 24V42H0Z"/><path transform="translate(45 0)" fill="#F4F9FF" d="M0 0H31L38 7V16L33 21L39 26V35L32 42H0ZM11 9V17H25L27 15V11L25 9ZM11 25V33H26L28 31V27L26 25Z"/><path transform="translate(88 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/></g><g fill-rule="evenodd" transform="translate(185 20) scale(0.43) skewX(0)"><path transform="translate(0 0)" fill="#48EAD2" d="M8 0H35V9H13L11 11V15L13 17H29L36 24V35L29 42H0V33H24L26 31V27L24 25H8L0 17V8Z"/><path transform="translate(46 0)" fill="#48EAD2" d="M0 0H37V10H24V42H13V10H0Z"/><path transform="translate(93 0)" fill="#48EAD2" d="M0 0H11V30L13 32H25L27 30V0H38V34L30 42H8L0 34Z"/><path transform="translate(141 0)" fill="#48EAD2" d="M0 0H29L39 10V32L29 42H0ZM11 10V32H24L28 28V14L24 10Z"/><path transform="translate(190 0)" fill="#48EAD2" d="M0 0H11V42H0Z"/><path transform="translate(211 0)" fill="#48EAD2" d="M9 0H30L39 9V33L30 42H9L0 33V9ZM13 10L11 12V30L13 32H26L28 30V12L26 10Z"/></g></svg></span><p style="color:#f0f7ff;margin-bottom:5px">하이클리어 7.4.0 · 제작 김체육</p>
+        <div style="text-align:center;background:#07172d;border:1px solid #324962;border-radius:16px;padding:14px 8px;font-size:12px;overflow-wrap:anywhere"><span class="kbg43" role="img" aria-label="KBG STUDIO"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 304 58" width="304" height="58" aria-hidden="true" aria-label="KBG Studio"><path fill="#48EAD2" d="M2 6H14V52H2ZM19 26L36 6H51L32 28 51 52H36L19 32Z"/><path fill="#FFCE44" d="M39 28L50 16V40Z"/><g fill-rule="evenodd" transform="translate(65 11) scale(0.86) skewX(0)"><path transform="translate(0 0)" fill="#F4F9FF" d="M0 0H11V17L26 0H40L22 20L41 42H26L11 24V42H0Z"/><path transform="translate(45 0)" fill="#F4F9FF" d="M0 0H31L38 7V16L33 21L39 26V35L32 42H0ZM11 9V17H25L27 15V11L25 9ZM11 25V33H26L28 31V27L26 25Z"/><path transform="translate(88 0)" fill="#F4F9FF" d="M9 0H38V10H13L11 12V30L13 32H28V26H20V17H39V42H9L0 33V9Z"/></g><g fill-rule="evenodd" transform="translate(185 20) scale(0.43) skewX(0)"><path transform="translate(0 0)" fill="#48EAD2" d="M8 0H35V9H13L11 11V15L13 17H29L36 24V35L29 42H0V33H24L26 31V27L24 25H8L0 17V8Z"/><path transform="translate(46 0)" fill="#48EAD2" d="M0 0H37V10H24V42H13V10H0Z"/><path transform="translate(93 0)" fill="#48EAD2" d="M0 0H11V30L13 32H25L27 30V0H38V34L30 42H8L0 34Z"/><path transform="translate(141 0)" fill="#48EAD2" d="M0 0H29L39 10V32L29 42H0ZM11 10V32H24L28 28V14L24 10Z"/><path transform="translate(190 0)" fill="#48EAD2" d="M0 0H11V42H0Z"/><path transform="translate(211 0)" fill="#48EAD2" d="M9 0H30L39 9V33L30 42H9L0 33V9ZM13 10L11 12V30L13 32H26L28 30V12L26 10Z"/></g></svg></span><p style="color:#f0f7ff;margin-bottom:5px">하이클리어 7.5.0 · 제작 김체육</p>
           <a href="mailto:kbg120725@gmail.com" class="text-sky-300 hover:text-amber-200 underline underline-offset-2">kbg120725@gmail.com</a>
         </div>
       </div>
@@ -1833,7 +1836,7 @@
       window.hcProfileKey=guestKey;
       entry('경기장을 준비하고 있어요…');
       try{
-        await import('./main.js?v=20270101-r740');
+        await import('./main.js?v=20270101-r750');
         if(auth.currentUser)return;
         clearTimeout(window.hcEntryTimer);
         gate.close();
@@ -3123,7 +3126,7 @@ window.startAutoMatchmaking=async function(){
       try{localStorage.removeItem('hc.presence.1.'+user.uid)}catch{}
       bootUid=user.uid;
       entry('경기장을 준비하고 있어요…');
-      await import('./main.js?v=20270101-r740');
+      await import('./main.js?v=20270101-r750');
       if(seq!==generation || auth.currentUser?.uid!==user.uid)return;
       resumeResults();
           renderStatusBar(userData);
@@ -3427,15 +3430,17 @@ window.startAutoMatchmaking=async function(){
     document.getElementById("btnSchoolTabPrev")?.addEventListener("click", () => setSchoolTabStyle("prev"));
   </script>
 <style>
-#hcNews{width:min(390px,92vw);max-height:88dvh;overflow:auto;margin:auto;padding:22px;border:1px solid #3c5772;border-radius:24px;background:linear-gradient(153deg,#163452,#0c172a 52%);color:#f1f5f9;text-align:left;line-height:1.55;box-sizing:border-box;touch-action:pan-y;overscroll-behavior:contain;font-size:14px}
-#hcNews::backdrop{background:#030918c9}
-#hcNews h2{font-size:23px;font-weight:900;margin:6px 0 14px}
-#hcNews p{margin:10px 0;color:#cfdeef;word-break:keep-all}
-#hcNews strong{color:#67e8f9;margin-right:6px}
-#hcNews label{display:flex;align-items:center;gap:9px;border-top:1px solid #34506c;padding-top:14px;margin-top:18px;font-weight:800}
-#hcNews input{width:20px;height:20px;accent-color:#38bdf8}
-#hcNews small{display:block;font-size:12px;color:#b6c9df;margin:7px 0 16px}
-#hcNews button,#hcNewsOpen{width:100%;padding:12px;border-radius:14px;font-size:14px;font-weight:900;background:#ffce48;color:#122138}
+:is(#hcNews,#hcInstall){width:min(390px,92vw);max-height:88dvh;overflow:auto;margin:auto;padding:22px;border:1px solid #3c5772;border-radius:24px;background:linear-gradient(153deg,#163452,#0c172a 52%);color:#f1f5f9;text-align:left;line-height:1.55;box-sizing:border-box;touch-action:pan-y;overscroll-behavior:contain;font-size:14px}
+:is(#hcNews,#hcInstall)::backdrop{background:#030918c9}
+:is(#hcNews,#hcInstall) h2{font-size:23px;font-weight:900;margin:6px 0 14px}
+:is(#hcNews,#hcInstall) p{margin:10px 0;color:#cfdeef;word-break:keep-all}
+:is(#hcNews,#hcInstall) strong{color:#67e8f9;margin-right:6px}
+:is(#hcNews,#hcInstall) label{display:flex;align-items:center;gap:9px;border-top:1px solid #34506c;padding-top:14px;margin-top:18px;font-weight:800}
+:is(#hcNews,#hcInstall) input{width:20px;height:20px;accent-color:#38bdf8}
+:is(#hcNews,#hcInstall) small{display:block;font-size:12px;color:#b6c9df;margin:7px 0 16px}
+:is(#hcNews,#hcInstall) button,#hcNewsOpen{width:100%;padding:12px;border-radius:14px;font-size:14px;font-weight:900;background:#ffce48;color:#122138}
+#hcInstall strong{margin:0}
+#hcInstall a{color:#ffda70;font-weight:900;text-decoration:underline}
 #hcNewsOpen{background:#16314b;color:#a5f3fc;border:1px solid #346687;margin:6px 0}
 /* Blurring what is behind the HUD re-reads the 3D canvas every frame; far too costly during play. */
 body:not(.in-menu) main > div:not([id$="Modal"]), body:not(.in-menu) main > div:not([id$="Modal"]) * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
@@ -3466,8 +3471,9 @@ body:not(.in-menu) main > div:not([id$="Modal"]), body:not(.in-menu) main > div:
 }
 </style>
 <dialog id="hcNews" aria-labelledby="hcNewsTitle">
-<div style="color:#ffda70;font-size:12px;letter-spacing:2px;font-weight:900">HIGHCLEAR　/　7.4.0</div>
+<div style="color:#ffda70;font-size:12px;letter-spacing:2px;font-weight:900">HIGHCLEAR　/　7.5.0</div>
 <h2 id="hcNewsTitle">이번 업데이트 소식</h2>
+<p><strong>앱 설치</strong>첫 화면 아래 '📲 앱 설치'를 누르면 홈 화면에 아이콘이 생기고, 앱처럼 바로 열려요.</p>
 <p><strong>각이 살아난 스매시</strong>네트에 가깝고 타점이 높고 정확히 맞을수록 더 가파르게 꽂혀요. 네트 앞에 공을 띄우면 위험해요!</p>
 <p><strong>네트 앞 언더 수정</strong>짧은 서브나 헤어핀을 클리어 버튼으로 받으면 이제 높이 올라가서, 네트 앞 상대에게 걸리지 않아요.</p>
 <p><strong>자연스러운 스윙</strong>팔을 접어서 빼고 몸통과 함께 휘둘러요. 머리는 휙휙 돌지 않고 공을 끝까지 봐요.</p>
@@ -3500,9 +3506,35 @@ body:not(.in-menu) main > div:not([id$="Modal"]), body:not(.in-menu) main > div:
 <p><strong>다이빙</strong>몸을 날려 바닥에 미끄러진 뒤 짚고 일어나요. 넘어져 있는 동안은 칠 수 없으니 신중하게 쓰세요.</p>
 <p><strong>랭크전</strong>경기 도중에 나가면 패배로 기록돼요. 방장이 15초 넘게 화면을 떠나도 같아요.</p>
 <button type="button" id="hcNewsOK">확인하고 닫기</button></dialog>
+<dialog id="hcInstall" aria-labelledby="hcInstallTitle">
+<h2 id="hcInstallTitle">📲 홈 화면에 앱으로 두기</h2>
+<div id="hcInstallHow"></div>
+<button type="button" id="hcInstallOK">확인</button></dialog>
+<script id="hcInstallApp">
+(()=>{
+ const el=id=>document.getElementById(id),btn=el('btnInstallApp'),box=el('hcInstall'),ua=navigator.userAgent;
+ if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)return;
+ btn.classList.remove('hidden');
+ let ask=null;
+ addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e});
+ addEventListener('appinstalled',()=>btn.classList.add('hidden'));
+ const ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+ const how=()=>{
+  if(/KAKAOTALK/i.test(ua))return '<p>카카오톡 안에서는 설치할 수 없어요. 아래를 눌러 인터넷 앱으로 연 다음, 다시 <strong>앱 설치</strong>를 눌러 주세요.</p><p><a href="kakaotalk://web/openExternal?url='+encodeURIComponent(location.href)+'">인터넷 앱으로 열기</a></p>';
+  if(/NAVER\(inapp|Instagram|FBAN|FBAV|Line\//i.test(ua))return '<p>이 앱 안에서는 설치할 수 없어요. 주소를 복사해서 <strong>'+(ios?'Safari':'크롬이나 삼성 인터넷')+'</strong>에서 열어 주세요.</p>';
+  if(ios)return '<p><strong>1.</strong> 브라우저의 공유 버튼 <strong>(네모에 위쪽 화살표)</strong>을 눌러요.</p><p><strong>2.</strong> <strong>홈 화면에 추가</strong>를 눌러요.</p><p>아이폰과 아이패드에서는 지금까지 모은 포인트와 장비가 앱으로 옮겨지지 않아요. 앱에서 새로 시작해요.</p>';
+  return '<p><strong>1.</strong> 브라우저 메뉴 <strong>(점 세 개 또는 줄 세 개)</strong>를 눌러요.</p><p><strong>2.</strong> <strong>홈 화면에 추가</strong>나 <strong>앱 설치</strong>를 눌러요.</p>';
+ };
+ btn.onclick=async()=>{
+  if(ask){const e=ask;ask=null;try{await e.prompt();return}catch{}}
+  el('hcInstallHow').innerHTML=how();box.showModal();
+ };
+ el('hcInstallOK').onclick=()=>box.close();
+})();
+</script>
 <script id="hcRelease">
 (()=>{
- const el=id=>document.getElementById(id),box=el('hcNews'),v='7.4.0';
+ const el=id=>document.getElementById(id),box=el('hcNews'),v='7.5.0';
  const show=()=>{if(!box.open)box.showModal()};
  el('hcNewsOpen').onclick=show;el('hcNewsOK').onclick=()=>box.close();
  box.addEventListener('close',()=>{try{localStorage.setItem('hc.news.seen',v)}catch{}});
