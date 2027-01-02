@@ -6481,7 +6481,9 @@ function evaluateShuttleReach(p) {
   let dist3D = Math.hypot(shuttle.x - sweetX, (shuttle.y - sweetY) * yWeight, shuttle.z - sweetZ);
   // Round the head there is a second sweet spot over the other shoulder, a little harder to time.
   if (relHeight > 1.7) dist3D = Math.min(dist3D, 0.12 + Math.hypot(relSide + 0.40, (shuttle.y - sweetY) * yWeight, shuttle.z - sweetZ));
-  const hittable = inLatBox && inDepthBox && inHeightBox && dist3D <= (1.76 * reachMul + extra + airBonus);
+  // Up at the net a smash is past before anyone can react; from the middle of the court there is time.
+  const past = shuttle.isSmash && Math.abs(p.z) < 2.4 && (shuttle.age ?? 9) < 0.36;
+  const hittable = !past && inLatBox && inDepthBox && inHeightBox && dist3D <= (1.76 * reachMul + extra + airBonus);
   return { dist3D, hittable, inLatBox, inDepthBox, inHeightBox };
 }
 
@@ -6683,14 +6685,15 @@ const SHUTTLE_PACE = 0.94; // the same flight paths, played a little slower
 function flyShuttle(s, h, isSmash, style) {
   h *= SHUTTLE_PACE;
   const v = Math.hypot(s.vx, s.vy, s.vz), air = 0.18 + Math.min(0.72, v * 0.036);
-  const brake = isSmash ? 0.10 + v * SMASH_DRAG : style === 'drive' ? 0.10 + v * DRIVE_DRAG : style === 'drop' || style === 'feint' ? 0.10 + v * DROP_DRAG : air;
+  const brake = isSmash ? 0.10 + v * SMASH_DRAG : style === 'drive' ? 0.10 + v * DRIVE_DRAG : style === 'drop' || style === 'feint' ? 0.10 + v * DROP_DRAG : style === 'clear' ? 0.10 + v * CLEAR_DRAG : style === 'under' ? 0.10 + v * LIFT_DRAG : air;
   const side = Math.exp(-brake * h);
   s.vx *= side; s.vz *= side;
   s.vy = Math.max(isSmash ? -24 : -7.6, (s.vy - GRAVITY * h) * Math.exp(-air * 0.42 * h));
   s.x += s.vx * h; s.y += s.vy * h; s.z += s.vz * h;
   return s;
 }
-const SMASH_DRAG = 0.085, DRIVE_DRAG = 0.06, DROP_DRAG = 0.15;
+// A clear leaves the racket far faster than anyone runs, then the feathers stop it and it drops steeply at the back.
+const CLEAR_DRAG = 0.13, LIFT_DRAG = 0.07, SMASH_DRAG = 0.085, DRIVE_DRAG = 0.06, DROP_DRAG = 0.15;
 
 function simShuttleTrajectory(x0, y0, z0, vx0, vy0, vz0, isSmash, style) {
   const s = { x: x0, y: y0, z: z0, vx: vx0, vy: vy0, vz: vz0 };
@@ -6746,7 +6749,7 @@ function solveExactShotVelocity(x0, y0, z0, targetX, targetZ, flightT, vyInit, d
   const dragMode = isSmash ? 'smash' : (isDrive ? 'drive' : 'normal');
   const vel0 = aimVelocityToTarget(x0, z0, targetX, targetZ, flightT, dragMode);
   let vx = vel0.vx, vz = vel0.vz;
-  let vy = vyInit > 0 ? vyInit * 0.88 : vyInit * 0.72;
+  let vy = vyInit > 0 ? vyInit * (style === 'clear' ? 0.80 : 0.88) : vyInit * 0.72;
 
   const attackDir = targetZ < 0 ? -1 : 1;
   for (let pass = 0; pass < 12; pass++) {
@@ -6809,6 +6812,8 @@ function payForShot(p, smash, style) {
   p.stamina = Math.max(0, p.stamina - (style === 'jumpSmash' ? 20 : 16) - (state.mode === 'practice' ? 0 : 14 * (p.smashRun - 1)));
   if (before >= 25 && p.stamina < 25 && p.id === getLocalControlledPlayer().id) setTimeout(() => { if (state.phase === 'rally') showCallout('😮‍💨 지쳤어요! 클리어로 숨을 고르세요', 'bg-amber-950/95 border-amber-400 text-amber-200'); }, 350);
 }
+// Seconds from the opponent's racket within which nobody meets a shuttle cleanly. This is what makes standing at the net a risk.
+const REACTION = 0.42;
 function attemptHit(p, buttonType, aiAimX = null) {
   if(recovery)return false;
   const _inWasSmash = Boolean(shuttle.isSmash && shuttle.lastHitter !== p.id);
@@ -6892,11 +6897,14 @@ function attemptHit(p, buttonType, aiAimX = null) {
     }
     shuttle.hitGrade = serveGrade;
 
-    const vel = aimVelocityToTarget(shuttle.x, shuttle.z, targetX, targetZ, flightT, 'normal');
+    if (!isLong) shuttle.shotStyle = 'hairpin';
+    const vel = isLong ? solveExactShotVelocity(shuttle.x, shuttle.y, shuttle.z, targetX, targetZ, flightT, vy, null, false, 'clear', serveGrade !== 'bad')
+      : aimVelocityToTarget(shuttle.x, shuttle.z, targetX, targetZ, flightT, 'normal');
     shuttle.vx = vel.vx; shuttle.vz = vel.vz;
-    if (!isLong && serveGrade !== 'bad') {
+    if (isLong) shuttle.vy = vel.vy;
+    else if (serveGrade !== 'bad') {
       // Guarantee legal short serve clears net cleanly & lands past 1.98m front service line!
-      shuttle.vy = solveVyForNetHeight(shuttle.y, shuttle.z, vel.vz, NET_H + (serveGrade === 'perfect' ? 0.24 : 0.42), false);
+      shuttle.vy = solveVyForNetHeight(shuttle.y, shuttle.z, vel.vz, NET_H + (serveGrade === 'perfect' ? 0.14 : 0.26), false);
     } else {
       shuttle.vy = vy * 0.88;
     }
@@ -6976,7 +6984,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   const rkSpd  = hcFactor(rkSpec,'speedMul');
   // Early presses still connect; they only soften the grade. Holding a special shot is not counted as early.
   const early = (p.swingHeld || 0) - (buttonType === 'feint' || buttonType === 'drivenClear' ? 0.27 : 0.06);
-  const adjDist = (Math.max(Math.min(dist, p.strikeDist || 9), p.aiFirstDist || 0) + Math.min(0.9, Math.max(0, early) * 2.4)) / rkCtrl;
+  const adjDist = (Math.max(Math.min(dist, p.strikeDist || 9), p.aiFirstDist || 0) + Math.min(0.9, Math.max(0, early) * 2.4) + Math.max(0, REACTION - (shuttle.age ?? 9)) * 5 + Math.max(0, -p.vz * p.attackDir - 2.2) * 0.45) / rkCtrl; // the last part: still running backwards, off balance
   p.swingHeld = 0; p.aiFirstDist = 0; p.windUp = 0; p.strikeDist = 9;
   // One press per shuttle, a few nervous ones are forgiven. Hammering the button used to return everything.
   const presses = aiAimX === null && state.mode !== 'practice' && p.pressedFor === state.rallyCount ? p.presses : 1;
@@ -7013,8 +7021,9 @@ function attemptHit(p, buttonType, aiAimX = null) {
     // - Smash button on PERFECT/GREAT -> Counter Drive to aimed corner!
     // - Drop button -> Directional Net Block (PERFECT: side corner low & tight; BAD: center high & far from net!)
     // - Clear button -> Directional Defensive Clear/Lift (PERFECT: deep back corner; BAD: short center!)
-    const isCounterDrive = (buttonType === 'smash') && (isPerfect || isGreat) && shuttle.y >= 0.35 && shuttle.y <= 2.35;
-    const failedCounter = (buttonType === 'smash') && !isCounterDrive && (isWeak || isBad);
+    const tooClose = distToNet < 2.4; // a smash is on top of a player at the net before the racket can swing: it can only be blocked
+    const isCounterDrive = (buttonType === 'smash') && (isPerfect || isGreat) && !tooClose && shuttle.y >= 0.35 && shuttle.y <= 2.35;
+    const failedCounter = (buttonType === 'smash') && !isCounterDrive && (isWeak || isBad || tooClose);
     const defTimingQ = failedCounter ? Math.min(timingQ, 0.28) : timingQ;
     const defSpread = 0.25 + defTimingQ * 2.03; // PERFECT ±2.28m -> GREAT ±1.83m -> GOOD ±1.39m -> WEAK ±0.82m -> BAD ±0.25m!
     const defTargetX = Math.max(-2.28, Math.min(2.28, aimInputX * defSpread));
@@ -7180,14 +7189,14 @@ function attemptHit(p, buttonType, aiAimX = null) {
       label = `${handLabel}${aimDirWord}헤어핀`; fxColor = '#34d399';
       targetZ = p.attackDir * (3.45 - timingQ * 2.50); // PERFECT 0.95m -> BAD 3.45m
       flightT = 1.08 - timingQ * 0.34;
-      desiredNetY = NET_H + (0.95 - timingQ * 0.81); // PERFECT +16cm -> BAD +128cm pop-up!
+      desiredNetY = NET_H + 0.16 + 0.75 * (1 - timingQ) ** 1.6; // PERFECT +16cm, GOOD +36cm, BAD +91cm pop-up!
       shuttle.isSmash = false;
     } else {
       shotType = 'drop'; swingMotion = isBackhand ? 'bhOverhead' : 'fhOverhead';
       label = `${handLabel}${aimDirWord}컷 드롭`; fxColor = '#2dd4bf';
       targetZ = p.attackDir * (3.80 - timingQ * 2.52); // PERFECT 1.28m -> BAD 3.80m
       flightT = 1.12 - timingQ * 0.32;
-      desiredNetY = NET_H + (0.95 - timingQ * 0.81); // PERFECT +18cm -> BAD +135cm pop-up!
+      desiredNetY = NET_H + 0.16 + 0.75 * (1 - timingQ) ** 1.6; // PERFECT +16cm, GOOD +36cm, BAD +91cm pop-up!
       shuttle.isSmash = false;
     }
   } else if (buttonType === 'long') {
@@ -7228,7 +7237,8 @@ function attemptHit(p, buttonType, aiAimX = null) {
   } else if (buttonType === 'smash') {
     const atFrontNet = distToNet < 2.70 && Math.abs(shuttle.z) < 2.55;
     const canNetKill = atFrontNet && Math.abs(shuttle.z) < 2.05 && shuttle.y >= 1.72;
-    const canNetPush = atFrontNet && shuttle.y >= 1.18 && shuttle.y < 1.72; // anything higher is a chance: kill or smash it
+    const canNetPush = atFrontNet && shuttle.y >= NET_H && shuttle.y < 1.72; // anything higher is a chance: kill or smash it
+    const underTape = atFrontNet && p.onGround && shuttle.y < NET_H; // from below the tape a shuttle can only go up: no attack from there
     const canSmash = shuttle.y >= OVERHEAD_FROM || !p.onGround; // lower than this there is no downward line over the net: drive it
     if (canNetKill) {
       shotType = 'smash'; swingMotion = isBackhand ? 'bhDrive' : 'fhSmash';
@@ -7249,6 +7259,13 @@ function attemptHit(p, buttonType, aiAimX = null) {
       targetZ = p.attackDir * (3.60 + timingQ * 1.40);
       flightT = 0.66 - timingQ * 0.28; // 0.38s explosive downward rocket on PERFECT!!
       shuttle.isSmash = timingQ >= 0.52;
+    } else if (underTape) {
+      shotType = 'drive'; swingMotion = isBackhand ? 'bhDrive' : 'fhDrive';
+      label = `${handLabel}${aimDirWord}밀어 올리기`; fxColor = '#fdba74';
+      targetZ = p.attackDir * (3.40 + timingQ * 1.80);
+      flightT = 1.10;
+      desiredNetY = NET_H + 0.35 + (NET_H - shuttle.y) * 0.8;
+      shuttle.isSmash = false;
     } else if (canSmash) {
       shotType = 'smash'; swingMotion = isBackhand ? 'bhOverhead' : 'fhOverhead';
       label = `${handLabel}${aimDirWord}스매시!`; fxColor = '#fb7185';
@@ -7284,7 +7301,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   }
 
   // A lift from the front goes up over the opponent's racket first; poor timing costs depth, not height.
-  if ((shotType === 'under' || shotType === 'clear') && distToNet < 3.2) vy = Math.max(vy, 12.6);
+  if ((shotType === 'under' || shotType === 'clear') && distToNet < 3.2) vy = Math.max(vy, 12.8);
 
   // Pro Driven Clear (attacking flat deep clear to back corner!), Counter-Drive, & Net-Push!
   shuttle.isCounterDrive = false;
@@ -7297,7 +7314,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
     shuttle.isDrivenClear = true;
     targetZ = p.attackDir * (4.10 + timingQ * 2.35);
     flightT = Math.max(0.68, 0.96 - timingQ * 0.24);
-    desiredNetY = NET_H + (1.25 - timingQ * 0.65);
+    desiredNetY = NET_H + (1.75 - timingQ * 0.45); // over the racket of a player standing at the net
     label = `💨 ${handLabel}${aimDirWord}드리븐 클리어!`;
     fxColor = '#0ea5e9';
   } else if (_inWasSmash && !isBad && (grade === 'perfect' || grade === 'great') && buttonType !== 'drop') {
@@ -7309,7 +7326,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
     desiredNetY = NET_H + (1.02 - timingQ * 0.85);
     label = `⚡ ${aimDirWord}카운터 드라이브!`;
     fxColor = '#22d3ee';
-  } else if (_inWasSoft && Math.abs(p.z) < 2.55 && !isBad && buttonType === 'smash' && shuttle.y >= 1.18) { // only a shuttle at net height can be pushed; the clear button always lifts
+  } else if (_inWasSoft && Math.abs(p.z) < 2.55 && !isBad && buttonType === 'smash' && shuttle.y >= NET_H + 0.1) { // only a shuttle above the tape can be killed; the clear button always lifts
     shotType = 'smash';
     shuttle.isSmash = true;
     shuttle.isNetPush = true;
@@ -7905,7 +7922,9 @@ function updateSwingBuffer(p, dt) {
 }
 
 // Weighty but quick footwork: push off, glide to a stop, and plant before changing direction.
-const MOVE_SPEED = 5.3; // m/s at full stick: back line to net in about a second
+const MOVE_SPEED = 4.8; // m/s at full stick
+// Running back is slower than running in: a player who stays at the net pays for it on the next clear.
+const legSpeed = (p) => MOVE_SPEED * (1 - 0.18 * tiredness(p)) * (0.5 + 0.5 * hcFactor(p.racketSpec, 'speedMul')) * (1 - 0.22 * Math.max(0, -p.moveZ * p.attackDir));
 function steerPlayer(p, moveSpeed, dt) {
   if (p.diveT > 0) {
     p.diveT = Math.max(0, p.diveT - dt);
@@ -7948,16 +7967,15 @@ function updatePlayerPhysics(p, dt, speedScale = 1.0) {
     return;
   }
 
-  const moveSpeed=MOVE_SPEED*speedScale*(1-.18*tiredness(p))*(.5+.5*hcFactor(p.racketSpec,'speedMul'));
   // Smooth athletic inertia (responsive yet weighty — zero twitchy '샤샤샥' snapping!)
   if (isWalkingBack()) {
     const spot = serviceSpot(p.id), dx = spot.x - p.x, dz = spot.z - p.z, d = Math.hypot(dx, dz);
     const pace = Math.min(d * 7, 7.5, Math.max(2.6, d / Math.max(0.15, state.pointPauseTimer - 0.25)));
-    p.moveX = d > 0.02 ? (dx / d) * pace / moveSpeed : 0;
-    p.moveZ = d > 0.02 ? (dz / d) * pace / moveSpeed : 0;
+    p.moveX = d > 0.02 ? (dx / d) * pace / MOVE_SPEED : 0;
+    p.moveZ = d > 0.02 ? (dz / d) * pace / MOVE_SPEED : 0;
     p.emote = null;
   }
-  steerPlayer(p, moveSpeed, dt);
+  steerPlayer(p, isWalkingBack() ? MOVE_SPEED : legSpeed(p) * speedScale, dt);
 
   if (!p.onGround) {
     p.vy -= 19.5 * dt; p.y += p.vy * dt;
@@ -8265,6 +8283,8 @@ function updateLandingRingVisual(pred, predIn) {
 // Returns its height where it crossed the net, or null.
 function advanceLiveShuttle(dt) {
   const n = Math.max(1, Math.ceil(dt * 240));
+  if (shuttle.ageFrom !== shuttle.lastHitter) { shuttle.ageFrom = shuttle.lastHitter; shuttle.age = 0; }
+  shuttle.age += dt;
   let yNet = null;
   for (let i = 0; i < n && shuttle.y > 0.04; i++) {
     const py = shuttle.y, pz = shuttle.z;
@@ -15849,9 +15869,8 @@ function animate(now) {
         } else if (!isSpectator) {
         const { ix, iy } = getGuestInputVec();
         const gMoveX = -ix, gMoveZ = -iy;
-  const gSpd=MOVE_SPEED*(.5+.5*hcFactor(p2.racketSpec,'speedMul'));
         p2.moveX = gMoveX; p2.moveZ = gMoveZ;
-        steerPlayer(p2, gSpd, dt);
+        steerPlayer(p2, legSpeed(p2), dt);
         const gSpdNow = Math.hypot(p2.vx, p2.vz);
         const gStepPulse = (p2.onGround && gSpdNow > 0.40) ? (0.93 + 0.14 * Math.abs(Math.sin(p2.stridePhase))) : 1.0;
         p2.x = Math.max(-PLAYER_MAX_X, Math.min(PLAYER_MAX_X, p2.x + p2.vx * dt * gStepPulse));
