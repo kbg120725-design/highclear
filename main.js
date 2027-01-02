@@ -6799,6 +6799,16 @@ function solveExactShotVelocity(x0, y0, z0, targetX, targetZ, flightT, vyInit, d
   return { vx, vy, vz };
 }
 
+// Tired arms and legs: 0 when fresh, up to 1 when empty. One or two smashes cost nothing; hammering every shuttle does.
+const tiredness = (p) => 1 - Math.min(1, p.stamina / 40);
+// Each smash in a row costs more than the last. A clear, lift or drop ends the run. Used for both players, and for a friend's hit that arrives online.
+function payForShot(p, smash, style) {
+  if (!smash) { if (style !== 'drive') p.smashRun = 0; return; }
+  p.smashRun = (p.smashRun || 0) + 1;
+  const before = p.stamina;
+  p.stamina = Math.max(0, p.stamina - (style === 'jumpSmash' ? 20 : 16) - (state.mode === 'practice' ? 0 : 14 * (p.smashRun - 1)));
+  if (before >= 25 && p.stamina < 25 && p.id === getLocalControlledPlayer().id) setTimeout(() => { if (state.phase === 'rally') showCallout('😮‍💨 지쳤어요! 클리어로 숨을 고르세요', 'bg-amber-950/95 border-amber-400 text-amber-200'); }, 350);
+}
 function attemptHit(p, buttonType, aiAimX = null) {
   if(recovery)return false;
   const _inWasSmash = Boolean(shuttle.isSmash && shuttle.lastHitter !== p.id);
@@ -7066,6 +7076,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
     shuttle.vx = velDef.vx; shuttle.vy = velDef.vy; shuttle.vz = velDef.vz;
     shuttle.lastHitter = p.id; shuttle.hitLockTimer = 0.06; shuttle.isChanceBall = false; shuttle.chanceNotified = false;
   state._p2pFloorGrace = 0; state._p2pFloorGraceDone = false;
+    payForShot(p, shuttle.isSmash, shotType);
     shuttle.shotStyle = shotType; shuttle.hitGrade = grade;
   if (p.id === 1) {
     state.lastP1ShotType = shotType; state.lastP1WasJump = !p.onGround; state.lastP1WasDrivenClear = Boolean(shuttle.isDrivenClear);
@@ -7311,10 +7322,8 @@ function attemptHit(p, buttonType, aiAimX = null) {
 
   // Apply subtle joystick up/down depth tweak clamped cleanly inside singles court
   const finalTargetZ = Math.sign(targetZ) * Math.max(0.86, Math.min(6.30, Math.abs(targetZ) + aimDepthBias));
-  if (shuttle.isSmash) {
-    p.stamina = Math.max(0, p.stamina - (!p.onGround ? 20 : 16));
-  }
-  const fatigueShotAdj = (shuttle.isSmash && p.stamina < 22) ? 1.24 : 1.0;
+  const fatigueShotAdj = shuttle.isSmash ? 1 + 0.35 * tiredness(p) : 1.0;
+  payForShot(p, shuttle.isSmash, shotType);
   const rkFlightAdj = (shuttle.isSmash ? (1 / rkPwr) : (shotType === 'drive' ? (1 / rkSpd) : 1.0)) * fatigueShotAdj;
   const isLocalHitter = (state.mode === 'p2p' && state.p2pRole === 'guest') ? (p.id === 2) : (p.id === 1);
   if (isLocalHitter) {
@@ -7543,6 +7552,45 @@ function followPlayer(playerWon) {
   const harder = { easy: '보통', normal: '어려움' }[state.aiDiff];
   if (harder && now < to && next === to) setTimeout(() => { if (aiFollows()) showCallout(`💪 너무 잘해요! 다음엔 난이도 '${harder}'에 도전해 보세요`, 'bg-amber-950/95 border-amber-400 text-amber-200'); }, 1800); // after the point's own message
 }
+// How each kind of rival plays: shot mix for a high and a low shuttle, and the shot it is slow to answer.
+const RIVAL_PLAY = {
+  clear:     { high: { clear: 7, drop: 2, smash: 1 }, low: { clear: 8, drop: 2 }, weak: 'drop' },
+  defense:   { high: { clear: 6, drop: 4 }, low: { clear: 8, drop: 2 }, weak: 'drop' },
+  iron:      { high: { clear: 4, drop: 3, drivenClear: 2, smash: 1 }, low: { clear: 6, drop: 4 }, weak: 'drop', legs: 1.08 },
+  stamina:   { high: { clear: 6, drop: 4 }, low: { clear: 6, drop: 4 }, weak: 'smash', legs: 1.08 },
+  net:       { high: { drop: 6, smash: 2, clear: 2 }, low: { drop: 8, clear: 2 }, weak: 'clear' },
+  drive:     { high: { drivenClear: 5, smash: 4, drop: 1 }, low: { smash: 7, drop: 1, clear: 2 }, weak: 'clear', counter: 0.4 },
+  corner:    { high: { clear: 4, drop: 4, smash: 2 }, low: { drop: 5, clear: 5 }, weak: 'smash' },
+  smash:     { high: { smash: 8, clear: 1, drop: 1 }, low: { clear: 7, smash: 2, drop: 1 }, weak: 'drop', early: true },
+  jumpsmash: { high: { smash: 7, drop: 2, clear: 1 }, low: { clear: 8, drop: 2 }, weak: 'drop', early: true },
+  power:     { high: { smash: 7, drivenClear: 3 }, low: { smash: 5, clear: 5 }, weak: 'drop', early: true },
+  feint:     { high: { feint: 5, smash: 2, clear: 3 }, low: { feint: 4, drop: 3, clear: 3 }, weak: 'smash' },
+  legend:    { high: { smash: 4, drop: 2, feint: 2, drivenClear: 2 }, low: { drop: 4, clear: 3, smash: 3 } },
+};
+const WEAK_PACE = { drop: 0.82, clear: 0.5, smash: 0.82 }; // a clear hangs so long that it takes a much slower runner to lose it
+const WEAK_TIP = { drop: '네트 앞 짧은 공', clear: '뒤로 높이 민 다음 때리기', smash: '빠른 스매시' };
+const rivalStyle = () => state.storyStageIdx !== null ? STORY_STAGES[state.storyStageIdx]?.style : userProfile.aiStyle;
+function hitsWeakSpot(style) {
+  const kind = shuttle.isSmash ? 'smash' : { hairpin: 'drop', drop: 'drop', feint: 'drop', clear: 'clear', under: 'clear' }[shuttle.shotStyle];
+  return Boolean(kind) && RIVAL_PLAY[style]?.weak === kind;
+}
+function pickRivalShot(play, smashProb) {
+  if (play.weak === 'clear' && hitsWeakSpot(rivalStyle())) return Math.random() < 0.75 ? 'clear' : 'drop'; // caught going backwards: no attack from there
+  const mix = { ...(shuttle.y > OVERHEAD_FROM || !p2.onGround ? play.high : play.low) };
+  if (mix.smash) mix.smash *= (0.3 + smashProb) * (1 - 0.8 * tiredness(p2));
+  if (mix.feint && p2.feintStreak) mix.feint = 0; // a second feint in a row fools nobody
+  if (mix.drop) mix.drop *= p1.z > 4.2 ? 1.5 : p1.z < 2.6 ? 0.6 : 1;
+  if (mix.clear) mix.clear *= p1.z < 2.8 ? 1.5 : p1.z > 4.6 ? 0.6 : 1;
+  let roll = Math.random() * Object.values(mix).reduce((a, b) => a + b, 0);
+  for (const shot in mix) if ((roll -= mix[shot]) < 0) return shot;
+  return 'clear';
+}
+// Running speed of the opponent: quick when a pattern is read, slow to its weak spot.
+function aiPace() {
+  const base = state.storySpeedMul || aiVal('speed');
+  if (state.rallyCount === 1) return Math.max(base, 0.58);
+  return base * (RIVAL_PLAY[rivalStyle()]?.legs || 1) * (p2.aiReadPattern ? 1.2 : 1) * (shuttle.lastHitter === 1 && hitsWeakSpot(rivalStyle()) ? WEAK_PACE[RIVAL_PLAY[rivalStyle()].weak] : 1);
+}
 function updateAI(dt) {
   let cfg = {
     react: aiVal('react'), err: aiVal('err'), jumpProb: aiVal('jumpProb'), cornerAim: aiVal('cornerAim'),
@@ -7567,6 +7615,8 @@ function updateAI(dt) {
   }
   const tactic=state.storyStageIdx==null?(userProfile.aiStyle||'auto'):'auto';
   if(tactic!=='auto')cfg=hcAI(cfg,tactic);
+  const play = RIVAL_PLAY[rivalStyle()];
+  const smashRun = shuttle.isSmash && shuttle.lastHitter === 1 ? p1.smashRun || 0 : 0; // the next smash in a row is expected
 
   if (state.phase === 'serve' && state.server === 2) {
     p2.aiThinkTimer += dt;
@@ -7599,13 +7649,16 @@ function updateAI(dt) {
   if (isServeReceive && p2.aiReactTimer > 0.16) p2.aiReactTimer = 0.16;
   p2.aiReactTimer -= dt;
   if (p2.aiReactTimer <= 0) {
-    p2.aiReactTimer = isServeReceive ? Math.min(0.16, cfg.react) : cfg.react * (p2.aiReadPattern ? 0.6 : 1);
+    p2.aiReactTimer = isServeReceive ? Math.min(0.16, cfg.react) : cfg.react * (p2.aiReadPattern || smashRun >= 3 ? 0.6 : 1) * (incomingToAi && hitsWeakSpot(rivalStyle()) ? 1.4 : 1);
     if (incomingToAi) {
-      const inter = predictShuttleAtHeight(isServeReceive ? 1.45 : 1.65);
+      let inter = predictShuttleAtHeight(isServeReceive ? 1.45 : 1.65);
+      if (play?.early && !isServeReceive && !shuttle.isSmash) { // attackers take it high, when they can get there
+        const high = predictShuttleAtHeight(2.15);
+        if (high.y > 2 && high.t * aiPace() * MOVE_SPEED > Math.hypot(high.x - p2.x, high.z - p2.z) - 0.5) inter = high;
+      }
       // Anti-Cheese Pattern Reading: track player's consecutive front/back depth (ignore opening serve!)
       if (!isServeReceive && p2.aiLastTrackedRally !== state.rallyCount) {
         p2.aiLastTrackedRally = state.rallyCount;
-        p2.aiSmashStreak = shuttle.isSmash ? (p2.aiSmashStreak || 0) + 1 : 0;
         const depthZone = inter.z > -2.85 ? 'front' : (inter.z < -4.75 ? 'back' : 'mid');
         if (!Array.isArray(p2.aiOppDepthHist)) p2.aiOppDepthHist = [];
         p2.aiOppDepthHist.push(depthZone);
@@ -7673,7 +7726,7 @@ function updateAI(dt) {
     const emergencySave = (cfg.allowEmerg || state.rallyCount === 1) && reach.hittable && shuttle.y < 1.18 && shuttle.vy < -0.6;
     if (reach.hittable && (p2.aiFirstDist || dist <= cfg.hitWindow || emergencySave)) {
       // Beginner/early-stage AI can genuinely whiff fast player smashes (rolled once per rally shot!)
-      const missChance = shuttle.lastHitter === 2 ? 0 : shuttle.isSmash ? cfg.missSmash : state.rallyCount > 1 ? cfg.missAny || 0 : 0;
+      const missChance = shuttle.lastHitter === 2 ? 0 : shuttle.isSmash ? cfg.missSmash * 0.65 ** Math.max(0, smashRun - 1) : state.rallyCount > 1 ? cfg.missAny || 0 : 0;
       if (missChance > 0) {
         if (p2.aiLastWhiffRally !== state.rallyCount) {
           p2.aiLastWhiffRally = state.rallyCount;
@@ -7688,7 +7741,7 @@ function updateAI(dt) {
       } else {
         p2.aiWhiffThisShot = false;
       }
-      if (!emergencySave && shouldWaitForContact(p2, reach)) {
+      if (!emergencySave && !(play?.early && shuttle.y > OVERHEAD_FROM && shuttle.y < 2.3) && shouldWaitForContact(p2, reach)) {
         p2.aiFirstDist = p2.aiFirstDist || dist;
         windUpSwing(p2, 'clear', dt);
         return;
@@ -7697,10 +7750,10 @@ function updateAI(dt) {
       if (shuttle.isSmash && shuttle.lastHitter !== 2) {
         // Defending a hard smash: high defensive lift or soft block, never an aggressive counter-smash!
         const defAimX = openSide * (0.12 + Math.random() * 0.30) * Math.max(0.35, cfg.cornerAim);
-        const defChoice = Math.random() < (tactic==='defense'?.91:tactic==='net'?.38:.72) ? 'clear' : 'drop';
-        // A third smash in a row is expected: normal and stronger opponents step in and counter-drive it into the open side.
-        const counterProb = aiVal('counter');
-        if (p2.aiSmashStreak >= 3 && Math.random() < counterProb) attemptHit(p2, 'smash', openSide * 0.9);
+        const defChoice = Math.random() < (tactic==='defense'?.91:tactic==='net'?.38:.72) - 0.16 * Math.max(0, smashRun - 1) ? 'clear' : 'drop';
+        // A third smash in a row is expected: some block it short, and normal and stronger opponents step in and counter-drive it into the open side.
+        const counterProb = Math.max(play?.counter || 0, aiVal('counter'));
+        if (smashRun >= 3 && Math.random() < counterProb) attemptHit(p2, 'smash', openSide * 0.9);
         else attemptHit(p2, defChoice, defAimX);
       } else if (state.rallyCount === 1 && shuttle.hitGrade !== 'bad') {
         // Opening serve return: smooth rally-building clear or gentle drop
@@ -7714,19 +7767,10 @@ function updateAI(dt) {
           : openSide * (0.68 + Math.random() * 0.32) * cfg.cornerAim;
         let choice = 'clear';
         const spProb = cfg.smashProb ?? 0.42;
-        const bossStyle = (state.storyStageIdx !== null && STORY_STAGES[state.storyStageIdx]) ? STORY_STAGES[state.storyStageIdx].style : tactic;
-        if(tactic==='defense'&&Math.random()<.48)choice=p1.z>4.1?'drop':'clear';
-      else if (bossStyle === 'net' && Math.random() < 0.58) {
-          choice = (Math.abs(p2.z) < 3.0 && p1.z < 2.5) ? 'clear' : 'drop';
-        } else if (bossStyle === 'drive' && shuttle.y >= 1.2 && shuttle.y <= 2.2 && Math.random() < 0.65) {
-          choice = (p1.z < 3.1 && shuttle.y >= 1.55 && Math.random() < 0.45) ? 'drivenClear' : 'smash';
-        } else if ((bossStyle === 'feint' || bossStyle === 'legend' || bossStyle === 'iron' || bossStyle === 'stamina' || state.aiDiff === 'hard') && p1.z < 3.0 && shuttle.y >= 1.58 && Math.random() < 0.34) {
+        if (play) choice = pickRivalShot(play, cfg.smashProb);
+        else if (state.aiDiff === 'hard' && p1.z < 3.0 && shuttle.y >= 1.58 && Math.random() < 0.34) {
           choice = 'drivenClear';
-        } else if ((bossStyle === 'feint' || bossStyle === 'legend') && p1.z > 3.6 && Math.random() < 0.34) {
-          choice = 'feint';
-        } else if ((bossStyle === 'defense' || bossStyle === 'iron' || bossStyle === 'stamina') && Math.random() < 0.48) {
-          choice = p1.z < 3.0 ? 'clear' : 'drop';
-        } else if ((!p2.onGround || shuttle.y > 2.0) && p2.z > -5.5 && Math.random() < Math.min(0.95, spProb + ((bossStyle === 'smash' || bossStyle === 'jumpsmash' || bossStyle === 'power') ? 0.14 : 0))) {
+        } else if ((!p2.onGround || shuttle.y > 2.0) && p2.z > -5.5 && Math.random() < Math.min(0.95, spProb)) {
           choice = 'smash';
         } else if (p1.z > 4.2 && Math.random() < Math.min(0.78, spProb + 0.12)) {
           choice = 'drop';
@@ -7904,7 +7948,7 @@ function updatePlayerPhysics(p, dt, speedScale = 1.0) {
     return;
   }
 
-  const moveSpeed=MOVE_SPEED*speedScale*(.5+.5*hcFactor(p.racketSpec,'speedMul'));
+  const moveSpeed=MOVE_SPEED*speedScale*(1-.18*tiredness(p))*(.5+.5*hcFactor(p.racketSpec,'speedMul'));
   // Smooth athletic inertia (responsive yet weighty — zero twitchy '샤샤샥' snapping!)
   if (isWalkingBack()) {
     const spot = serviceSpot(p.id), dx = spot.x - p.x, dz = spot.z - p.z, d = Math.hypot(dx, dz);
@@ -8152,7 +8196,7 @@ function clearActions() {
   for(const pl of [p1,p2]){pl.diveT=0;pl.windUp=0;pl.swingBufferAct=null;pl.swingBufferTimer=0;pl.jumpBuffer=0;pl.presses=0;pl.pressedFor=-1;}
 }
 function resetServePosition() {
-  p1._netTargetAt = 0; p2._netTargetAt = 0; p1.feintStreak = 0; p2.feintStreak = 0; p2.aiLastTrackedRally = -1; p1.emote = null; p2.emote = null; for (const p of [p1, p2]) { const spot = serviceSpot(p.id); correctPlayer(p, spot.x, spot.z); } p1.y = 0; p1.vx = 0; p1.vy = 0; p1.vz = 0; p1.onGround = true; p1.swingTimer = 0;
+  p1._netTargetAt = 0; p2._netTargetAt = 0; p1.feintStreak = 0; p2.feintStreak = 0; p1.smashRun = 0; p2.smashRun = 0; p2.aiLastTrackedRally = -1; p1.emote = null; p2.emote = null; for (const p of [p1, p2]) { const spot = serviceSpot(p.id); correctPlayer(p, spot.x, spot.z); } p1.y = 0; p1.vx = 0; p1.vy = 0; p1.vz = 0; p1.onGround = true; p1.swingTimer = 0;
   p2.y = 0; p2.vx = 0; p2.vy = 0; p2.vz = 0; p2.onGround = true; p2.swingTimer = 0;
   const srv = state.server === 1 ? p1 : p2;
   correctShuttle(() => { shuttle.x = srv.x + (-srv.attackDir) * 0.22; shuttle.y = 1.10; shuttle.z = srv.z + srv.attackDir * 0.42; });
@@ -10400,7 +10444,7 @@ function setupConn(conn) {
         shuttle.isSmash = Boolean(msg.sm); shuttle.isDrivenClear = Boolean(msg.dc); shuttle.isNetPush = Boolean(msg.np); shuttle.isCounterDrive = Boolean(msg.cd); shuttle.feintReadable = Boolean(msg.fr);
         state.phase = 'rally';
         state.rallyCount = validSrv ? 1 : (state.rallyCount + 1);
-      if(validRly)hcContact(hId,shuttle.hitGrade);
+      if(validRly){hcContact(hId,shuttle.hitGrade);payForShot(hPl,shuttle.isSmash,shuttle.shotStyle);}
         if (state.rallyCount > state.bestRally) state.bestRally = state.rallyCount;
         state.shuttleTrail = [{ x: shuttle.x, y: shuttle.y, z: shuttle.z }];
         hPl.swingMotion = msg.m || 'fhOverhead'; hPl.swingDuration = msg.d || 0.33; hPl.swingTimer = hPl.swingDuration * (msg.isSrv ? 1 : 1 - contactProg(hPl.swingMotion));
@@ -12938,7 +12982,7 @@ function renderStorySheet() {
           <span class="text-[11px] font-black ${stars > 0 ? 'text-amber-300' : 'text-slate-600'} shrink-0 tracking-tight">${starStr}</span>
         </div>
         <div class="text-[10px] text-slate-300 mt-0.5">${st.desc}</div>
-        <div class="text-[10px] text-amber-300 font-bold mt-0.5">${st.city || ''} · 라이벌: ${st.rival} <span class="text-sky-300">(${st.styleTag})</span> · ${st.pts}점제 · 🪙 ${isDone ? Math.round(st.reward * 0.4) : st.reward} P</div>
+        <div class="text-[10px] text-amber-300 font-bold mt-0.5">${st.city || ''} · 라이벌: ${st.rival} <span class="text-sky-300">(${st.styleTag})</span> · ${RIVAL_PLAY[st.style].weak ? `<span class="text-emerald-300">약점: ${WEAK_TIP[RIVAL_PLAY[st.style].weak]}</span>` : '약점 없음'} · ${st.pts}점제 · 🪙 ${isDone ? Math.round(st.reward * 0.4) : st.reward} P</div>
       </div>
       <button type="button" ${unlocked ? '' : 'disabled'} class="${unlocked ? 'arcade-btn px-3 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-black shrink-0' : 'px-3 py-2 rounded-xl bg-slate-800 text-slate-500 text-xs font-black shrink-0'}">
         ${unlocked ? (isDone ? '재도전' : '도전!') : '🔒 잠김'}
@@ -12992,8 +13036,9 @@ const STORY_RIVAL_LOADOUTS = (() => {
 
 // A rival who has beaten the player several times in a row comes in a little weaker each time (up to five steps), so no stage is a dead end.
 const STORY_HELP_MAX = 5;
+const STORY_EASE = [0, 2, 3, 1, 5, 2, 5, 4, 5, 4, 4, 3, 2, 1]; // the same kind of steps, given from the start: first-week players meet the early rivals
 function rivalFor(idx) {
-  const st = STORY_STAGES[idx], help = Math.min(STORY_HELP_MAX, userProfile.storyLosses?.[idx] || 0);
+  const st = STORY_STAGES[idx], help = (STORY_EASE[idx] || 0) + Math.min(STORY_HELP_MAX, userProfile.storyLosses?.[idx] || 0);
   if (!help) return st;
   return { ...st, spd: st.spd * (1 - 0.04 * help), react: st.react + 0.03 * help, err: st.err + 0.07 * help, reachMul: st.reachMul - 0.018 * help,
     missSmash: st.missSmash + 0.045 * help, missAny: (st.missAny || 0) + 0.028 * help, smashProb: st.smashProb * (1 - 0.08 * help), cornerAim: st.cornerAim * (1 - 0.06 * help), paceSlow: st.paceSlow + 0.02 * help };
@@ -14217,7 +14262,8 @@ function showResultModal(winnerId) {
         coinDelta = 25;
         const lost = (userProfile.storyLosses?.[state.storyStageIdx] || 0) + 1;
         userProfile.storyLosses = { ...userProfile.storyLosses, [state.storyStageIdx]: lost };
-        storyNote = lost <= STORY_HELP_MAX ? '다시 도전하면 상대가 조금 약해져요' : '';
+        const weak = WEAK_TIP[RIVAL_PLAY[STORY_STAGES[state.storyStageIdx].style].weak];
+        storyNote = (weak ? `💡 약점: ${weak}` : '') + (lost <= STORY_HELP_MAX ? ' · 다시 도전하면 조금 약해져요' : '');
       }
     } else {
       coinDelta = didWin ? (isP2pMatch ? 65 : 50) : 15;
@@ -14327,7 +14373,7 @@ function startMatch(mode = state.mode) {
   document.getElementById('menuModal').classList.add('hidden');
   document.getElementById('resultModal').classList.add('hidden');
   updatePingUI(mode === 'p2p' ? state.p2pPingMs : null);
-  p2.aiOppDepthHist = []; p2.aiReadPattern = false; p2.aiSmashStreak = 0; p2.aiAdaptZ = 0;
+  p2.aiOppDepthHist = []; p2.aiReadPattern = false; p2.aiAdaptZ = 0;
   resetServePosition();
   clearVisualLag();
   renderer.compile(scene, camera); // build every shader now, not during the first rally
@@ -15694,7 +15740,7 @@ function animate(now) {
       // Smooth Exact-Frame Sub-Stepping (zero 60/90/120Hz freeze-or-double-step judder, zero net-tunneling!)
       const subSteps = dt > 0.018 ? Math.min(3, Math.ceil(dt / 0.012)) : 1;
       const FIXED_DT = dt / subSteps;
-      const baseAiSpd = state.storySpeedMul || aiVal('speed'); const aiSpd = state.mode === 'ai' ? (state.rallyCount === 1 ? Math.max(baseAiSpd, 0.58) : baseAiSpd * (p2.aiReadPattern ? 1.2 : 1)) : 1.0;
+      const aiSpd = state.mode === 'ai' ? aiPace() : 1.0;
       for (let steps = 0; steps < subSteps; steps++) {
         if (state.mode === 'ai') updateAI(FIXED_DT);
         updatePlayerPhysics(p1, FIXED_DT, 1.0);
@@ -16258,12 +16304,12 @@ function animate(now) {
     if (state._lastSt1 !== st1) {
       state._lastSt1 = st1;
       const sb1 = state._sb1El || (state._sb1El = document.getElementById('p1StaminaBar'));
-      if (sb1) { sb1.style.width = `${st1}%`; sb1.style.backgroundColor = st1 < 25 ? '#f43f5e' : (st1 < 50 ? '#f59e0b' : ''); }
+      if (sb1) { sb1.style.width = `${st1}%`; sb1.style.background = st1 < 25 ? '#f43f5e' : (st1 < 50 ? '#f59e0b' : ''); }
     }
     if (state._lastSt2 !== st2) {
       state._lastSt2 = st2;
       const sb2 = state._sb2El || (state._sb2El = document.getElementById('p2StaminaBar'));
-      if (sb2) { sb2.style.width = `${st2}%`; sb2.style.backgroundColor = st2 < 25 ? '#f43f5e' : (st2 < 50 ? '#f59e0b' : ''); }
+      if (sb2) { sb2.style.width = `${st2}%`; sb2.style.background = st2 < 25 ? '#f43f5e' : (st2 < 50 ? '#f59e0b' : ''); }
     }
   }
 
