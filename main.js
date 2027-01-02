@@ -7273,7 +7273,7 @@ function attemptHit(p, buttonType, aiAimX = null) {
   }
 
   // A lift from the front goes up over the opponent's racket first; poor timing costs depth, not height.
-  if ((shotType === 'under' || shotType === 'clear') && distToNet < 3.2) vy = Math.max(vy, 11.8);
+  if ((shotType === 'under' || shotType === 'clear') && distToNet < 3.2) vy = Math.max(vy, 12.6);
 
   // Pro Driven Clear (attacking flat deep clear to back corner!), Counter-Drive, & Net-Push!
   shuttle.isCounterDrive = false;
